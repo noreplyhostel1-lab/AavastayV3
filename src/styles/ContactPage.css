@@ -1,0 +1,44 @@
+/* Contact Page Input Styling - Force visible borders */
+
+/* CRITICAL FIX: Force borders on ALL inputs in contact page - Maximum Specificity */
+.contact-page-container input[type="text"],
+.contact-page-container input[type="email"],
+.contact-page-container input[type="tel"],
+.contact-page-container textarea,
+.contact-page-container input:not([type]) {
+    border: 2px solid #94a3b8 !important;
+    border-width: 2px !important;
+    border-style: solid !important;
+    border-color: #94a3b8 !important;
+}
+
+.contact-page-container input[type="text"]:focus,
+.contact-page-container input[type="email"]:focus,
+.contact-page-container input[type="tel"]:focus,
+.contact-page-container textarea:focus,
+.contact-page-container input:not([type]):focus {
+    border-color: #EA580C !important;
+    outline: none !important;
+    box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.1) !important;
+}
+
+.contact-page-container input[type="text"]:hover,
+.contact-page-container input[type="email"]:hover,
+.contact-page-container input[type="tel"]:hover,
+.contact-page-container textarea:hover,
+.contact-page-container input:not([type]):hover {
+    border-color: #64748b !important;
+}
+
+/* Placeholder styling */
+.contact-page-container input::placeholder,
+.contact-page-container textarea::placeholder {
+    color: #94a3b8;
+    opacity: 1;
+}
+
+/* Ensure proper padding and sizing */
+.contact-page-container input,
+.contact-page-container textarea {
+    box-sizing: border-box;
+}

@@ -1,0 +1,244 @@
+import React, { Suspense, lazy } from 'react';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import StudentHomePage from './pages/StudentHomePage';
+import LoginPage from './pages/LoginPage';
+import ScrollToTop from './components/ScrollToTop';
+
+// Global loading spinner — yahi dikhega jab bhi koi chunk
+// pehli baar load ho raha ho
+import GlobalLoader from './components/GlobalLoader';
+
+// Auth Contexts — ye bhi static rehenge kyunki puri app
+// inhe wrap karti hai, lazy nahi kar sakte
+import { AdminAuthProvider } from './context/AdminAuthContext';
+import { AdminNotificationProvider } from './modules/admin/hooks/useAdminNotifications';
+import { StudentAuthProvider } from './context/StudentAuthContext';
+import { WardenAuthProvider } from './context/WardenAuthContext';
+
+// ============================================================
+// AUTH / PUBLIC PAGES — chhoti hain, alag chunk banana theek hai
+// ============================================================
+const ResetPassword       = lazy(() => import('./pages/ResetPassword'));
+const ForgotPassword      = lazy(() => import('./pages/ForgotPassword'));
+const PropertyRegistration = lazy(() => import('./pages/PropertyRegistration'));
+const TenantRegistration  = lazy(() => import('./pages/TenantRegistration'));
+
+// ============================================================
+// STATIC / MARKETING PAGES
+// Vite inhe ek saath "public-pages" chunk mein bundle karega
+// ============================================================
+const AboutUs                  = lazy(() => import('./pages/AboutUs'));
+const Contact                  = lazy(() => import('./pages/Contact'));
+const FAQPage                  = lazy(() => import('./pages/FAQPage'));
+const PricingPage              = lazy(() => import('./pages/PricingPage'));
+const PrivacyPolicy            = lazy(() => import('./pages/PrivacyPolicy'));
+const TermsAndConditions       = lazy(() => import('./pages/TermsAndConditions'));
+const CancellationRefundPolicy = lazy(() => import('./pages/CancellationRefundPolicy'));
+const FeaturesPage             = lazy(() => import('./pages/FeaturesPage'));
+const ForOwnersPage            = lazy(() => import('./pages/ForOwnersPage'));
+const StudentExperiencePage    = lazy(() => import('./pages/StudentExperiencePage'));
+const QrCheckinDisplay         = lazy(() => import('./pages/QrCheckinDisplay'));
+const NotFound                 = lazy(() => import('./pages/NotFound'));
+
+// ============================================================
+// ADMIN MODULE — ek bhi line student ke browser mein nahi
+// jayegi jab tak /admin route na khule
+// ============================================================
+const AdminDashboard       = lazy(() => import('./modules/admin/pages/AdminDashboard'));
+const HostelDetails        = lazy(() => import('./modules/admin/pages/HostelDetails'));
+const PreBooking           = lazy(() => import('./modules/admin/pages/PreBooking'));
+const AddTenant            = lazy(() => import('./modules/admin/pages/AddTenant'));
+const AddStaff             = lazy(() => import('./modules/admin/pages/AddStaff'));
+const StaffDirectory       = lazy(() => import('./modules/admin/pages/StaffDirectory'));
+const StaffProfile         = lazy(() => import('./modules/admin/pages/StaffProfile'));
+const AdminSettings        = lazy(() => import('./modules/admin/pages/AdminSettings'));
+const AdminRentAgreement   = lazy(() => import('./modules/admin/pages/AdminRentAgreement'));
+const RoomChange           = lazy(() => import('./modules/admin/pages/RoomChange'));
+const TenantProfile        = lazy(() => import('./modules/admin/pages/TenantProfile'));
+const TenantList           = lazy(() => import('./modules/admin/pages/TenantList'));
+const AdminPaymentSettings = lazy(() => import('./modules/admin/pages/AdminPaymentSettings'));
+const CashPayment          = lazy(() => import('./modules/admin/pages/CashPayment'));
+const Announcement         = lazy(() => import('./modules/admin/pages/Announcement'));
+const AdminComplaints      = lazy(() => import('./modules/admin/pages/Complaints'));
+const AdminPenalties       = lazy(() => import('./modules/admin/pages/Penalties'));
+const AdminVisitorPasses   = lazy(() => import('./modules/admin/pages/VisitorPasses'));
+const PettyCash            = lazy(() => import('./modules/admin/pages/PettyCash'));
+const Attendance           = lazy(() => import('./modules/admin/pages/Attendance'));
+const LeaveRequests        = lazy(() => import('./modules/admin/pages/LeaveRequests'));
+const OverduePayment       = lazy(() => import('./modules/admin/pages/OverduePayment'));
+const Utilities            = lazy(() => import('./modules/admin/pages/Utilities'));
+const MessMenu             = lazy(() => import('./modules/admin/pages/MessMenu'));
+const StaffFlow            = lazy(() => import('./modules/admin/pages/StaffFlow'));
+const AdminLedger          = lazy(() => import('./modules/admin/pages/AdminLedger'));
+const StaffSalary          = lazy(() => import('./modules/admin/pages/StaffSalary'));
+const AdminEnquiries       = lazy(() => import('./modules/admin/pages/AdminEnquiries'));
+const AdminNotifications   = lazy(() => import('./modules/admin/pages/AdminNotifications'));
+const QRLogs               = lazy(() => import('./modules/admin/pages/QRLogs'));
+const AdminProfile          = lazy(() => import('./modules/admin/pages/AdminProfile'));
+
+// ============================================================
+// STUDENT MODULE — admin ka ek byte bhi yahan nahi aayega
+// Layout bhi lazy hai kyunki student-specific navbar/sidebar hai
+// ============================================================
+const StudentLayout    = lazy(() => import('./modules/student/components/StudentLayout'));
+const StudentDashboard = lazy(() => import('./modules/student/pages/StudentDashboard'));
+const StudentMessMenu  = lazy(() => import('./modules/student/pages/StudentMessMenu'));
+const StudentComplaints = lazy(() => import('./modules/student/pages/StudentComplaints'));
+const StudentProfile   = lazy(() => import('./modules/student/pages/StudentProfile'));
+const StudentBookings  = lazy(() => import('./modules/student/pages/StudentBookings'));
+const StudentPayment   = lazy(() => import('./modules/student/pages/StudentPayment'));
+const StudentSettings  = lazy(() => import('./modules/student/pages/StudentSettings'));
+const NotificationsPage = lazy(() => import('./modules/student/pages/Notifications'));
+const Leave            = lazy(() => import('./modules/student/pages/Leave'));
+const VisitorPass      = lazy(() => import('./modules/student/pages/VisitorPass'));
+
+// ============================================================
+// WARDEN MODULE — completely isolated chunk
+// ============================================================
+const WardenLayout         = lazy(() => import('./modules/warden/components/WardenLayout'));
+const WardenDashboard      = lazy(() => import('./modules/warden/pages/WardenDashboard'));
+const WardenProfile        = lazy(() => import('./modules/warden/pages/WardenProfile'));
+const WardenComplaints     = lazy(() => import('./modules/warden/pages/WardenComplaints'));
+const WardenVisitorPasses  = lazy(() => import('./modules/warden/pages/WardenVisitorPasses'));
+const WardenLeaveRequests  = lazy(() => import('./modules/warden/pages/WardenLeaveRequests'));
+const WardenAttendance     = lazy(() => import('./modules/warden/pages/WardenAttendance'));
+const WardenAnnouncement   = lazy(() => import('./modules/warden/pages/WardenAnnouncement'));
+const WardenHostelDetails  = lazy(() => import('./modules/warden/pages/WardenHostelDetails'));
+const WardenPreBooking     = lazy(() => import('./modules/warden/pages/WardenPreBooking'));
+const WardenStudents       = lazy(() => import('./modules/warden/pages/WardenStudents'));
+const WardenOverdueRecords = lazy(() => import('./modules/warden/pages/WardenOverdueRecords'));
+const WardenCashCollection = lazy(() => import('./modules/warden/pages/WardenCashCollection'));
+const WardenNotifications  = lazy(() => import('./modules/warden/pages/WardenNotifications'));
+const WardenPettyCash      = lazy(() => import('./modules/warden/pages/PettyCash'));
+const WardenEnquiries      = lazy(() => import('./modules/warden/pages/WardenEnquiries'));
+const WardenPenalties      = lazy(() => import('./modules/warden/pages/WardenPenalties'));
+const WardenQRLogs         = lazy(() => import('./modules/warden/pages/WardenQRLogs'));
+
+// ============================================================
+// APP
+// ============================================================
+function App() {
+  return (
+    <Router>
+      <AdminAuthProvider>
+        <AdminNotificationProvider>
+        <StudentAuthProvider>
+          <WardenAuthProvider>
+            <ScrollToTop />
+            <div className="app-container">
+              <main className="w-full">
+
+                {/*
+                  Suspense boundary — GlobalLoader tab dikhega jab
+                  koi lazy chunk pehli baar network se fetch ho raha ho.
+                  Repeat visits mein browser cache se aayega — instant.
+                */}
+                <Suspense fallback={<GlobalLoader />}>
+                  <Routes>
+
+                    {/* ---- PUBLIC / STATIC ---- */}
+                    <Route path="/"                element={<StudentHomePage />} />
+                    <Route path="/login"           element={<LoginPage />} />
+                    <Route path="/reset-password"  element={<ResetPassword />} />
+                    <Route path="/forgot-password" element={<ForgotPassword />} />
+                    <Route path="/register"        element={<PropertyRegistration />} />
+                    <Route path="/tenant-registration" element={<TenantRegistration />} />
+                    <Route path="/aboutus"         element={<AboutUs />} />
+                    <Route path="/contact"         element={<Contact />} />
+                    <Route path="/faq"             element={<FAQPage />} />
+                    <Route path="/pricing"         element={<PricingPage />} />
+                    <Route path="/privacy"         element={<PrivacyPolicy />} />
+                    <Route path="/terms"           element={<TermsAndConditions />} />
+                    <Route path="/refund-policy"   element={<CancellationRefundPolicy />} />
+                    <Route path="/features"        element={<FeaturesPage />} />
+                    <Route path="/for-owners"      element={<ForOwnersPage />} />
+                    <Route path="/student-experience" element={<StudentExperiencePage />} />
+                    <Route path="/qr-display"      element={<QrCheckinDisplay />} />
+
+                    {/* ---- ADMIN MODULE ---- */}
+                    <Route path="/admin"                    element={<AdminDashboard />} />
+                    <Route path="/admin/hostels"            element={<HostelDetails />} />
+                    <Route path="/admin/hostel/:id"         element={<HostelDetails />} />
+                    <Route path="/admin/prebooking"         element={<PreBooking />} />
+                    <Route path="/admin/add-tenant"         element={<AddTenant />} />
+                    <Route path="/admin/add-staff"          element={<AddStaff />} />
+                    <Route path="/admin/staff"              element={<StaffDirectory />} />
+                    <Route path="/admin/staff/:id"          element={<StaffProfile />} />
+                    <Route path="/admin/room-change"        element={<RoomChange />} />
+                    <Route path="/admin/tenant-profile"     element={<TenantProfile />} />
+                    <Route path="/admin/tenants"            element={<TenantList />} />
+                    <Route path="/admin/settings"           element={<AdminSettings />} />
+                    <Route path="/admin/rent-agreement"     element={<AdminRentAgreement />} />
+                    <Route path="/admin/complaints"         element={<AdminComplaints />} />
+                    <Route path="/admin/penalties"          element={<AdminPenalties />} />
+                    <Route path="/admin/visitor-passes"     element={<AdminVisitorPasses />} />
+                    <Route path="/admin/payment-settings"   element={<AdminPaymentSettings />} />
+                    <Route path="/admin/cash-payment"       element={<CashPayment />} />
+                    <Route path="/admin/petty-cash"         element={<PettyCash />} />
+                    <Route path="/admin/announcements"      element={<Announcement />} />
+                    <Route path="/admin/attendance"         element={<Attendance />} />
+                    <Route path="/admin/leaves"             element={<LeaveRequests />} />
+                    <Route path="/admin/overdue-payments"   element={<OverduePayment />} />
+                    <Route path="/admin/mess-menu"          element={<MessMenu />} />
+                    <Route path="/admin/utilities"          element={<Utilities />} />
+                    <Route path="/admin/staff-flow"         element={<StaffFlow />} />
+                    <Route path="/admin/staff-salary"       element={<StaffSalary />} />
+                    <Route path="/admin/ledger"             element={<AdminLedger />} />
+                    <Route path="/admin/enquiries"          element={<AdminEnquiries />} />
+                    <Route path="/admin/notifications"      element={<AdminNotifications />} />
+                    <Route path="/admin/qr-logs"            element={<QRLogs />} />
+                    <Route path="/admin/profile"            element={<AdminProfile />} />
+
+                    {/* ---- STUDENT MODULE ---- */}
+                    <Route element={<StudentLayout />}>
+                      <Route path="/student"                  element={<StudentDashboard />} />
+                      <Route path="/student/profile"          element={<StudentProfile />} />
+                      <Route path="/student/bookings"         element={<StudentBookings />} />
+                      <Route path="/student/payment"          element={<StudentPayment />} />
+                      <Route path="/student/notifications"    element={<NotificationsPage />} />
+                      <Route path="/student/leave"            element={<Leave />} />
+                      <Route path="/student/mess-menu"        element={<StudentMessMenu />} />
+                      <Route path="/student/complaints"       element={<StudentComplaints />} />
+                      <Route path="/student/visitor-pass"     element={<VisitorPass />} />
+                      <Route path="/student/settings"         element={<StudentSettings />} />
+                    </Route>
+
+                    {/* ---- WARDEN MODULE ---- */}
+                    <Route element={<WardenLayout />}>
+                      <Route path="/warden"                   element={<WardenDashboard />} />
+                      <Route path="/warden/hostels"           element={<WardenHostelDetails />} />
+                      <Route path="/warden/hostel/:id"        element={<WardenHostelDetails />} />
+                      <Route path="/warden/pre-booking"       element={<WardenPreBooking />} />
+                      <Route path="/warden/students"          element={<WardenStudents />} />
+                      <Route path="/warden/overdue"           element={<WardenOverdueRecords />} />
+                      <Route path="/warden/cash-collection"   element={<WardenCashCollection />} />
+                      <Route path="/warden/petty-cash"        element={<WardenPettyCash />} />
+                      <Route path="/warden/penalties"         element={<WardenPenalties />} />
+                      <Route path="/warden/profile"           element={<WardenProfile />} />
+                      <Route path="/warden/complaints"        element={<WardenComplaints />} />
+                      <Route path="/warden/visitor-passes"    element={<WardenVisitorPasses />} />
+                      <Route path="/warden/leaves"            element={<WardenLeaveRequests />} />
+                      <Route path="/warden/attendance"        element={<WardenAttendance />} />
+                      <Route path="/warden/announcements"     element={<WardenAnnouncement />} />
+                      <Route path="/warden/notifications"     element={<WardenNotifications />} />
+                      <Route path="/warden/enquiries"         element={<WardenEnquiries />} />
+                      <Route path="/warden/qr-logs"           element={<WardenQRLogs />} />
+                    </Route>
+
+                    {/* ---- 404 ---- */}
+                    <Route path="*" element={<NotFound />} />
+
+                  </Routes>
+                </Suspense>
+
+              </main>
+            </div>
+          </WardenAuthProvider>
+        </StudentAuthProvider>
+        </AdminNotificationProvider>
+      </AdminAuthProvider>
+    </Router>
+  );
+}
+
+export default App;

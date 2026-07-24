@@ -1,0 +1,301 @@
+import React from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { LayoutDashboard, Users, UserCheck, ShieldCheck, LogOut, User, CheckSquare, Megaphone, Building2, CalendarPlus, AlertTriangle, IndianRupee, Receipt, ShieldAlert, ScanFace } from 'lucide-react';
+import { supabase } from '@/services/supabase';
+import { useWardenAuth } from '../../../context/WardenAuthContext';
+import { useNotifications } from '../../../context/NotificationContext';
+
+export default function WardenSidebar({ className = "hidden lg:flex fixed left-0 top-0 z-40" }) {
+    const location = useLocation();
+    const isDashboard = location.pathname === '/warden';
+    const isHostels = location.pathname.startsWith('/warden/hostel');
+    const isProfile = location.pathname === '/warden/profile';
+    const isComplaints = location.pathname.startsWith('/warden/complaints');
+    const isVisitorPasses = location.pathname.startsWith('/warden/visitor-passes');
+    const isLeaves = location.pathname.startsWith('/warden/leaves');
+    const isAttendance = location.pathname.startsWith('/warden/attendance');
+    const isQRLogs = location.pathname.startsWith('/warden/qr-logs');
+    const isAnnouncements = location.pathname.startsWith('/warden/announcements');
+    const isPrebooking = location.pathname.startsWith('/warden/pre-booking');
+    const isEnquiries = location.pathname.startsWith('/warden/enquiries');
+    const isStudents = location.pathname.startsWith('/warden/students');
+    const isOverdue = location.pathname.startsWith('/warden/overdue');
+    const isCash = location.pathname.startsWith('/warden/cash-collection');
+    const isPettyCash = location.pathname.startsWith('/warden/petty-cash');
+    const isPenalties = location.pathname.startsWith('/warden/penalties');
+
+    const navigate = useNavigate();
+    const { hasCashAccess } = useWardenAuth();
+    const { moduleBadges } = useNotifications();
+
+    const getBadgeStyle = (isActive) => {
+        return `absolute -top-2 -right-3 text-[14px] font-[1000] tracking-tighter text-red-500 drop-shadow-[0_0_8px_rgba(239,68,68,0.8)]`;
+    };
+
+    const handleLogout = async () => {
+        try {
+            await supabase.auth.signOut();
+            navigate('/login', { replace: true });
+        } catch (error) {
+            console.error("Error signing out:", error.message);
+        }
+    };
+
+    return (
+        <div className={`w-56 bg-white border-r border-slate-200 h-[100dvh] flex-col shrink-0 shadow-[4px_0_24px_rgba(0,0,0,0.02)] z-30 transition-all ${className}`}>
+            <Link to="/warden" className="h-16 flex items-center px-6 border-b border-slate-100/60 bg-white/50 backdrop-blur-xl relative hover:bg-slate-50 transition-colors">
+                <div className="w-7 h-7 rounded-lg flex items-center justify-center mr-3 shadow-sm overflow-hidden shrink-0">
+                    <img src="/assets/logo.svg" alt="Aavastay Logo" className="w-full h-full object-cover" />
+                </div>
+                <div className="flex flex-col">
+                    <h1 className="text-lg font-[1000] text-slate-900 tracking-tight leading-none">Aavastay</h1>
+                    <span className="text-[9px] font-black text-orange-500 uppercase tracking-[0.2em] mt-1">Warden Portal</span>
+                </div>
+            </Link>
+
+            <div className="flex-1 overflow-y-auto px-4 py-6 space-y-1 bg-gradient-to-b from-white to-slate-50/50 scrollbar-hide">
+                <Link
+                    to="/warden"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isDashboard
+                        ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
+                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                >
+                    <LayoutDashboard size={18} />
+                    <span>Dashboard</span>
+                </Link>
+
+                <Link
+                    to="/warden/hostels"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isHostels
+                        ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
+                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                >
+                    <Building2 size={18} />
+                    <span>Property Details</span>
+                </Link>
+
+                <Link
+                    to="/warden/pre-booking"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isPrebooking
+                        ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
+                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                >
+                    <CalendarPlus size={18} />
+                    <span className="relative">
+                        Pre-Booking
+                        {moduleBadges?.prebookings > 0 && (
+                            <span className={getBadgeStyle(isPrebooking)}>
+                                {moduleBadges.prebookings}
+                            </span>
+                        )}
+                    </span>
+                </Link>
+
+                <Link
+                    to="/warden/enquiries"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isEnquiries
+                        ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
+                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                >
+                    <Users size={18} />
+                    <span className="relative">
+                        Enquiries
+                        {moduleBadges?.enquiries > 0 && (
+                            <span className={getBadgeStyle(isEnquiries)}>
+                                {moduleBadges.enquiries}
+                            </span>
+                        )}
+                    </span>
+                </Link>
+
+                <Link
+                    to="/warden/students"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isStudents
+                        ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
+                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                >
+                    <Users size={18} />
+                    <span>Students</span>
+                </Link>
+
+                <Link
+                    to="/warden/overdue"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isOverdue
+                        ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
+                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                >
+                    <AlertTriangle size={18} />
+                    <span className="relative">
+                        Overdue Tracker
+                        {moduleBadges?.overdue > 0 && (
+                            <span className={getBadgeStyle(isOverdue)}>
+                                {moduleBadges.overdue}
+                            </span>
+                        )}
+                    </span>
+                </Link>
+
+                {hasCashAccess && (
+                    <Link
+                        to="/warden/cash-collection"
+                        className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isCash
+                            ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
+                            : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                            }`}
+                    >
+                        <IndianRupee size={18} />
+                        <span>Cash Collection</span>
+                    </Link>
+                )}
+
+                <Link
+                    to="/warden/petty-cash"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isPettyCash
+                        ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
+                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                >
+                    <Receipt size={18} />
+                    <span>Petty Cash</span>
+                </Link>
+
+                <Link
+                    to="/warden/penalties"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isPenalties
+                        ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
+                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                >
+                    <ShieldAlert size={18} />
+                    <span>Penalties</span>
+                </Link>
+
+                <Link
+                    to="/warden/complaints"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isComplaints
+                        ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
+                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                >
+                    <ShieldCheck size={18} />
+                    <span className="relative">
+                        Complaints
+                        {moduleBadges?.complaints > 0 && (
+                            <span className={getBadgeStyle(isComplaints)}>
+                                {moduleBadges.complaints}
+                            </span>
+                        )}
+                    </span>
+                </Link>
+
+                <Link
+                    to="/warden/visitor-passes"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isVisitorPasses
+                        ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
+                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                >
+                    <UserCheck size={18} />
+                    <span className="relative">
+                        Visitor Passes
+                        {moduleBadges?.visitors > 0 && (
+                            <span className={getBadgeStyle(isVisitorPasses)}>
+                                {moduleBadges.visitors}
+                            </span>
+                        )}
+                    </span>
+                </Link>
+
+                <Link
+                    to="/warden/leaves"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isLeaves
+                        ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
+                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                >
+                    <Users size={18} />
+                    <span className="relative">
+                        Leave Requests
+                        {moduleBadges?.leaves > 0 && (
+                            <span className={getBadgeStyle(isLeaves)}>
+                                {moduleBadges.leaves}
+                            </span>
+                        )}
+                    </span>
+                </Link>
+
+                <Link
+                    to="/warden/attendance"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isAttendance
+                        ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
+                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                >
+                    <CheckSquare size={18} />
+                    <span>Attendance Log</span>
+                </Link>
+
+                <Link
+                    to="/warden/qr-logs"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isQRLogs
+                        ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
+                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                >
+                    <ScanFace size={18} />
+                    <span>QR Logs</span>
+                </Link>
+
+                <Link
+                    to="/warden/announcements"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isAnnouncements
+                        ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
+                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                >
+                    <Megaphone size={18} />
+                    <span className="relative">
+                        Announcements
+                        {moduleBadges?.announcements > 0 && (
+                            <span className={getBadgeStyle(isAnnouncements)}>
+                                {moduleBadges.announcements}
+                            </span>
+                        )}
+                    </span>
+                </Link>
+
+                <div className="pt-5 pb-2 px-2">
+                    <span className="text-[11px] font-[1000] tracking-widest text-slate-400 uppercase">My Account</span>
+                </div>
+
+                <Link
+                    to="/warden/profile"
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isProfile
+                        ? 'bg-orange-50 text-orange-600 font-bold'
+                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                >
+                    <User size={18} />
+                    <span>My Profile</span>
+                </Link>
+            </div>
+
+            <div className="p-4 border-t border-slate-100">
+                <button
+                    onClick={handleLogout}
+                    className="flex w-full items-center gap-3 px-4 py-2.5 text-sm rounded-xl text-red-600 hover:bg-red-50 font-bold transition-colors cursor-pointer"
+                >
+                    <LogOut size={18} />
+                    Logout
+                </button>
+            </div>
+        </div>
+    );
+}

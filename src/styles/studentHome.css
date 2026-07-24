@@ -1,0 +1,309 @@
+/* Student Hostel Home page utilities (light theme only) */
+
+:root {
+  --sh-primary: #FF6B00;
+  /* Premium Vibrant Orange */
+  --sh-primary-dark: #E65100;
+  --sh-secondary: #0F172A;
+  /* Deep Slate for contrast */
+  --sh-secondary-dark: #020617;
+  --sh-accent-teal: #14B8A6;
+  --sh-bg-light: #FAFAFA;
+  --sh-card-shadow: 0 10px 40px -10px rgba(255, 107, 0, 0.12), 0 20px 60px -20px rgba(0, 0, 0, 0.05);
+  --sh-glass-bg: rgba(255, 255, 255, 0.85);
+  --sh-glass-border: rgba(255, 107, 0, 0.1);
+}
+
+.sh-bg-light {
+  background-color: var(--sh-bg-light);
+}
+
+.sh-bg-primary {
+  background-color: var(--sh-primary);
+}
+
+.sh-text-primary {
+  color: var(--sh-primary);
+}
+
+.sh-ring-primary:focus {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--sh-primary) 25%, transparent);
+}
+
+.sh-bg-secondary {
+  background-color: var(--sh-secondary);
+}
+
+.sh-text-secondary {
+  color: var(--sh-secondary);
+}
+
+.sh-bg-secondary-hover:hover {
+  background-color: var(--sh-secondary-dark);
+}
+
+.sh-text-accent-teal {
+  color: var(--sh-accent-teal);
+}
+
+.sh-shadow-secondary {
+  box-shadow: 0 18px 40px rgba(242, 126, 13, 0.25);
+}
+
+.sh-glass-nav {
+  background: var(--sh-glass-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--sh-glass-border);
+}
+
+.sh-card-premium {
+  background: white;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  box-shadow: var(--sh-card-shadow);
+  transition: all 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+.sh-card-premium:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 36px -18px rgba(0, 0, 0, 0.16);
+  border-color: rgba(0, 0, 0, 0.06);
+}
+
+.sh-hero-gradient {
+  background: radial-gradient(circle at top right, rgba(13, 127, 242, 0.05) 0%, transparent 40%),
+    radial-gradient(circle at bottom left, rgba(242, 126, 13, 0.05) 0%, transparent 40%);
+}
+
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined', sans-serif;
+  display: inline-block;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
+/* Hide scrollbars for horizontal chip row */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Custom Search Dropdown Premium Styling */
+.sh-search-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: white;
+  border-radius: 2rem;
+  margin-top: 1rem;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  box-shadow: 0 30px 60px -15px rgba(0, 0, 0, 0.2);
+  z-index: 1000;
+  overflow: hidden;
+  max-height: 400px;
+  overflow-y: auto;
+  padding: 1rem;
+}
+
+.sh-search-dropdown::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sh-search-dropdown::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: 10px;
+}
+
+.sh-suggestion-item {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1rem 1.5rem;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border-radius: 1.5rem;
+}
+
+.sh-suggestion-item:hover {
+  background: #fff7ed;
+  transform: translateX(8px);
+}
+
+.sh-suggestion-item:hover .sh-suggestion-icon {
+  background: #ff6b00;
+  color: white;
+}
+
+.sh-suggestion-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  background: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 1rem;
+  color: #64748b;
+  transition: all 0.3s ease;
+  flex-shrink: 0;
+}
+
+.sh-suggestion-text {
+  flex: 1;
+}
+
+.sh-suggestion-main {
+  font-weight: 800;
+  color: #1e293b;
+  font-size: 0.95rem;
+  line-height: 1.2;
+}
+
+.sh-suggestion-sub {
+  font-size: 0.75rem;
+  color: #64748b;
+  font-weight: 600;
+  margin-top: 0.25rem;
+}
+
+/* Mobile optimizations for search results */
+@media (max-width: 640px) {
+  .sh-search-dropdown {
+    padding: 0.5rem;
+    border-radius: 1.5rem;
+  }
+
+  .sh-suggestion-item {
+    gap: 0.75rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: 1rem;
+  }
+
+  .sh-suggestion-icon {
+    width: 1.85rem;
+    height: 1.85rem;
+    border-radius: 0.65rem;
+  }
+
+  .sh-suggestion-main {
+    font-size: 0.8rem;
+  }
+
+  .sh-suggestion-sub {
+    font-size: 0.65rem;
+    margin-top: 0.15rem;
+  }
+}
+
+@keyframes slow-float {
+
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+.animate-slow-float {
+  animation: slow-float 4s ease-in-out infinite;
+}
+
+/* Premium AC Dropdown Styles - High Visibility Dark Mode */
+.sh-ac-dropdown {
+  position: absolute;
+  top: calc(100% + 1rem);
+  left: 0;
+  right: 0;
+  background: #0f172a;
+  /* Solid dark slate to match bar */
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 2rem;
+  box-shadow: 0 40px 80px -20px rgba(0, 0, 0, 0.5);
+  z-index: 1000;
+  padding: 0.75rem;
+  overflow: hidden;
+}
+
+.sh-ac-option {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1.15rem 1.5rem;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: 1.5rem;
+  font-weight: 800;
+  color: #94a3b8;
+  /* Muted text */
+  font-size: 0.95rem;
+  margin-bottom: 0.25rem;
+}
+
+.sh-ac-option:last-child {
+  margin-bottom: 0;
+}
+
+.sh-ac-option:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: white;
+  transform: translateX(8px);
+}
+
+.sh-ac-option.active {
+  background: #ea580c;
+  /* High contrast orange */
+  color: white;
+  box-shadow: 0 10px 25px -5px rgba(234, 88, 12, 0.4);
+}
+
+.sh-ac-option .material-symbols-outlined {
+  font-size: 22px;
+}
+
+/* Hide scrollbar for horizontal scroll sections */
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes fadeInScale {
+  0% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-fadeInScale {
+  animation: fadeInScale 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-slideDown {
+  animation: slideDown 0.4s ease-out forwards;
+}

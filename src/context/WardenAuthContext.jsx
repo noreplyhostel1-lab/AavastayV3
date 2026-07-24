@@ -1,0 +1,199 @@
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { supabase } from '@/services/supabase';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
+
+const WardenAuthContext = createContext({});
+
+export const WardenAuthProvider = ({ children }) => {
+    const [user, setUser] = useState(null);
+    const [wardenData, setWardenData] = useState(null);
+    const [loading, setLoading] = useState(true);
+
+    const navigate = useNavigate();
+    const location = useLocation();
+
+    const isWardenRoute = location.pathname === '/warden' || location.pathname.startsWith('/warden/');
+
+    useEffect(() => {
+        let mounted = true;
+
+        const initializeAuth = async () => {
+            try {
+                // 1. Auth Session Check
+                const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+                if (sessionError) {
+                    console.error("Session Error:", sessionError);
+                    if (isWardenRoute) navigate('/login', { replace: true });
+                    if (mounted) setLoading(false);
+                    return;
+                }
+
+                if (!session) {
+                    if (isWardenRoute) navigate('/login', { replace: true });
+                    if (mounted) setLoading(false);
+                    return;
+                }
+
+                if (mounted) setUser(session.user);
+
+                // 2. Fetch Warden Specific Data from staff_records using RPC
+                if (isWardenRoute) {
+                    const { data: role } = await supabase.rpc('get_my_role');
+                    if (role && !['warden', 'security', 'staff'].includes(role.toLowerCase())) {
+                        if (role.toLowerCase() === 'admin' || role.toLowerCase() === 'master_admin') {
+                            navigate('/admin', { replace: true });
+                        } else if (role.toLowerCase() === 'tenant') {
+                            navigate('/student', { replace: true });
+                        } else {
+                            navigate('/login', { replace: true });
+                        }
+                        if (mounted) setLoading(false);
+                        return;
+                    }
+
+                    const { data: rpcData, error: rpcError } = await supabase.rpc('get_my_staff_profile');
+
+                    // Note: Supabase RPC returns standard POSTGREST payload, so we still check .error
+                    if (!rpcError && rpcData?.success) {
+                        const mergedWardenData = {
+                            ...rpcData.profile,
+                            hostels: rpcData.hostels || []
+                        };
+                        setWardenData(mergedWardenData);
+                    } else {
+                        console.error("[Warden Auth Guard] Profile Fetch Error:", rpcError || rpcData?.error);
+                    }
+                }
+
+            } catch (error) {
+                console.error("[Warden Auth Guard] Unexpected Error:", error);
+            } finally {
+                if (mounted) setLoading(false);
+            }
+        };
+
+        if (isWardenRoute) {
+            setLoading(true);
+            initializeAuth();
+        } else {
+            setLoading(false);
+        }
+
+        // Handle sign out globally
+        const { data: { subscription: authSub } } = supabase.auth.onAuthStateChange(async (event, session) => {
+            if (event === 'SIGNED_OUT') {
+                if (mounted) {
+                    setUser(null);
+                    setWardenData(null);
+                }
+                if (isWardenRoute) navigate('/login', { replace: true });
+            } else if (event === 'SIGNED_IN' && session) {
+                if (isWardenRoute) initializeAuth();
+            }
+        });
+
+        return () => {
+            mounted = false;
+            authSub.unsubscribe();
+        };
+    }, [isWardenRoute, navigate]);
+
+    // 🌟 THE CENTRALIZED REALTIME SECURITY SHIELD 🌟
+    // Listens for DB updates on assignments and auto-validates Temporal limits!
+    useEffect(() => {
+        if (!wardenData?.id || !isWardenRoute) return;
+
+        let active = true;
+
+        const verifyAccess = async () => {
+            const { data: rpcData } = await supabase.rpc('get_my_staff_profile');
+            if (active && rpcData?.success) {
+                const updatedHostels = rpcData.hostels || [];
+                setWardenData(prev => ({
+                    ...prev,
+                    hostels: updatedHostels
+                }));
+
+                // Boot them fundamentally if all rights revoked
+                if (updatedHostels.length === 0) {
+                    alert("Security Alert: Your property access has been completely revoked or has expired.");
+                    navigate('/login', { replace: true });
+                }
+            }
+        };
+
+        const channel = supabase
+            .channel(`security_${wardenData.id}_${Math.random().toString(36).substring(7)}`)
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'public',
+                table: 'staff_assignments',
+                filter: `staff_id=eq.${wardenData.id}`
+            }, () => {
+                // If admin dynamically updates/removes assignment, re-verify instantly.
+                verifyAccess();
+            })
+            .subscribe();
+
+        // 👻 The "Ghost" Timer for Temporary Dates
+        const timers = [];
+        if (wardenData?.hostels) {
+            wardenData.hostels.forEach(h => {
+                // If it has a valid_until date set by Admin
+                if (h.valid_until) {
+                    const timeLeft = new Date(h.valid_until).getTime() - Date.now();
+                    if (timeLeft > 0 && timeLeft < 2147483647) {
+                        const tId = setTimeout(() => verifyAccess(), timeLeft + 1000);
+                        timers.push(tId);
+                    } else if (timeLeft <= 0) {
+                        // Expired while app was loaded/asleep, immediately refresh limits
+                        verifyAccess();
+                    }
+                }
+            });
+        }
+
+        // 📱 MOBILE FIX: Mobile browsers kill WebSockets when the screen goes off or app goes to background.
+        // This forces an instant check the millisecond they open their phone again!
+        const handleVisibility = () => {
+            if (document.visibilityState === 'visible') {
+                verifyAccess();
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+        window.addEventListener('focus', verifyAccess);
+
+        return () => {
+            active = false;
+            supabase.removeChannel(channel);
+            timers.forEach(tId => clearTimeout(tId));
+            document.removeEventListener('visibilitychange', handleVisibility);
+            window.removeEventListener('focus', verifyAccess);
+        };
+    }, [wardenData?.id, isWardenRoute, navigate]);
+
+    const logout = async () => {
+        await supabase.auth.signOut();
+        navigate('/login', { replace: true });
+    };
+
+    // Calculate if warden has cash access systematically across ANY of their hostels
+    const hasCashAccess = wardenData?.hostels?.some(h => h.can_collect_payments === true) || false;
+
+    if (loading && isWardenRoute && !wardenData) {
+        return (
+            <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
+                <Loader2 size={32} className="animate-spin text-orange-600" />
+            </div>
+        );
+    }
+
+    return (
+        <WardenAuthContext.Provider value={{ user, wardenData, hasCashAccess, loading, logout }}>
+            {children}
+        </WardenAuthContext.Provider>
+    );
+};
+
+export const useWardenAuth = () => useContext(WardenAuthContext);

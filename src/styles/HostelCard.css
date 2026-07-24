@@ -1,0 +1,1609 @@
+/* ==========================================
+   PREMIUM HOSTEL CARD - LUXURY DESIGN
+   ========================================== */
+
+/* ========== MAIN CONTAINER ========== */
+.premium-hostel-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-height: 480px;
+  background: #ffffff;
+  border: 1px solid rgba(234, 88, 12, 0.08);
+  border-radius: 1rem;
+  overflow: hidden;
+  cursor: pointer;
+  transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.06),
+    0 0 1px rgba(234, 88, 12, 0.1);
+  animation: cardSlideIn 0.6s ease-out forwards;
+  position: relative;
+}
+
+.premium-hostel-card:hover {
+  transform: translateY(-8px) scale(1.01);
+  box-shadow:
+    0 20px 48px rgba(234, 88, 12, 0.12),
+    0 0 2px rgba(234, 88, 12, 0.2);
+  border-color: rgba(234, 88, 12, 0.2);
+}
+
+/* ========== IMAGE SECTION ========== */
+.card-image-section {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(135deg, #f8fafc 0%, #f0f4f8 100%);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.image-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.hostel-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 0.65s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  opacity: 0;
+}
+
+.hostel-image.visible {
+  opacity: 1;
+}
+
+.hostel-image.transition-layer {
+  opacity: 0;
+}
+
+.hostel-image.transition-layer.visible {
+  opacity: 1;
+}
+
+.premium-hostel-card:hover .hostel-image:not(.transition-layer) {
+  transform: scale(1.06);
+}
+
+.placeholder-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, #f8fafc 0%, #f0f4f8 100%);
+  color: rgba(203, 213, 225, 0.5);
+}
+
+.placeholder-image span {
+  font-size: 3.5rem;
+}
+
+.image-overlay-gradient {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg,
+      rgba(0, 0, 0, 0.08) 0%,
+      transparent 35%,
+      rgba(0, 0, 0, 0.25) 100%);
+  pointer-events: none;
+}
+
+/* ========== PREMIUM BADGES ========== */
+
+/* Gender Badge - Top Left */
+.premium-badge {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: 0.7rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  white-space: nowrap;
+}
+
+.premium-badge.girls {
+  background: linear-gradient(135deg, rgba(219, 39, 119, 0.92) 0%, rgba(190, 24, 93, 0.92) 100%);
+  color: #ffffff;
+}
+
+.premium-badge.boys {
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.92) 0%, rgba(15, 23, 42, 0.92) 100%);
+  color: #ffffff;
+}
+
+.premium-badge .badge-icon {
+  font-size: 0.9rem;
+}
+
+.premium-badge .badge-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+/* Wishlist Button - Top Right */
+.premium-wishlist-btn {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 25;
+  width: auto;
+  height: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  cursor: pointer;
+  padding: 0;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+}
+
+.premium-wishlist-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.4);
+  transform: scale(1.12);
+}
+
+.premium-wishlist-btn.wishlisted {
+  background: transparent;
+  border: none;
+  color: #ea580c;
+  filter: drop-shadow(0 2px 8px rgba(234, 88, 12, 0.5));
+}
+
+.premium-wishlist-btn span {
+  font-size: 1.25rem;
+  display: flex;
+  align-items: center;
+}
+
+/* Carousel Indicators */
+.carousel-dots-container {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.4rem 0.8rem;
+  background: rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(10px);
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.dot-indicator {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+  transition: all 0.3s ease;
+  cursor: pointer;
+}
+
+.dot-indicator.active {
+  width: 18px;
+  background: #ffffff;
+  border-radius: 2px;
+}
+
+/* Rent Price Badge */
+.premium-rent-badge {
+  position: absolute;
+  bottom: 0.75rem;
+  right: 0.75rem;
+  z-index: 20;
+  background: transparent;
+  backdrop-filter: none;
+  padding: 0.55rem 0.85rem;
+  border-radius: 0.75rem;
+  border: none;
+  text-align: right;
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.rent-from {
+  font-size: 0.6rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  opacity: 0.75;
+  margin-bottom: 0.2rem;
+}
+
+.rent-amount-display {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 1px;
+  font-weight: 900;
+}
+
+.rupee-sign {
+  font-size: 0.85rem;
+}
+
+.rent-amount-display .amount {
+  font-size: 1.1rem;
+}
+
+.frequency {
+  font-size: 0.6rem;
+  opacity: 0.75;
+}
+
+/* Rating Badge */
+.premium-rating-badge {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.55rem;
+  background: rgba(255, 255, 255, 0.98);
+  backdrop-filter: blur(10px);
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+}
+
+.star-icon {
+  font-size: 0.95rem;
+  color: #fbbf24;
+}
+
+.rating-info {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.rating-number {
+  font-size: 0.85rem;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.rating-reviews {
+  font-size: 0.65rem;
+  color: #64748b;
+  font-weight: 600;
+}
+
+/* ========== CONTENT SECTION ========== */
+.card-content-section {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.9rem;
+  background: linear-gradient(180deg, #ffffff 0%, #fafbfc 100%);
+  min-height: 0;
+}
+
+/* Header Content */
+.content-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.title-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.4rem;
+}
+
+.hostel-title {
+  font-size: 1rem;
+  font-weight: 900;
+  color: #0f172a;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: none;
+  max-width: 85%;
+  letter-spacing: -0.015em;
+}
+
+.verified-seal {
+  flex-shrink: 0;
+  color: #10b981;
+  font-size: 1.15rem;
+}
+
+/* Location Info */
+.location-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.address-container {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  color: #64748b;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.location-icon {
+  font-size: 0.95rem;
+  color: #ea580c;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.address-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.distance-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: fit-content;
+  padding: 0.2rem 0.55rem;
+  background: linear-gradient(135deg, #ea580c 0%, #d63e0a 100%);
+  color: #ffffff;
+  border-radius: 0.45rem;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  box-shadow: 0 3px 10px rgba(234, 88, 12, 0.2);
+}
+
+.distance-tag span {
+  font-size: 0.85rem;
+}
+
+/* ========== FOOTER LAYOUT (Amenities + Button) ========== */
+.card-footer-layout {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.6rem;
+  border-top: 1px solid rgba(203, 213, 225, 0.3);
+}
+
+/* Amenities Showcase - Left Side (No Background) */
+.amenities-showcase {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.amenity-chips {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.amenity-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  background: #ffffff;
+  border-radius: 50%;
+  border: 2px solid rgba(234, 88, 12, 0.2);
+  box-shadow: 0 2px 6px rgba(234, 88, 12, 0.12);
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  flex-shrink: 0;
+  margin-left: -0.55rem;
+}
+
+.amenity-chip:first-child {
+  margin-left: 0;
+}
+
+.amenity-chip span {
+  font-size: 1.15rem;
+  color: #ea580c;
+  display: flex;
+  align-items: center;
+}
+
+.premium-hostel-card:hover .amenity-chip {
+  background: #ea580c;
+  border-color: rgba(255, 255, 255, 0.4);
+  transform: translateY(-2px) scale(1.05);
+  box-shadow: 0 4px 12px rgba(234, 88, 12, 0.3);
+}
+
+.premium-hostel-card:hover .amenity-chip span {
+  color: #ffffff;
+}
+
+.more-amenities-indicator {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #ea580c;
+  white-space: nowrap;
+  flex-shrink: 0;
+  letter-spacing: 0.05em;
+}
+
+/* CTA Button - Right Side (35% width) - Solid Orange */
+.premium-cta-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 35%;
+  padding: 0.65rem 0.9rem;
+  background: #ea580c;
+  color: #ffffff;
+  border: 1px solid #ea580c;
+  border-radius: 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  box-shadow: 0 4px 12px rgba(234, 88, 12, 0.25);
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.premium-cta-button:hover {
+  background: #dc2626;
+  border-color: #dc2626;
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 8px 20px rgba(234, 88, 12, 0.35);
+}
+
+.premium-cta-button:active {
+  transform: translateY(0) scale(1);
+}
+
+.cta-text {
+  font-size: 0.75rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.cta-icon {
+  font-size: 0.95rem;
+  transition: transform 0.3s ease;
+}
+
+.premium-cta-button:hover .cta-icon {
+  transform: translateX(2px);
+}
+
+/* ========== ANIMATIONS ========== */
+@keyframes cardSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ========== RESPONSIVE DESIGN ========== */
+
+/* ===== TABLET (768px - 1024px) ===== */
+@media (max-width: 1024px) {
+  .premium-hostel-card {
+    max-height: 460px;
+  }
+
+  .card-image-section {
+    aspect-ratio: 16 / 10;
+  }
+
+  .card-content-section {
+    padding: 0.8rem;
+    gap: 0.5rem;
+  }
+
+  .hostel-title {
+    font-size: 0.95rem;
+  }
+
+  .address-text {
+    font-size: 0.75rem;
+  }
+
+  .amenity-chip {
+    width: 1.7rem;
+    height: 1.7rem;
+  }
+
+  .amenity-chip span {
+    font-size: 1.05rem;
+  }
+
+  .premium-cta-button {
+    padding: 0.6rem 0.8rem;
+    font-size: 0.7rem;
+  }
+
+  .cta-icon {
+    font-size: 0.9rem;
+  }
+
+  /* Tablet-specific: Reduce Badge Sizes */
+  .premium-badge {
+    top: 0.5rem;
+    left: 0.5rem;
+    padding: 0.3rem 0.55rem;
+    font-size: 0.55rem;
+    border-radius: 0.5rem;
+    gap: 0.2rem;
+  }
+
+  .premium-badge .badge-icon {
+    font-size: 0.75rem;
+  }
+
+  .premium-badge .badge-label {
+    font-size: 0.55rem;
+  }
+
+  /* Tablet-specific: Reduce Rating Badge Size */
+  .premium-rating-badge {
+    bottom: 0.65rem;
+    left: 0.65rem;
+    padding: 0.3rem 0.45rem;
+    border-radius: 99px;
+    gap: 0.25rem;
+  }
+
+  .star-icon {
+    font-size: 0.78rem;
+  }
+
+  .rating-number {
+    font-size: 0.7rem;
+  }
+
+  .rating-reviews {
+    font-size: 0.55rem;
+  }
+}
+
+/* ===== MOBILE (< 768px) ===== */
+@media (max-width: 767px) {
+  .premium-hostel-card {
+    max-height: 420px;
+    border-radius: 0.875rem;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  }
+
+  .premium-hostel-card:hover {
+    transform: translateY(-4px) scale(1.005);
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.08);
+  }
+
+  /* Image */
+  .card-image-section {
+    aspect-ratio: 20 / 12;
+  }
+
+  /* Badges - Compact */
+  .premium-badge {
+    top: 0.3rem;
+    left: 0.3rem;
+    padding: 0.15rem 0.35rem;
+    font-size: 0.45rem;
+    border-radius: 0.35rem;
+    gap: 0.15rem;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+  }
+
+  .premium-badge .badge-icon {
+    font-size: 0.55rem;
+  }
+
+  .premium-badge .badge-label {
+    font-size: 0.45rem;
+  }
+
+  /* Wishlist Button */
+  .premium-wishlist-btn {
+    top: 0.35rem;
+    right: 0.35rem;
+  }
+
+  .premium-wishlist-btn span {
+    font-size: 0.85rem;
+  }
+
+  /* Carousel Indicators */
+  .carousel-dots-container {
+    bottom: 0.5rem;
+    padding: 0.3rem 0.65rem;
+    gap: 0.3rem;
+  }
+
+  .dot-indicator {
+    width: 4px;
+    height: 4px;
+  }
+
+  .dot-indicator.active {
+    width: 14px;
+  }
+
+  /* Rent Badge */
+  .premium-rent-badge {
+    bottom: 0.3rem;
+    right: 0.3rem;
+    padding: 0.1rem 0.2rem;
+    border-radius: 0.25rem;
+  }
+
+  .rent-from {
+    font-size: 0.38rem;
+    margin-bottom: 0rem;
+  }
+
+  .rupee-sign {
+    font-size: 0.45rem;
+  }
+
+  .rent-amount-display .amount {
+    font-size: 0.55rem;
+  }
+
+  .frequency {
+    font-size: 0.38rem;
+  }
+
+  /* Rating Badge */
+  .premium-rating-badge {
+    bottom: 0.3rem;
+    left: 0.3rem;
+    padding: 0.05rem 0.15rem;
+    gap: 0.1rem;
+    border-radius: 99px;
+  }
+
+  .star-icon {
+    font-size: 0.45rem;
+  }
+
+  .rating-number {
+    font-size: 0.45rem;
+  }
+
+  .rating-reviews {
+    font-size: 0.38rem;
+  }
+
+  /* Content */
+  .card-content-section {
+    padding: 0.7rem;
+    gap: 0.45rem;
+  }
+
+  .content-header {
+    gap: 0.3rem;
+  }
+
+  .hostel-title {
+    font-size: 0.9rem;
+  }
+
+  .verified-seal {
+    font-size: 1rem;
+  }
+
+  .location-info {
+    gap: 0.25rem;
+  }
+
+  .address-container {
+    font-size: 0.73rem;
+    gap: 0.2rem;
+    line-height: 1.2;
+    overflow: hidden;
+  }
+
+  .address-text {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .location-icon {
+    font-size: 0.85rem;
+    margin-top: 0px;
+  }
+
+  .distance-tag {
+    font-size: 0.65rem;
+    padding: 0.15rem 0.45rem;
+    border-radius: 0.4rem;
+  }
+
+  .distance-tag span {
+    font-size: 0.8rem;
+  }
+
+  /* Footer Layout */
+  .card-footer-layout {
+    gap: 0.4rem;
+    padding-top: 0.5rem;
+  }
+
+  /* Amenities */
+  .amenities-showcase {
+    gap: 0.3rem;
+  }
+
+  .amenity-chips {
+    gap: 0.2rem;
+  }
+
+  .amenity-chip {
+    width: 1.25rem;
+    height: 1.25rem;
+    border-width: 1px;
+    margin-left: -0.35rem;
+  }
+
+  .amenity-chip:first-child {
+    margin-left: 0;
+  }
+
+  .amenity-chip span {
+    font-size: 0.75rem;
+  }
+
+  .more-amenities-indicator {
+    font-size: 0.65rem;
+  }
+
+  /* Button */
+  .premium-cta-button {
+    width: 30%;
+    padding: 0.35rem 0.5rem;
+    font-size: 0.55rem;
+    border-radius: 0.45rem;
+  }
+
+  .cta-text {
+    font-size: 0.55rem;
+  }
+
+  .cta-icon {
+    font-size: 0.8rem;
+  }
+
+  .premium-cta-button:hover {
+    transform: translateY(-1px) scale(1.02);
+  }
+}
+
+/* ===== SMALL MOBILE (< 360px) ===== */
+@media (max-width: 359px) {
+  .premium-hostel-card {
+    max-height: 380px;
+    border-radius: 0.75rem;
+  }
+
+  .card-image-section {
+    aspect-ratio: 16 / 11;
+  }
+
+  .premium-badge {
+    padding: 0.1rem 0.25rem;
+    font-size: 0.4rem;
+    top: 0.25rem;
+    left: 0.25rem;
+  }
+
+  .premium-wishlist-btn {
+    top: 0.25rem;
+    right: 0.25rem;
+  }
+
+  .premium-wishlist-btn span {
+    font-size: 0.75rem;
+  }
+
+  .card-content-section {
+    padding: 0.6rem;
+    gap: 0.35rem;
+  }
+
+  .hostel-title {
+    font-size: 0.8rem;
+    letter-spacing: -0.01em;
+  }
+
+  .address-container {
+    font-size: 0.65rem;
+    gap: 0.15rem;
+  }
+
+  .location-icon {
+    font-size: 0.75rem;
+  }
+
+  .premium-rent-badge {
+    bottom: 0.25rem;
+    right: 0.25rem;
+  }
+
+  .rent-amount-display .amount {
+    font-size: 0.6rem;
+  }
+
+  .premium-rating-badge {
+    bottom: 0.25rem;
+    left: 0.25rem;
+  }
+
+  .card-footer-layout {
+    gap: 0.3rem;
+    padding-top: 0.4rem;
+  }
+
+  .amenity-chip {
+    width: 1.15rem;
+    height: 1.15rem;
+    margin-left: -0.3rem;
+  }
+
+  .amenity-chip span {
+    font-size: 0.7rem;
+  }
+
+  .premium-cta-button {
+    width: 38%;
+    padding: 0.3rem 0.45rem;
+    font-size: 0.5rem;
+    border-radius: 0.4rem;
+    gap: 0.2rem;
+  }
+
+  .cta-text {
+    font-size: 0.5rem;
+  }
+
+  .cta-icon {
+    font-size: 0.65rem;
+  }
+}
+
+/* ===== ULTRA XS MOBILE (< 320px) ===== */
+@media (max-width: 320px) {
+  .premium-hostel-card {
+    max-height: 340px;
+  }
+
+  .premium-rent-badge {
+    padding: 0.05rem 0.1rem;
+  }
+
+  .rent-amount-display .amount {
+    font-size: 0.38rem;
+  }
+
+  .premium-rating-badge {
+    padding: 0.05rem 0.1rem;
+    gap: 0.05rem;
+  }
+
+  .star-icon {
+    font-size: 0.35rem;
+  }
+
+  .rating-number {
+    font-size: 0.35rem;
+  }
+
+  .rating-reviews {
+    font-size: 0.3rem;
+  }
+
+  .premium-cta-button {
+    width: 30%;
+    padding: 0.2rem 0.3rem;
+    font-size: 0.45rem;
+  }
+
+  .cta-text {
+    font-size: 0.45rem;
+  }
+
+  .cta-icon {
+    font-size: 0.55rem;
+  }
+
+  .amenity-chip {
+    width: 1rem;
+    height: 1rem;
+    margin-left: -0.25rem;
+  }
+
+  .amenity-chip span {
+    font-size: 0.6rem;
+  }
+
+  .carousel-dots-container {
+    bottom: 0.2rem;
+    padding: 0.2rem 0.4rem;
+    gap: 0.2rem;
+  }
+
+  .dot-indicator {
+    width: 3px;
+    height: 3px;
+  }
+
+  .dot-indicator.active {
+    width: 10px;
+  }
+}
+
+@media (max-width: 767px) {
+  .hostel-card-container {
+    height: auto;
+  }
+
+  .hostel-card-image-wrapper {
+    aspect-ratio: 20/11 !important;
+    /* Slightly taller for mobile */
+  }
+
+  .hostel-card-badges {
+    top: 0.25rem;
+    left: 0.25rem;
+  }
+
+  .hostel-type-badge {
+    padding: 0.15rem 0.35rem !important;
+    font-size: 7px !important;
+    gap: 0.15rem !important;
+    border-radius: 0.35rem !important;
+    letter-spacing: 0.05em !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15) !important;
+  }
+
+  .hostel-type-badge span {
+    font-size: 9px !important;
+  }
+
+  .hostel-wishlist-btn {
+    top: 0.25rem !important;
+    right: 0.25rem !important;
+    width: 1.5rem !important;
+    height: 1.5rem !important;
+    border-radius: 0.5rem !important;
+  }
+
+  .hostel-wishlist-btn span {
+    font-size: 0.85rem !important;
+  }
+
+  .hostel-card-rent {
+    bottom: 0.3rem !important;
+    right: 0.4rem !important;
+  }
+
+  .rent-label {
+    font-size: 5px !important;
+    margin-bottom: 0.05rem !important;
+  }
+
+  .rent-value {
+    font-size: 0.65rem !important;
+  }
+
+  .rent-currency {
+    font-size: 0.55rem !important;
+  }
+
+  .rent-period {
+    font-size: 5px !important;
+  }
+
+  /* Carousel Dots - Mobile */
+  .hostel-card-dots {
+    padding: 0.2rem 0.4rem !important;
+    gap: 0.25rem !important;
+    bottom: 0.5rem !important;
+  }
+
+  .hostel-dot {
+    width: 4px !important;
+    height: 4px !important;
+  }
+
+  .hostel-dot.active {
+    transform: scale(1.15) !important;
+  }
+}
+
+
+@media (min-width: 768px) and (max-width: 1024px) {
+  .hostel-card-image-wrapper {
+    aspect-ratio: 20/9;
+  }
+}
+
+.hostel-card-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: all 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.hostel-card-container:hover .hostel-card-img {
+  transform: scale(1.08);
+}
+
+/* Badges */
+.hostel-card-badges {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+.hostel-type-badge {
+  padding: 0.5rem 1rem;
+  border-radius: 1rem;
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
+}
+
+.type-girls {
+  background: rgba(219, 39, 119, 0.85);
+  color: #ffffff;
+}
+
+.type-boys {
+  background: rgba(15, 23, 42, 0.85);
+  color: #ffffff;
+}
+
+/* Favorite/Wishlist Button */
+.hostel-wishlist-btn {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  z-index: 30;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  transition: all 0.3s ease;
+  cursor: pointer;
+}
+
+.hostel-wishlist-btn:hover {
+  background: #ea580c;
+  border-color: #ea580c;
+  transform: scale(1.1);
+}
+
+.hostel-wishlist-btn.active {
+  background: #ea580c;
+  border-color: #ea580c;
+  color: #ffffff;
+}
+
+/* Carousel Dots */
+.hostel-card-dots {
+  position: absolute;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.4rem 0.8rem;
+  background: rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(8px);
+  border-radius: 99px;
+}
+
+.hostel-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.4);
+  transition: all 0.3s ease;
+}
+
+.hostel-dot.active {
+  background: #ffffff;
+  transform: scale(1.2);
+}
+
+/* Rent Tag */
+.hostel-card-rent {
+  position: absolute;
+  bottom: 1rem;
+  right: 1.25rem;
+  z-index: 20;
+  text-align: right;
+  color: #ffffff;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.rent-label {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  opacity: 0.8;
+}
+
+.rent-value {
+  font-size: 1.25rem;
+  font-weight: 900;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.rent-currency {
+  font-size: 0.875rem;
+}
+
+.rent-period {
+  font-size: 9px;
+  opacity: 0.7;
+}
+
+/* Content Section */
+.hostel-card-content {
+  padding: 1.25rem;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+@media (max-width: 767px) {
+  .hostel-card-content {
+    padding: 0.5rem !important;
+    gap: 0.2rem !important;
+    padding-bottom: 0 !important;
+    flex: none;
+  }
+}
+
+.hostel-card-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.hostel-card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.hostel-card-name {
+  font-size: 1.25rem;
+  font-weight: 900;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .hostel-card-name {
+    font-size: 0.95rem;
+  }
+
+  .verified-icon {
+    font-size: 1.15rem;
+  }
+
+  .hostel-card-address {
+    font-size: 9px !important;
+    line-height: 1.2 !important;
+  }
+
+  .hostel-card-distance {
+    display: none;
+  }
+
+  .hostel-card-location-row {
+    gap: 0.25rem;
+  }
+
+  .hostel-card-header {
+    gap: 0.2rem;
+  }
+}
+
+@media (max-width: 767px) {
+  .location-marker-bg {
+    width: 1.15rem !important;
+    height: 1.15rem !important;
+  }
+
+  .location-marker-bg span {
+    font-size: 14px !important;
+  }
+}
+
+.verified-icon {
+  color: #3b82f6;
+  flex-shrink: 0;
+}
+
+/* Star Rating Badge Styles (Bottom Left Overlay) */
+.hostel-card-rating-badge {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  z-index: 20;
+  background: rgba(255, 255, 255, 0.95);
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.8rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  backdrop-filter: blur(8px);
+  width: fit-content;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+.rating-value {
+  font-size: 13px;
+  font-weight: 900;
+  color: #0f172a;
+  line-height: 1;
+}
+
+.rating-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  line-height: 1;
+}
+
+@media (max-width: 767px) {
+  .hostel-card-rating-badge {
+    bottom: 0.25rem !important;
+    left: 0.3rem !important;
+    padding: 0.1rem 0.25rem;
+    /* Ultra-compact padding */
+    border-radius: 0.3rem;
+    gap: 0.1rem;
+  }
+
+  .hostel-card-rating-badge span.material-symbols-outlined {
+    font-size: 8px !important;
+    /* Even smaller star */
+  }
+
+  .rating-value {
+    font-size: 8px;
+    /* Matching text size */
+  }
+
+  .rating-count {
+    font-size: 6px;
+    /* Micro rating count */
+  }
+}
+
+
+.hostel-card-location-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.hostel-card-address {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.location-marker-bg {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: #fff7ed;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hostel-card-distance {
+  align-self: flex-start;
+  background: #ea580c;
+  color: #ffffff;
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.5rem;
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  box-shadow: 0 4px 8px rgba(234, 88, 12, 0.2);
+}
+
+/* Footer Section */
+.hostel-card-footer {
+  padding-top: 1rem;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: auto;
+}
+
+@media (max-width: 767px) {
+  .hostel-card-footer {
+    padding-top: 0;
+    gap: 0.1rem;
+    margin-top: 0;
+    border-top: 0;
+    padding-bottom: 0;
+  }
+}
+
+.hostel-card-amenities {
+  display: flex;
+  align-items: center;
+}
+
+.amenity-stack {
+  display: flex;
+}
+
+.amenity-avatar {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: #fff7ed;
+  border: 2px solid #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: -0.8rem;
+  transition: all 0.3s ease;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.amenity-avatar:first-child {
+  margin-left: 0;
+}
+
+.hostel-card-container:hover .amenity-avatar {
+  background: #ea580c;
+  border-color: #ffffff;
+}
+
+.amenity-icon {
+  font-size: 14px;
+  color: #ea580c;
+}
+
+.hostel-card-container:hover .amenity-icon {
+  color: #ffffff;
+}
+
+.more-amenities-text {
+  font-size: 10px;
+  font-weight: 700;
+  color: #94a3b8;
+  margin-left: 0.5rem;
+}
+
+@media (max-width: 767px) {
+  .amenity-avatar {
+    width: 1.25rem !important;
+    height: 1.25rem !important;
+    margin-left: -0.35rem !important;
+  }
+
+  .amenity-icon {
+    font-size: 10px !important;
+  }
+
+  .more-amenities-text {
+    display: none !important;
+  }
+
+  .hostel-view-details-btn span:first-child {
+    display: none !important;
+  }
+
+  .hostel-view-details-btn {
+    padding: 0 !important;
+    width: 1.9rem !important;
+    height: 1.9rem !important;
+    min-width: 1.9rem !important;
+    border-radius: 50% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  .btn-arrow {
+    font-size: 1rem !important;
+    margin: 0 !important;
+  }
+}
+
+.hostel-view-details-btn {
+  padding: 0.85rem 1.5rem;
+  background: #0f172a;
+  color: #ffffff;
+  border: none;
+  border-radius: 1rem;
+  font-size: 11px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.15);
+  min-width: 110px;
+}
+
+.hostel-card-container:hover .hostel-view-details-btn {
+  background: #ea580c;
+  box-shadow: 0 10px 25px rgba(234, 88, 12, 0.3);
+  transform: scale(1.02);
+}
+
+.btn-arrow {
+  font-size: 18px;
+  transition: transform 0.3s ease;
+}
+
+.hostel-card-container:hover .btn-arrow {
+  transform: translateX(4px);
+}
+
+@media (min-width: 768px) and (max-width: 1024px) {
+  .hostel-view-details-btn span:not(.btn-arrow) {
+    display: none;
+  }
+
+  .hostel-view-details-btn {
+    padding: 0;
+    width: 3rem;
+    height: 3rem;
+    min-width: 3rem;
+    border-radius: 50%;
+    justify-content: center;
+  }
+
+  .btn-arrow {
+    margin: 0;
+    font-size: 20px;
+  }
+
+  .hostel-card-content {
+    padding: 1rem;
+    margin-top: auto;
+  }
+}
+
+/* Animations */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fadeInUp {
+  animation: fadeInUp 0.6s ease-out forwards;
+}
+
+/* Register Modal - Mobile Bottom Sheet */
+@media (max-width: 767px) {
+  .register-modal-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .register-modal-sheet {
+    width: 100%;
+    max-width: 100%;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    border-top-left-radius: 2rem;
+    border-top-right-radius: 2rem;
+    max-height: 80vh;
+    overflow-y: auto;
+    box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.25);
+    margin-bottom: 0;
+  }
+}

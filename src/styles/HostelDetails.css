@@ -1,0 +1,93 @@
+/* HostelDetailsPage.css - Premium & Stable Layout Rules */
+
+/* Fixed height gallery section for desktop */
+.gallery-section-desktop {
+    display: none;
+}
+
+@media (min-width: 1024px) {
+    .gallery-section-desktop {
+        display: grid;
+        height: 420px !important;
+        /* Fixed absolute height */
+        max-height: 420px !important;
+        overflow: hidden;
+    }
+}
+
+/* Strict mobile hero aspect ratio */
+.gallery-hero-wrapper-mobile {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    background-color: #f8fafc;
+    /* slate-50 */
+    border-radius: 1.5rem;
+}
+
+/* Desktop gallery wrappers */
+.gallery-hero-wrapper-desktop {
+    height: 100% !important;
+    width: 100%;
+    overflow: hidden;
+    background-color: #f8fafc;
+    border-radius: 2rem;
+    position: relative;
+}
+
+.gallery-thumbnail-wrapper-desktop {
+    height: 100% !important;
+    overflow: hidden;
+    border-radius: 1.5rem;
+    position: relative;
+    background-color: #f8fafc;
+}
+
+/* Force image to fill and cover without stretching parent */
+.gallery-img-force {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    object-position: center !important;
+    transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gallery-hero-wrapper-desktop:hover .gallery-img-force,
+.gallery-thumbnail-wrapper-desktop:hover .gallery-img-force {
+    transform: scale(1.04);
+}
+
+/* Fix for the right side grid items to ensure they stay in their row height */
+.gallery-bento-right {
+    height: 100% !important;
+    min-height: 0 !important;
+}
+
+/* Stability for content below gallery */
+.content-grid-wrapper {
+    position: relative;
+    z-index: 1;
+}
+
+/* Mobile thumbnail strip */
+.mobile-thumb-btn {
+    width: 64px !important;
+    height: 64px !important;
+    flex-shrink: 0 !important;
+    border-radius: 0.75rem !important;
+    overflow: hidden !important;
+    border: 2px solid #e2e8f0;
+    /* slate-200 */
+}
+
+.mobile-thumb-btn.active {
+    border-color: #ea580c !important;
+    /* orange-600 */
+    box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.2);
+}
+
+.mobile-thumb-img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+}

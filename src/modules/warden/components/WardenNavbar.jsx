@@ -1,0 +1,179 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { Menu, Bell, CheckCheck, BellOff } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useNavigate, Link } from 'react-router-dom';
+import { useWardenAuth } from '../../../context/WardenAuthContext';
+import { useNotifications } from '../../../context/NotificationContext';
+import NotificationItem from '../../../components/NotificationItem';
+
+export default function WardenNavbar({ setSidebarOpen }) {
+    const navigate = useNavigate();
+    const { user, wardenData } = useWardenAuth();
+    const [dropdownOpen, setDropdownOpen] = useState(false);
+    const dropdownRef = useRef(null);
+
+    const {
+        unreadCount, notifications, loading,
+        markRead, markAllRead, deleteNotification, fetchNotifications
+    } = useNotifications();
+
+    // Refresh dropdown contents when opened
+    useEffect(() => {
+        if (dropdownOpen) fetchNotifications({ limit: 10, offset: 0 });
+    }, [dropdownOpen, fetchNotifications]);
+
+    // Close on outside click
+    useEffect(() => {
+        function handler(e) {
+            if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+                setDropdownOpen(false);
+            }
+        }
+        document.addEventListener('mousedown', handler);
+        return () => document.removeEventListener('mousedown', handler);
+    }, []);
+
+    return (
+        <>
+            <header className="fixed top-0 right-0 left-0 lg:left-56 h-16 bg-white/80 backdrop-blur-md border-b border-slate-200 z-50 flex items-center justify-between px-4 lg:px-8 shadow-[0_2px_10px_rgba(0,0,0,0.02)]">
+                {/* LEFT */}
+                <div className="flex items-center gap-3">
+                    <Link to="/warden" className="lg:hidden flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-lg flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
+                            <img src="/assets/logo.svg" alt="Aavastay Logo" className="w-full h-full object-cover" />
+                        </div>
+                        <span className="text-xl font-[1000] text-slate-900 tracking-tight">
+                            AAVASTAY
+                        </span>
+                    </Link>
+                    <div className="hidden lg:block">
+                        <Link to="/warden">
+                            <h2 className="text-xl font-bold text-slate-800 leading-tight hover:text-orange-600 transition-colors cursor-pointer">
+                                Warden Portal
+                            </h2>
+                        </Link>
+                        <p className="text-sm font-medium text-slate-500">
+                            Manage your assigned properties.
+                        </p>
+                    </div>
+                </div>
+
+                {/* RIGHT */}
+                <div className="flex items-center gap-2 sm:gap-4">
+                    {/* NOTIFICATIONS DROPDOWN */}
+                    <div className="relative" ref={dropdownRef}>
+                        <button
+                            onClick={() => setDropdownOpen(!dropdownOpen)}
+                            className={`relative p-2.5 rounded-xl transition-all duration-200
+                                ${dropdownOpen ? 'bg-orange-50 text-orange-600' : 'text-slate-500 hover:bg-slate-100'}`}
+                        >
+                            <Bell size={20} className={unreadCount > 0 ? 'animate-ringing' : ''} />
+                            <AnimatePresence>
+                                {unreadCount > 0 && (
+                                    <motion.span
+                                        initial={{ scale: 0 }}
+                                        animate={{ scale: 1 }}
+                                        exit={{ scale: 0 }}
+                                        className="absolute top-1 right-1.5 min-w-[16px] h-[16px] flex items-center justify-center bg-red-500 text-white text-[9px] font-bold rounded-full px-1 border-2 border-white shadow-sm"
+                                    >
+                                        {unreadCount > 9 ? '9+' : unreadCount}
+                                    </motion.span>
+                                )}
+                            </AnimatePresence>
+                        </button>
+
+                        <AnimatePresence>
+                            {dropdownOpen && (
+                                <motion.div
+                                    initial={{ opacity: 0, y: 8, scale: 0.97 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                                    transition={{ duration: 0.15 }}
+                                    className="fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 top-[72px] sm:top-12 sm:w-[420px] bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-50 origin-top-right"
+                                >
+                                    {/* Header */}
+                                    <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+                                        <div className="flex items-center gap-2">
+                                            <span className="font-black text-slate-900 text-base">Notifications</span>
+                                            {unreadCount > 0 && (
+                                                <span className="bg-orange-100 text-orange-600 px-2 py-0.5 rounded-md text-xs font-bold">
+                                                    {unreadCount} new
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="flex gap-2">
+                                            {unreadCount > 0 && (
+                                                <button
+                                                    onClick={markAllRead}
+                                                    className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 rounded-lg transition-colors"
+                                                    title="Mark all as read"
+                                                >
+                                                    <CheckCheck size={16} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* List — 4 items visible, scrollable up to 10 */}
+                                    <div className="max-h-[calc(4*72px)] overflow-y-auto divide-y divide-slate-50 pb-2">
+                                        {loading ? (
+                                            <div className="flex items-center justify-center py-10">
+                                                <div className="w-5 h-5 border-2 border-slate-200 border-t-orange-500 rounded-full animate-spin" />
+                                            </div>
+                                        ) : notifications.length === 0 ? (
+                                            <div className="flex flex-col items-center justify-center py-10 px-4 text-center">
+                                                <div className="w-12 h-12 bg-slate-50 rounded-full flex items-center justify-center mb-3">
+                                                    <BellOff className="text-slate-300" size={24} />
+                                                </div>
+                                                <p className="text-sm font-bold text-slate-900">No notifications yet</p>
+                                                <p className="text-xs font-medium text-slate-500 mt-1">We'll let you know when there's an update.</p>
+                                            </div>
+                                        ) : (
+                                            notifications.map(n => (
+                                                <NotificationItem
+                                                    key={n.id}
+                                                    n={n}
+                                                    onRead={markRead}
+                                                    onDelete={deleteNotification}
+                                                />
+                                            ))
+                                        )}
+                                    </div>
+
+                                    {/* Footer */}
+                                    <div className="p-2 border-t border-slate-100 bg-slate-50/50">
+                                        <button
+                                            onClick={() => { setDropdownOpen(false); navigate('/warden/notifications'); }}
+                                            className="w-full py-2 text-sm font-bold text-orange-600 hover:text-orange-700 hover:bg-orange-50 rounded-xl transition-colors"
+                                        >
+                                            See all notifications
+                                        </button>
+                                    </div>
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
+                    </div>
+
+                    {/* Profile Desktop */}
+                    <div className="hidden lg:flex items-center gap-3 pl-3 lg:pl-5 border-l border-slate-200">
+                        <div className="text-right">
+                            <p className="text-sm font-bold text-slate-900">{wardenData?.full_name || 'Staff'}</p>
+                            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">{wardenData?.staff_role || 'Warden'}</p>
+                        </div>
+                        <div className="w-10 h-10 rounded-full bg-orange-100 flex items-center justify-center text-orange-600 font-bold text-sm shadow-sm">
+                            {wardenData?.full_name ? wardenData.full_name[0].toUpperCase() : 'W'}
+                        </div>
+                    </div>
+
+                    {/* Mobile Hamburger Menu */}
+                    <button
+                        onClick={() => setSidebarOpen(true)}
+                        className="lg:hidden p-2 text-slate-500 hover:text-slate-900 transition-colors ml-1"
+                    >
+                        <Menu size={24} strokeWidth={2.5} />
+                    </button>
+                </div>
+            </header>
+        </>
+    );
+}

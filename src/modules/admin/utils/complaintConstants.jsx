@@ -1,0 +1,41 @@
+import React from 'react';
+import { Settings, Droplet, Box, Wifi, Wrench, CheckCircle2, Clock, X } from 'lucide-react';
+
+export const COMPLAINT_CATEGORIES = [
+    { id: 'electrical', label: 'Electrical', icon: Settings, color: 'text-amber-500', bg: 'bg-amber-50' },
+    { id: 'plumbing', label: 'Plumbing', icon: Droplet, color: 'text-blue-500', bg: 'bg-blue-50' },
+    { id: 'cleaning', label: 'Cleaning', icon: Box, color: 'text-emerald-500', bg: 'bg-emerald-50' },
+    { id: 'internet', label: 'Internet', icon: Wifi, color: 'text-indigo-500', bg: 'bg-indigo-50' },
+    { id: 'other', label: 'Other', icon: Wrench, color: 'text-slate-500', bg: 'bg-slate-50' },
+];
+
+export const ComplaintStatusBadge = ({ status }) => {
+    switch (status) {
+        case 'Open':
+            return (
+                <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-rose-600 bg-rose-50 px-3 py-1.5 rounded-xl border border-rose-100">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span> Open
+                </span>
+            );
+        case 'In Progress':
+            return (
+                <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-amber-600 bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-100">
+                    <Clock size={12} strokeWidth={3} /> In Progress
+                </span>
+            );
+        case 'Resolved':
+            return (
+                <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-600 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-100">
+                    <CheckCircle2 size={12} strokeWidth={3} /> Resolved
+                </span>
+            );
+        case 'Cancelled':
+            return (
+                <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-500 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200">
+                    <X size={12} strokeWidth={3} /> Cancelled
+                </span>
+            );
+        default:
+            return null;
+    }
+};

@@ -1,0 +1,92 @@
+export default {
+  darkMode: 'class',
+  content: [
+    "./index.html",
+    "./src/**/*.{js,jsx}",
+  ],
+  theme: {
+    fontFamily: {
+      sans: ['Poppins', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+      poppins: ['Poppins', 'sans-serif'],
+      inter: ['Inter', 'sans-serif'],
+    },
+    screens: {
+      xxs: '360px',
+      xs: '320px',
+      sm: '640px',
+      md: '768px',
+      lg: '1024px',
+      xl: '1280px',
+      '2xl': '1536px',
+    },
+    extend: {
+      fontSize: {
+        xxs: '0.65rem',
+      },
+      keyframes: {
+        slideDown: {
+          from: {
+            opacity: '0',
+            transform: 'translateY(-10px)',
+          },
+          to: {
+            opacity: '1',
+            transform: 'translateY(0)',
+          },
+        },
+        ringing: {
+          '0%, 100%': { transform: 'rotate(0deg)' },
+          '10%': { transform: 'rotate(15deg)' },
+          '20%': { transform: 'rotate(-10deg)' },
+          '30%': { transform: 'rotate(5deg)' },
+          '40%': { transform: 'rotate(-5deg)' },
+          '50%': { transform: 'rotate(2deg)' },
+          '60%': { transform: 'rotate(-1deg)' },
+          '70%': { transform: 'rotate(0deg)' },
+        },
+      },
+      animation: {
+        slideDown: 'slideDown 0.3s ease-out',
+        ringing: 'ringing 1.5s ease-in-out infinite',
+      },
+      colors: {
+        primary: {
+          50: '#f0f9ff',
+          100: '#e0f2fe',
+          200: '#bae6fd',
+          300: '#7dd3fc',
+          400: '#38bdf8',
+          500: '#0ea5e9',
+          600: '#0284c7',
+          700: '#0369a1',
+          800: '#075985',
+          900: '#0c3d66',
+        },
+        secondary: {
+          50: '#f5f3ff',
+          100: '#ede9fe',
+          200: '#ddd6fe',
+          300: '#c4b5fd',
+          400: '#a78bfa',
+          500: '#8b5cf6',
+          600: '#7c3aed',
+          700: '#6d28d9',
+          800: '#5b21b6',
+          900: '#4c1d95',
+        },
+        'dash-bg': 'var(--dash-bg)',
+        'dash-card': 'var(--dash-card)',
+        'dash-surface': 'var(--dash-surface)',
+        'dash-border': 'var(--dash-border)',
+        'dash-accent': 'var(--dash-accent)',
+        'dash-success': 'var(--dash-success)',
+        'dash-warning': 'var(--dash-warning)',
+        'dash-leave': 'var(--dash-leave)',
+        'dash-error': 'var(--dash-error)',
+        'dash-info': 'var(--dash-info)',
+        'dash-ring': 'var(--dash-ring)',
+      },
+    },
+  },
+  plugins: [],
+}

@@ -1,0 +1,205 @@
+import React from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { X, Printer, Building2, User, CalendarDays, ReceiptText, CreditCard } from 'lucide-react';
+
+export default function PrebookingBill({ isOpen, onClose, data }) {
+    if (!data) return null;
+
+    // Simple handler to trigger browser print
+    const handlePrint = () => {
+        window.print();
+    };
+
+    return (
+        <AnimatePresence>
+            {isOpen && (
+                <div className="fixed inset-0 z-[100000] flex items-center justify-center p-4 sm:p-6 print:p-0">
+                    {/* Backdrop */}
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={onClose}
+                        className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm print:hidden"
+                    />
+
+                    {/* Modal */}
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.95, y: 20 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.95, y: 20 }}
+                        className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] print:max-h-none print:shadow-none print:rounded-none"
+                    >
+                        {/* Header Controls (Hidden on Print) */}
+                        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/50 print:hidden">
+                            <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                                <ReceiptText size={20} className="text-orange-600" />
+                                Bill Overview
+                            </h2>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    onClick={handlePrint}
+                                    className="p-2 text-slate-500 hover:text-orange-600 hover:bg-orange-50 rounded-xl transition-colors"
+                                    title="Print Bill"
+                                >
+                                    <Printer size={20} />
+                                </button>
+                                <button
+                                    onClick={onClose}
+                                    className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
+                                >
+                                    <X size={20} />
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Bill Content (Printable Area) */}
+                        <div className="flex-1 overflow-y-auto p-8 sm:p-10 hide-scrollbar">
+                            {/* Brand & Ref */}
+                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6 mb-10 pb-8 border-b border-dashed border-slate-200">
+                                <div className="flex items-center gap-4">
+                                    {/* Dynamic Logo or Initials */}
+                                    {data.hostels?.logo_url ? (
+                                        <div className="w-16 h-16 rounded-2xl overflow-hidden bg-slate-50 border border-slate-100 flex-shrink-0 shadow-sm flex items-center justify-center">
+                                            <img src={data.hostels.logo_url} alt={data.hostels?.name} className="w-full h-full object-contain p-1" />
+                                        </div>
+                                    ) : (
+                                        <div className="w-16 h-16 rounded-2xl bg-orange-500 text-white flex items-center justify-center flex-shrink-0 shadow-lg shadow-orange-500/30 text-2xl font-black uppercase tracking-wider">
+                                            {data.hostels?.name ? data.hostels.name.substring(0, 2) : 'AA'}
+                                        </div>
+                                    )}
+                                    <div>
+                                        <h1 className="text-2xl sm:text-3xl font-[1000] text-slate-900 tracking-tight leading-tight">
+                                            {data.hostels?.name || 'AAVASTAY'}
+                                        </h1>
+                                        <p className="text-slate-500 font-bold tracking-widest text-xs uppercase mt-1">Official Pre-Booking Receipt</p>
+                                    </div>
+                                </div>
+                                <div className="text-left sm:text-right">
+                                    <div className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-1">Reference ID</div>
+                                    <div className="text-2xl font-bold text-slate-900 bg-slate-50 px-3 py-1 rounded-lg inline-block border border-slate-100">{data.reference_id || data.id.substring(0, 8)}</div>
+                                    <div className="text-xs font-medium text-slate-400 mt-2">
+                                        Issued: {new Date(data.created_at).toLocaleString('en-IN', {
+                                            dateStyle: 'medium',
+                                            timeStyle: 'short'
+                                        })}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Details Grid */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 mb-10">
+                                {/* Hostel Info */}
+                                <div className="space-y-4">
+                                    <div className="flex items-center gap-2 text-slate-800 font-bold border-b border-slate-100 pb-2">
+                                        <Building2 size={18} className="text-orange-500" />
+                                        Property Details
+                                    </div>
+                                    <div className="space-y-2">
+                                        <div className="flex justify-between text-sm">
+                                            <span className="text-slate-500">Hostel</span>
+                                            <span className="font-semibold text-slate-900">{data.hostels?.name}</span>
+                                        </div>
+                                        <div className="flex justify-between text-sm">
+                                            <span className="text-slate-500">Floor</span>
+                                            <span className="font-semibold text-slate-900">{data.floors?.name}</span>
+                                        </div>
+                                        <div className="flex justify-between text-sm">
+                                            <span className="text-slate-500">Room</span>
+                                            <span className="font-semibold text-slate-900">{data.rooms?.room_number}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Tenant Info */}
+                                <div className="space-y-4">
+                                    <div className="flex items-center gap-2 text-slate-800 font-bold border-b border-slate-100 pb-2">
+                                        <User size={18} className="text-blue-500" />
+                                        Tenant Details
+                                    </div>
+                                    <div className="space-y-2">
+                                        <div className="flex justify-between text-sm">
+                                            <span className="text-slate-500">Name</span>
+                                            <span className="font-semibold text-slate-900">{data.tenant_name}</span>
+                                        </div>
+                                        <div className="flex justify-between text-sm">
+                                            <span className="text-slate-500">Mobile</span>
+                                            <span className="font-semibold text-slate-900">{data.tenant_mobile}</span>
+                                        </div>
+                                        <div className="flex justify-between text-sm">
+                                            <span className="text-slate-500">Email</span>
+                                            <span className="font-semibold text-slate-900">{data.tenant_email}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Pre-booker Info */}
+                                <div className="space-y-4">
+                                    <div className="flex items-center gap-2 text-slate-800 font-bold border-b border-slate-100 pb-2">
+                                        <User size={18} className="text-slate-400" />
+                                        Guardian / Pre-booker
+                                    </div>
+                                    <div className="space-y-2">
+                                        <div className="flex justify-between text-sm">
+                                            <span className="text-slate-500">Name</span>
+                                            <span className="font-semibold text-slate-900">{data.prebooker_name}</span>
+                                        </div>
+                                        <div className="flex justify-between text-sm">
+                                            <span className="text-slate-500">Mobile</span>
+                                            <span className="font-semibold text-slate-900">{data.prebooker_mobile}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Dates */}
+                                <div className="space-y-4">
+                                    <div className="flex items-center gap-2 text-slate-800 font-bold border-b border-slate-100 pb-2">
+                                        <CalendarDays size={18} className="text-purple-500" />
+                                        Schedule
+                                    </div>
+                                    <div className="space-y-2">
+                                        <div className="flex justify-between text-sm">
+                                            <span className="text-slate-500">Visit Date</span>
+                                            <span className="font-semibold text-slate-900">{data.visit_date}</span>
+                                        </div>
+                                        <div className="flex justify-between text-sm">
+                                            <span className="text-slate-500">Expected Shift</span>
+                                            <span className="font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded">{data.shift_date}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Payment Summary */}
+                            <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100 mb-8 print:bg-white print:border-slate-200">
+                                <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
+                                    <CreditCard size={18} className="text-green-600" />
+                                    Payment Summary
+                                </h3>
+
+                                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                                    <div className="space-y-1">
+                                        <div className="text-sm text-slate-500">Payment Method: <span className="font-semibold text-slate-900 uppercase">{data.payment_method}</span></div>
+                                        <div className="text-sm text-slate-500">Token Status: <span className="font-semibold text-slate-900">{data.status}</span></div>
+                                    </div>
+
+                                    <div className="text-right">
+                                        <div className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-1">Total Amount</div>
+                                        <div className="text-4xl font-[900] text-slate-900 tracking-tight">
+                                            <span className="text-2xl text-slate-400 font-medium mr-1">₹</span>
+                                            {Number(data.amount).toLocaleString('en-IN')}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <p className="text-center text-xs text-slate-400 font-medium border-t border-slate-100 pt-6">
+                                This is a system-generated token receipt. For any discrepancies, please contact your hostel administration.
+                            </p>
+                        </div>
+                    </motion.div>
+                </div>
+            )}
+        </AnimatePresence>
+    );
+}

@@ -1,0 +1,77 @@
+import { supabase } from '@/services/supabase';
+
+// Helper to parse User Agent
+export const parseUserAgent = () => {
+    const ua = navigator.userAgent;
+    let browser = 'Chrome';
+    let os = 'Windows';
+    let deviceType = 'Desktop';
+
+    if (ua.includes('Firefox/')) browser = 'Firefox';
+    else if (ua.includes('Edg/')) browser = 'Microsoft Edge';
+    else if (ua.includes('Safari/') && !ua.includes('Chrome/')) browser = 'Safari';
+    else if (ua.includes('OPR/') || ua.includes('Opera/')) browser = 'Opera';
+
+    if (ua.includes('Win')) os = 'Windows';
+    else if (ua.includes('Mac')) os = 'macOS';
+    else if (ua.includes('Linux')) os = 'Linux';
+    else if (ua.includes('Android')) os = 'Android';
+    else if (ua.includes('iPhone') || ua.includes('iPad')) os = 'iOS';
+
+    if (/Mobi|Android|iPhone/i.test(ua)) deviceType = 'Mobile';
+    else if (/iPad|Tablet/i.test(ua)) deviceType = 'Tablet';
+
+    return { browser, os, deviceType };
+};
+
+// Helper to fetch IP and Location
+export const fetchIpAndLocation = async () => {
+    try {
+        const res = await fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(3000) });
+        if (res.ok) {
+            const data = await res.json();
+            return {
+                ip: data.ip || 'Unknown IP',
+                location: `${data.city || 'Unknown'}, ${data.region || ''}, ${data.country_name || 'India'}`
+            };
+        }
+    } catch (err) {
+        // Fallback
+    }
+
+    try {
+        const res = await fetch('https://api.ipify.org?format=json', { signal: AbortSignal.timeout(3000) });
+        if (res.ok) {
+            const data = await res.json();
+            return { ip: data.ip || '127.0.0.1', location: 'India' };
+        }
+    } catch (err) {
+        // Fallback
+    }
+
+    return { ip: '127.0.0.1', location: 'Local Session' };
+};
+
+// Main function to record admin session
+export const recordCurrentAdminSession = async (user) => {
+    if (!user) return;
+    try {
+        const { browser, os, deviceType } = parseUserAgent();
+        const { ip, location } = await fetchIpAndLocation();
+
+        const { data, error } = await supabase.rpc('rpc_record_admin_session', {
+            p_device_type: deviceType,
+            p_browser: browser,
+            p_os: os,
+            p_ip_address: ip,
+            p_location: location
+        });
+
+        if (error) {
+            console.error('Failed to record session via RPC:', error);
+        }
+        return data;
+    } catch (err) {
+        console.error('Session record error:', err);
+    }
+};

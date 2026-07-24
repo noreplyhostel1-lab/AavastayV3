@@ -1,0 +1,444 @@
+import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useWardenAuth } from '../../../context/WardenAuthContext';
+import { useNotifications } from '../../../context/NotificationContext';
+import { supabase } from '@/services/supabase';
+import Toast from '../../admin/components/Toast';
+import ConfirmationModal from '../../../components/ConfirmationModal';
+import {
+    Megaphone, Calendar, Building2, Trash2,
+    CheckCircle2, Globe, ChevronRight, Archive, Loader2
+} from 'lucide-react';
+
+export default function WardenAnnouncement() {
+    const { wardenData } = useWardenAuth();
+    const { markModuleAsRead } = useNotifications();
+    const hostels = wardenData?.hostels || [];
+
+    // Toast
+    const [toastConfig, setToastConfig] = useState(null);
+    const showToast = (message, type = 'success') => setToastConfig({ message, type });
+
+    // Data States
+    const [announcements, setAnnouncements] = useState([]);
+    const [stats, setStats] = useState({ active: 0, history: 0, total: 0 });
+    const [loadingAnnouncements, setLoadingAnnouncements] = useState(true);
+    const [viewMode, setViewMode] = useState('active'); // active | history
+
+    // Form States
+    const [title, setTitle] = useState('');
+    const [content, setContent] = useState('');
+    const [startDate, setStartDate] = useState('');
+    const [endDate, setEndDate] = useState('');
+    const [selectedHostels, setSelectedHostels] = useState(new Set());
+    const [isAnnounceToAll, setIsAnnounceToAll] = useState(true);
+    const [submitting, setSubmitting] = useState(false);
+
+    // Delete Modal States
+    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+    const [announcementToDelete, setAnnouncementToDelete] = useState(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+
+    const setDefaultDates = () => {
+        const today = new Date();
+        const nextWeek = new Date(today);
+        nextWeek.setDate(today.getDate() + 7);
+        setStartDate(today.toISOString().split('T')[0]);
+        setEndDate(nextWeek.toISOString().split('T')[0]);
+    };
+
+    const fetchData = async (silent = false) => {
+        if (!silent) setLoadingAnnouncements(true);
+        try {
+            const [annRes, statsRes] = await Promise.all([
+                supabase.rpc('rpc_get_announcements', { p_view_mode: viewMode }),
+                supabase.rpc('rpc_get_announcement_stats')
+            ]);
+
+            if (annRes.error && annRes.error.code !== '42883') throw annRes.error;
+            setAnnouncements(annRes.data || []);
+
+            if (statsRes.data && !statsRes.error) {
+                setStats(statsRes.data);
+            }
+        } catch (error) {
+            console.error('Failed to load announcements:', error);
+            if (!silent) showToast('Failed to load announcements', 'error');
+        } finally {
+            if (!silent) setLoadingAnnouncements(false);
+        }
+    };
+
+    useEffect(() => {
+        if (!wardenData) return;
+
+        setDefaultDates();
+
+        // Initial fetch: not silent if array is empty
+        fetchData(announcements.length > 0);
+
+        // Real-time listener for announcements
+        const channelId = `warden_announcement_realtime_${Math.random().toString(36).substring(7)}`;
+        const channel = supabase.channel(channelId)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'announcements' }, () => {
+                fetchData(true); // Always silent on realtime updates
+            }).subscribe();
+
+        // Mobile visibility fix to silently refresh when returning to tab
+        const handleVisibility = () => {
+            if (document.visibilityState === 'visible') fetchData(true);
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+        const handleFocus = () => fetchData(true);
+        window.addEventListener('focus', handleFocus);
+
+        return () => {
+            supabase.removeChannel(channel);
+            document.removeEventListener('visibilitychange', handleVisibility);
+            window.removeEventListener('focus', handleFocus);
+        };
+    }, [viewMode, wardenData]); // ALWAYS include wardenData as dependency.
+
+    const handleHostelToggle = (hostelId) => {
+        const newSelected = new Set(selectedHostels);
+        if (newSelected.has(hostelId)) newSelected.delete(hostelId);
+        else newSelected.add(hostelId);
+        setSelectedHostels(newSelected);
+    };
+
+    const toggleAnnounceAll = () => {
+        setIsAnnounceToAll(!isAnnounceToAll);
+        if (!isAnnounceToAll) setSelectedHostels(new Set());
+    };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        const trimmedTitle = title.trim();
+        const trimmedContent = content.trim();
+
+        if (!trimmedTitle || !trimmedContent) {
+            return showToast('Please enter title and content', 'error');
+        }
+        if (!isAnnounceToAll && selectedHostels.size === 0) {
+            return showToast('Please select at least one target property', 'error');
+        }
+
+        setSubmitting(true);
+        try {
+            const targetHostelIds = isAnnounceToAll ? [] : Array.from(selectedHostels);
+
+            const { data, error } = await supabase.rpc('rpc_manage_announcement', {
+                p_announcement_id: null,
+                p_title: trimmedTitle,
+                p_content: trimmedContent,
+                p_end_date: endDate,
+                p_is_all_hostels: isAnnounceToAll,
+                p_target_hostel_ids: targetHostelIds
+            });
+
+            if (error) {
+                if (error.code === '42P01') {
+                    showToast('Database table "announcements" does not exist yet!', 'error');
+                } else {
+                    throw error;
+                }
+                return;
+            }
+
+            if (!data.success) {
+                throw new Error(data.error);
+            }
+
+            showToast(data.message, 'success');
+            setTitle('');
+            setContent('');
+            setDefaultDates();
+            await fetchData(true);
+        } catch (err) {
+            console.error(err);
+            showToast('Failed to publish announcement', 'error');
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const openDeleteModal = (id) => {
+        setAnnouncementToDelete(id);
+        setIsDeleteModalOpen(true);
+    };
+
+    const confirmDelete = async () => {
+        if (!announcementToDelete) return;
+        setIsDeleting(true);
+        try {
+            const { data, error } = await supabase.rpc('rpc_delete_announcement', { p_announcement_id: announcementToDelete });
+            if (error) throw error;
+            if (data && !data.success) throw new Error(data.error);
+
+            showToast('Announcement deleted', 'success');
+            fetchData(true);
+        } catch (err) {
+            console.error(err);
+            showToast('Failed to delete', 'error');
+        } finally {
+            setIsDeleting(false);
+            setIsDeleteModalOpen(false);
+            setAnnouncementToDelete(null);
+        }
+    };
+
+    return (
+        <div className="min-h-screen bg-[#F8FAFC] pb-24 md:pb-12 text-slate-800">
+            {toastConfig && (
+                <Toast
+                    message={toastConfig.message}
+                    type={toastConfig.type}
+                    onClose={() => setToastConfig(null)}
+                />
+            )}
+
+            <ConfirmationModal
+                isOpen={isDeleteModalOpen}
+                onClose={() => !isDeleting && setIsDeleteModalOpen(false)}
+                onConfirm={confirmDelete}
+                title="Delete Announcement?"
+                message="This will instantly remove the announcement from the student dashboards. This cannot be undone."
+                confirmText={isDeleting ? 'Deleting...' : 'Delete Permanently'}
+                cancelText="Keep It"
+                isLoading={isDeleting}
+                isDestructive={true}
+            />
+
+            <main className="w-full px-4 sm:px-10 py-5 sm:py-8 space-y-6 max-w-7xl mx-auto">
+                {/* Header */}
+                <div className="mb-4 sm:mb-8">
+                    <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Broadcasting</h1>
+                    <p className="text-sm sm:text-base text-slate-500 font-medium mt-1">Create and manage property announcements</p>
+                </div>
+
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 sm:gap-8">
+                    {/* LEFT COLUMN: Create Form */}
+                    <div className="xl:col-span-5 space-y-6">
+                        <motion.div
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/60 relative overflow-hidden"
+                        >
+                            <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-orange-400 to-orange-600"></div>
+
+                            <div className="flex items-center gap-4 mb-6">
+                                <div className="w-12 h-12 rounded-[14px] bg-orange-50 border-2 border-orange-100 flex items-center justify-center shrink-0">
+                                    <Megaphone className="w-6 h-6 text-orange-600" />
+                                </div>
+                                <div>
+                                    <h2 className="text-xl font-bold text-slate-900">New Post</h2>
+                                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-widest mt-1">Announcement</p>
+                                </div>
+                            </div>
+
+                            <form onSubmit={handleSubmit} className="space-y-5">
+                                <div>
+                                    <label className="block text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2 px-1">Title</label>
+                                    <input
+                                        value={title}
+                                        onChange={e => setTitle(e.target.value)}
+                                        placeholder="E.g. Diwali Vacation Leaves..."
+                                        className="w-full px-4 py-3 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 font-semibold text-slate-900 text-sm transition-all"
+                                        maxLength={200}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2 px-1">Message Body</label>
+                                    <textarea
+                                        value={content}
+                                        onChange={e => setContent(e.target.value)}
+                                        placeholder="Write your announcement details here..."
+                                        rows="4"
+                                        className="w-full px-4 py-3 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 font-medium text-slate-700 text-sm transition-all resize-none"
+                                        maxLength={1000}
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2 px-1">Published At</label>
+                                        <div className="w-full flex items-center gap-2 px-4 py-3 bg-slate-100 border-2 border-slate-100 rounded-2xl opacity-70 cursor-not-allowed">
+                                            <Calendar size={16} className="text-slate-400" />
+                                            <span className="text-sm font-bold text-slate-600">Today</span>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2 px-1">Valid Until</label>
+                                        <input
+                                            type="date"
+                                            value={endDate}
+                                            onChange={e => setEndDate(e.target.value)}
+                                            className="w-full px-4 py-[10.5px] bg-white border-2 border-slate-200 rounded-2xl focus:outline-none focus:border-orange-500 font-bold text-slate-700 text-sm transition-all"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="pt-2">
+                                    <label className="block text-[11px] font-black text-slate-400 uppercase tracking-widest mb-3 px-1">Target Audience</label>
+
+                                    <button
+                                        type="button"
+                                        onClick={toggleAnnounceAll}
+                                        className={`w-full py-3.5 px-4 rounded-2xl font-bold flex items-center justify-center gap-2 transition-all border-2 ${isAnnounceToAll
+                                            ? 'bg-orange-50 border-orange-500 text-orange-600 shadow-sm'
+                                            : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                                            }`}
+                                    >
+                                        <Globe size={18} className={isAnnounceToAll ? 'text-orange-500' : 'text-slate-400'} />
+                                        {isAnnounceToAll ? 'Broadcasting to All Assigned' : 'Broadcast to All Assigned'}
+                                    </button>
+
+                                    <AnimatePresence>
+                                        {!isAnnounceToAll && (
+                                            <motion.div
+                                                initial={{ height: 0, opacity: 0 }}
+                                                animate={{ height: 'auto', opacity: 1 }}
+                                                exit={{ height: 0, opacity: 0 }}
+                                                className="overflow-hidden mt-3"
+                                            >
+                                                <div className="bg-slate-50 border-2 border-slate-100 rounded-2xl p-4 grid gap-2 max-h-48 overflow-y-auto">
+                                                    {hostels?.map(h => (
+                                                        <label key={h.id} className="flex items-center gap-3 p-3 bg-white rounded-xl border border-slate-200 cursor-pointer hover:border-orange-200 transition-colors">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={selectedHostels.has(h.id)}
+                                                                onChange={() => handleHostelToggle(h.id)}
+                                                                className="w-4 h-4 rounded border-slate-300 text-orange-500 focus:ring-orange-500"
+                                                            />
+                                                            <span className="text-sm font-bold text-slate-700">{h.name}</span>
+                                                        </label>
+                                                    ))}
+                                                </div>
+                                            </motion.div>
+                                        )}
+                                    </AnimatePresence>
+                                </div>
+
+                                <button
+                                    type="submit"
+                                    disabled={submitting}
+                                    className="w-full py-4 mt-2 bg-orange-500 hover:bg-orange-600 shadow-[0_4px_12px_rgb(249,115,22,0.25)] text-white rounded-2xl font-bold text-sm transition-all flex items-center justify-center gap-2 active:scale-95"
+                                >
+                                    {submitting ? <Loader2 size={18} className="animate-spin" /> : (
+                                        <>Publish <ChevronRight size={18} /></>
+                                    )}
+                                </button>
+                            </form>
+                        </motion.div>
+                    </div>
+
+                    {/* RIGHT COLUMN: Feed & Stats */}
+                    <div className="xl:col-span-7 space-y-6">
+                        {/* Stats Row */}
+                        <div className="grid grid-cols-3 gap-3 sm:gap-4">
+                            <div className="bg-white border-2 border-emerald-100 bg-emerald-50/30 rounded-2xl sm:rounded-3xl p-4 sm:p-5">
+                                <p className="text-[10px] font-black uppercase text-emerald-600/80 tracking-widest">Active</p>
+                                <p className="text-2xl sm:text-3xl font-black text-emerald-600 mt-1 sm:mt-2">{stats.active}</p>
+                            </div>
+                            <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-4 sm:p-5">
+                                <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest">History</p>
+                                <p className="text-2xl sm:text-3xl font-black text-slate-700 mt-1 sm:mt-2">{stats.history}</p>
+                            </div>
+                            <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-4 sm:p-5">
+                                <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Total</p>
+                                <p className="text-2xl sm:text-3xl font-black text-slate-700 mt-1 sm:mt-2">{stats.total}</p>
+                            </div>
+                        </div>
+
+                        {/* Feed Header */}
+                        <div className="flex items-center justify-end pb-2 border-b border-slate-200">
+                            <div className="relative z-10 bg-slate-100/70 p-1.5 rounded-full flex items-center shadow-inner border border-slate-200/50">
+                                <button
+                                    onClick={() => setViewMode('active')}
+                                    className={`flex-1 md:flex-none relative px-4 sm:px-6 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all duration-300 ${viewMode === 'active'
+                                        ? 'text-orange-600 bg-white shadow-[0_2px_10px_rgb(0,0,0,0.06)]'
+                                        : 'text-slate-500 hover:text-slate-700'
+                                        }`}
+                                >
+                                    Active
+                                </button>
+                                <button
+                                    onClick={() => setViewMode('history')}
+                                    className={`flex-1 md:flex-none relative px-4 sm:px-6 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all duration-300 ${viewMode === 'history'
+                                        ? 'text-slate-900 bg-white shadow-[0_2px_10px_rgb(0,0,0,0.06)]'
+                                        : 'text-slate-500 hover:text-slate-700'
+                                        }`}
+                                >
+                                    History
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Feed List */}
+                        <div className="space-y-4">
+                            {loadingAnnouncements ? (
+                                <div className="animate-pulse space-y-4">
+                                    {[1, 2, 3].map(i => <div key={i} className="h-32 bg-white rounded-3xl border border-slate-200"></div>)}
+                                </div>
+                            ) : announcements.length === 0 ? (
+                                <div className="py-12 sm:py-16 text-center">
+                                    <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                                        {viewMode === 'active' ? <CheckCircle2 size={32} className="text-slate-300" /> : <Archive size={32} className="text-slate-300" />}
+                                    </div>
+                                    <p className="text-slate-600 font-bold">No {viewMode} announcements</p>
+                                </div>
+                            ) : (
+                                <AnimatePresence>
+                                    {announcements.map(ann => {
+                                        const isExpired = new Date(ann.end_date) < new Date().setHours(0, 0, 0, 0);
+                                        return (
+                                            <motion.div
+                                                key={ann.id}
+                                                initial={{ opacity: 0, scale: 0.98 }}
+                                                animate={{ opacity: 1, scale: 1 }}
+                                                exit={{ opacity: 0, scale: 0.95 }}
+                                                className="bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-6 border border-slate-200 hover:border-orange-200 shadow-sm hover:shadow-md transition-all group"
+                                            >
+                                                <div className="flex justify-between items-start mb-3">
+                                                    <div className="flex-1 min-w-0 pr-4">
+                                                        <div className="flex flex-wrap items-center gap-2 mb-2">
+                                                            <span className={`text-[10px] uppercase tracking-widest font-black px-2 py-1 rounded-md ${isExpired ? 'bg-slate-100 text-slate-500' : 'bg-emerald-50 text-emerald-600'}`}>
+                                                                {isExpired ? 'Expired' : 'Live'}
+                                                            </span>
+                                                            <span className="text-[10px] uppercase tracking-widest font-black px-2 py-1 bg-orange-50 text-orange-600 rounded-md truncate max-w-[150px]">
+                                                                {ann.is_all_hostels
+                                                                    ? 'All Assigned'
+                                                                    : `${ann.target_hostel_ids?.length || 0} Property`}
+                                                            </span>
+                                                            <span className="text-[10px] uppercase tracking-widest font-black px-2 py-1 bg-indigo-50 text-indigo-600 rounded-md">
+                                                                By {ann.publisher_name} ({ann.publisher_role})
+                                                            </span>
+                                                        </div>
+                                                        <h3 className="text-base sm:text-lg font-black text-slate-900 leading-snug">{ann.title}</h3>
+                                                    </div>
+                                                    {ann.can_delete && (
+                                                        <button onClick={() => openDeleteModal(ann.id)} className="p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors sm:opacity-0 group-hover:opacity-100">
+                                                            <Trash2 size={18} />
+                                                        </button>
+                                                    )}
+                                                </div>
+
+                                                <p className="text-xs sm:text-sm font-medium text-slate-600 leading-relaxed mb-4 whitespace-pre-wrap">{ann.content}</p>
+
+                                                <div className="flex items-center gap-2 text-[10px] sm:text-[11px] font-bold text-slate-400">
+                                                    <Calendar size={14} className="text-slate-300" />
+                                                    {new Date(ann.created_at).toLocaleDateString('en-GB')} - {new Date(ann.end_date).toLocaleDateString('en-GB')}
+                                                </div>
+                                            </motion.div>
+                                        );
+                                    })}
+                                </AnimatePresence>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    );
+}
