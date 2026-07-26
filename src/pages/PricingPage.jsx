@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Check, X, Sparkles, Building2, Crown, Leaf } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import Seo from '../seo/Seo';
 
 const PricingPage = () => {
   const [isAnnual, setIsAnnual] = useState(true);
@@ -109,6 +110,12 @@ const PricingPage = () => {
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans selection:bg-orange-200">
+      <Seo
+        title="Pricing Plans | AI Student Hostel Software & Verified PG Finder"
+        description="Affordable pricing plans for AavaStay - AI-powered private student hostel accommodation software. Transparent pricing for verified PG finder tools and hostel management software."
+        keywords="student hostel software pricing, PG room management fees, AI hostel booking system cost, AavaStay pricing"
+        canonicalPath="/pricing"
+      />
       <Navbar showSearch={false} />
       
       {/* Hero Section */}

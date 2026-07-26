@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { 
     FileText, Plus, Trash2, Edit3, Check, X, Eye, Save, 
-    RotateCcw, Building, Scale, AlertCircle, CheckCircle2,
-    ChevronUp, ChevronDown, Calendar, ShieldCheck, Clock, MapPin, UserCheck, DollarSign, Lock,
-    User, Search, Send, Loader2, CalendarCheck, ArrowRight, History, DoorClosed, Layers
+    RotateCcw, Building, Scale, AlertCircle, CheckCircle2, XCircle,
+    ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Calendar, ShieldCheck, ShieldAlert, Clock, MapPin, UserCheck, DollarSign, Lock,
+    User, Search, Send, Loader2, CalendarCheck, ArrowRight, History, DoorClosed, Layers, Maximize2, ZoomIn
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
@@ -25,6 +25,13 @@ export default function AdminRentAgreement() {
     const { hostels, userName, logout } = useAdminAuth();
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
     const [selectedHostelId, setSelectedHostelId] = useState(null);
+
+    // AI KYC Verification Audit Modal State
+    const [selectedKycModal, setSelectedKycModal] = useState({ isOpen: false, item: null });
+    const [updatingKycStatus, setUpdatingKycStatus] = useState(false);
+    const [isKycImageLoading, setIsKycImageLoading] = useState(true);
+    const [isFullScreenImageOpen, setIsFullScreenImageOpen] = useState(false);
+
 
     // UUID validator helper to prevent 400 Bad Request errors on mock/non-UUID hostel IDs
     const isValidUUID = (id) => typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
@@ -82,6 +89,22 @@ export default function AdminRentAgreement() {
     const currentClauses = (selectedHostelId && hostelAgreements[selectedHostelId]) || [];
     const currentAssigned = (selectedHostelId && assignedAgreements[selectedHostelId]) || [];
     const currentHostel = hostels?.find(h => h.id === selectedHostelId);
+
+    // Pagination States for Linked Student Agreements (25 items per page)
+    const [assignedPage, setAssignedPage] = useState(1);
+    const ASSIGNED_PER_PAGE = 25;
+
+    // Reset page to 1 whenever selected hostel property changes
+    useEffect(() => {
+        setAssignedPage(1);
+    }, [selectedHostelId]);
+
+    const totalAssignedPages = Math.ceil(currentAssigned.length / ASSIGNED_PER_PAGE) || 1;
+
+    const paginatedAssigned = useMemo(() => {
+        const startIndex = (assignedPage - 1) * ASSIGNED_PER_PAGE;
+        return currentAssigned.slice(startIndex, startIndex + ASSIGNED_PER_PAGE);
+    }, [currentAssigned, assignedPage]);
 
     // Agreement Date & Rent Capture States
     const [assignStartDate, setAssignStartDate] = useState('');
@@ -251,115 +274,39 @@ export default function AdminRentAgreement() {
         }
     }, [hostels, selectedHostelId, hostelSettingsMap, settingsLoaded]);
 
-    // Initialize data when a hostel is selected (via RPC or clean fallback)
-    useEffect(() => {
-        const fetchHostelAgreementData = async () => {
-            if (!selectedHostelId) return;
-            const selectedHostel = hostels?.find(h => h.id === selectedHostelId);
-            const hostelName = selectedHostel?.name || 'Property';
+    // Fetch hostel agreement data (RPC + clean fallbacks)
+    const fetchHostelAgreementData = useCallback(async () => {
+        if (!selectedHostelId) return;
+        const selectedHostel = hostels?.find(h => h.id === selectedHostelId);
+        const hostelName = selectedHostel?.name || 'Property';
 
-            // Skip RPC for non-UUID mock hostels to prevent 400 Bad Request errors
-            if (!isValidUUID(selectedHostelId)) return;
+        // Skip RPC for non-UUID mock hostels to prevent 400 Bad Request errors
+        if (!isValidUUID(selectedHostelId)) return;
 
-            try {
-                // Call main RPC to get config, clauses, and linked students
-                const { data, error } = await supabase.rpc('rpc_get_rent_agreement_settings', {
-                    p_hostel_id: selectedHostelId
-                });
+        try {
+            // Call main RPC to get config, clauses, and linked students
+            const { data, error } = await supabase.rpc('rpc_get_rent_agreement_settings', {
+                p_hostel_id: selectedHostelId
+            });
 
-                if (!error && data && data.success) {
-                    // Set config from database
-                    if (data.config) {
-                        setHostelConfigs(prev => ({
-                            ...prev,
-                            [selectedHostelId]: {
-                                ...DEFAULT_PREDEFINED_CONFIG,
-                                ...data.config,
-                                signatory_name: data.config.signatory_name || `${hostelName} Manager`
-                            }
-                        }));
-                    }
-                    // Set clauses from database
-                    if (Array.isArray(data.clauses) && data.clauses.length > 0) {
-                        setHostelAgreements(prev => ({
-                            ...prev,
-                            [selectedHostelId]: data.clauses.map(cl => ({
-                                id: cl.id || `${selectedHostelId}-clause-${cl.display_order}`,
-                                title: cl.title,
-                                content: cl.content,
-                                display_order: cl.display_order,
-                                autoLink: cl.auto_link || null,
-                                isActive: cl.is_active !== false
-                            }))
-                        }));
-                    } else {
-                        // Fallback clauses init if empty
-                        const customizedClauses = DEFAULT_CLAUSES.map((c, idx) => ({
-                            ...c,
-                            id: `${selectedHostelId}-clause-${idx + 1}`
-                        }));
-                        setHostelAgreements(prev => ({
-                            ...prev,
-                            [selectedHostelId]: customizedClauses
-                        }));
-                    }
-                    // Set assignments from database
-                    if (Array.isArray(data.assignments)) {
-                        setAssignedAgreements(prev => ({
-                            ...prev,
-                            [selectedHostelId]: data.assignments.map(a => ({
-                                id: a.id,
-                                student_id: a.tenant_id,
-                                aava_id: a.aava_id,
-                                full_name: a.full_name,
-                                room_number: a.room_number || 'Not Assigned',
-                                phone: a.phone || '',
-                                father_name: a.father_name || 'N/A',
-                                father_mobile: a.father_mobile || 'N/A',
-                                permanent_address: a.permanent_address || 'N/A',
-                                prebooking_amount: a.prebooking_amount || 500,
-                                monthly_rent: a.monthly_rent,
-                                rent_amount: a.monthly_rent ? `₹${Number(a.monthly_rent).toLocaleString()}` : (a.rent_amount || 'N/A'),
-                                assigned_at: a.assigned_at ? formatDateDisplay(a.assigned_at) : new Date().toLocaleDateString('en-GB'),
-                                start_date: a.start_date ? formatDateDisplay(a.start_date) : (a.assigned_at ? formatDateDisplay(a.assigned_at) : new Date().toLocaleDateString('en-GB')),
-                                valid_until: a.valid_until ? formatDateDisplay(a.valid_until) : '',
-                                validity_months: a.validity_months || '11 Months',
-                                status: a.status || 'Pending Signature',
-                                signed_at: a.signed_at,
-                                signature_url: a.signature_url,
-                                custom_snapshot: a.custom_snapshot
-                            }))
-                        }));
-                    }
-                    return;
-                }
-            } catch (rpcErr) {
-                // Migration might not be executed yet, smoothly fallback to local defaults
-            }
-
-            // Direct table queries if RPC is not available yet
-            try {
-                const { data: configRow } = await supabase.from('rent_agreement_configs').select('*').eq('hostel_id', selectedHostelId).maybeSingle();
-                const { data: clausesRows } = await supabase.from('rent_agreement_clauses').select('*').eq('hostel_id', selectedHostelId).order('display_order', { ascending: true });
-                const { data: assignRows } = await supabase.from('tenant_rent_agreements').select('*').eq('hostel_id', selectedHostelId).order('assigned_at', { ascending: false });
-
-                if (configRow) {
+            if (!error && data && data.success) {
+                // Set config from database
+                if (data.config) {
                     setHostelConfigs(prev => ({
                         ...prev,
-                        [selectedHostelId]: { ...DEFAULT_PREDEFINED_CONFIG, ...configRow }
-                    }));
-                } else if (!hostelConfigs[selectedHostelId]) {
-                    setHostelConfigs(prev => ({
-                        ...prev,
-                        [selectedHostelId]: { ...DEFAULT_PREDEFINED_CONFIG, signatory_name: `${hostelName} Manager` }
+                        [selectedHostelId]: {
+                            ...DEFAULT_PREDEFINED_CONFIG,
+                            ...data.config,
+                            signatory_name: data.config.signatory_name || `${hostelName} Manager`
+                        }
                     }));
                 }
-
-                if (clausesRows && clausesRows.length > 0) {
+                // Set clauses from database
+                if (Array.isArray(data.clauses) && data.clauses.length > 0) {
                     setHostelAgreements(prev => ({
                         ...prev,
-                        [selectedHostelId]: clausesRows.map(cl => ({
-                            id: cl.id,
+                        [selectedHostelId]: data.clauses.map(cl => ({
+                            id: cl.id || `${selectedHostelId}-clause-${cl.display_order}`,
                             title: cl.title,
                             content: cl.content,
                             display_order: cl.display_order,
@@ -367,54 +314,89 @@ export default function AdminRentAgreement() {
                             isActive: cl.is_active !== false
                         }))
                     }));
-                } else if (!hostelAgreements[selectedHostelId]) {
-                    const customizedClauses = DEFAULT_CLAUSES.map((c, idx) => {
-                        let content = c.content;
-                        if (c.id === 'clause-1') {
-                            content = `${hostelName} ka monthly room rent aur mess fee strictly har mahine ki 5 tarikh ya usse pehle pay karna compulsory hai. Payment late hone par property rules ke hisab se late fee lagai jayegi.`;
-                        }
-                        return { ...c, id: `${selectedHostelId}-clause-${idx + 1}` };
-                    });
-                    setHostelAgreements(prev => ({ ...prev, [selectedHostelId]: customizedClauses }));
+                } else {
+                    const customizedClauses = DEFAULT_CLAUSES.map((c, idx) => ({
+                        ...c,
+                        id: `${selectedHostelId}-clause-${idx + 1}`
+                    }));
+                    setHostelAgreements(prev => ({
+                        ...prev,
+                        [selectedHostelId]: customizedClauses
+                    }));
                 }
-
-                if (assignRows) {
+                // Set assignments from database
+                if (Array.isArray(data.assignments)) {
                     setAssignedAgreements(prev => ({
                         ...prev,
-                        [selectedHostelId]: assignRows.map(a => ({
+                        [selectedHostelId]: data.assignments.map(a => ({
                             id: a.id,
                             student_id: a.tenant_id,
                             aava_id: a.aava_id,
                             full_name: a.full_name,
                             room_number: a.room_number || 'Not Assigned',
                             phone: a.phone || '',
+                            father_name: a.father_name || 'N/A',
+                            father_mobile: a.father_mobile || 'N/A',
+                            permanent_address: a.permanent_address || 'N/A',
+                            prebooking_amount: a.prebooking_amount || 500,
                             monthly_rent: a.monthly_rent,
                             rent_amount: a.monthly_rent ? `₹${Number(a.monthly_rent).toLocaleString()}` : (a.rent_amount || 'N/A'),
-                            assigned_at: a.assigned_at || new Date().toLocaleDateString('en-GB'),
-                            valid_until: a.valid_until || '',
+                            assigned_at: a.assigned_at ? formatDateDisplay(a.assigned_at) : new Date().toLocaleDateString('en-GB'),
+                            start_date: a.start_date ? formatDateDisplay(a.start_date) : (a.assigned_at ? formatDateDisplay(a.assigned_at) : new Date().toLocaleDateString('en-GB')),
+                            valid_until: a.valid_until ? formatDateDisplay(a.valid_until) : '',
                             validity_months: a.validity_months || '11 Months',
                             status: a.status || 'Pending Signature',
                             signed_at: a.signed_at,
                             signature_url: a.signature_url,
+                            id_proof_url: a.id_proof_url || null,
+                            extracted_name: a.extracted_name || null,
+                            extracted_dob: a.extracted_dob || null,
+                            extracted_aadhaar_last4: a.extracted_aadhaar_last4 || null,
+                            ai_verification_score: a.ai_verification_score || null,
+                            ai_verification_status: a.ai_verification_status || null,
+                            ai_discrepancy_notes: a.ai_discrepancy_notes || null,
+                            early_checkout_reason: a.early_checkout_reason || null,
                             custom_snapshot: a.custom_snapshot
                         }))
                     }));
-                } else if (!assignedAgreements[selectedHostelId]) {
-                    setAssignedAgreements(prev => ({ ...prev, [selectedHostelId]: [] }));
                 }
                 return;
-            } catch (dbErr) {
-                // Table query fallback
             }
+        } catch (rpcErr) {
+            // Migration fallback
+        }
 
-            // Ultimate fallback if offline/no tables yet: zero mock assignments!
-            if (!hostelConfigs[selectedHostelId]) {
+        // Direct table queries if RPC is not available yet
+        try {
+            const { data: configRow } = await supabase.from('rent_agreement_configs').select('*').eq('hostel_id', selectedHostelId).maybeSingle();
+            const { data: clausesRows } = await supabase.from('rent_agreement_clauses').select('*').eq('hostel_id', selectedHostelId).order('display_order', { ascending: true });
+            const { data: assignRows } = await supabase.from('tenant_rent_agreements').select('*').eq('hostel_id', selectedHostelId).order('assigned_at', { ascending: false });
+
+            if (configRow) {
+                setHostelConfigs(prev => ({
+                    ...prev,
+                    [selectedHostelId]: { ...DEFAULT_PREDEFINED_CONFIG, ...configRow }
+                }));
+            } else if (!hostelConfigs[selectedHostelId]) {
                 setHostelConfigs(prev => ({
                     ...prev,
                     [selectedHostelId]: { ...DEFAULT_PREDEFINED_CONFIG, signatory_name: `${hostelName} Manager` }
                 }));
             }
-            if (!hostelAgreements[selectedHostelId]) {
+
+            if (clausesRows && clausesRows.length > 0) {
+                setHostelAgreements(prev => ({
+                    ...prev,
+                    [selectedHostelId]: clausesRows.map(cl => ({
+                        id: cl.id,
+                        title: cl.title,
+                        content: cl.content,
+                        display_order: cl.display_order,
+                        autoLink: cl.auto_link || null,
+                        isActive: cl.is_active !== false
+                    }))
+                }));
+            } else if (!hostelAgreements[selectedHostelId]) {
                 const customizedClauses = DEFAULT_CLAUSES.map((c, idx) => {
                     let content = c.content;
                     if (c.id === 'clause-1') {
@@ -424,11 +406,66 @@ export default function AdminRentAgreement() {
                 });
                 setHostelAgreements(prev => ({ ...prev, [selectedHostelId]: customizedClauses }));
             }
-            if (!assignedAgreements[selectedHostelId]) {
+
+            if (assignRows) {
+                setAssignedAgreements(prev => ({
+                    ...prev,
+                    [selectedHostelId]: assignRows.map(a => ({
+                        id: a.id,
+                        student_id: a.tenant_id,
+                        aava_id: a.aava_id,
+                        full_name: a.full_name,
+                        room_number: a.room_number || 'Not Assigned',
+                        phone: a.phone || '',
+                        monthly_rent: a.monthly_rent,
+                        rent_amount: a.monthly_rent ? `₹${Number(a.monthly_rent).toLocaleString()}` : (a.rent_amount || 'N/A'),
+                        assigned_at: a.assigned_at || new Date().toLocaleDateString('en-GB'),
+                        valid_until: a.valid_until || '',
+                        validity_months: a.validity_months || '11 Months',
+                        status: a.status || 'Pending Signature',
+                        signed_at: a.signed_at,
+                        signature_url: a.signature_url,
+                        id_proof_url: a.id_proof_url,
+                        extracted_name: a.extracted_name,
+                        extracted_dob: a.extracted_dob,
+                        extracted_aadhaar_last4: a.extracted_aadhaar_last4,
+                        ai_verification_score: a.ai_verification_score,
+                        ai_verification_status: a.ai_verification_status,
+                        ai_discrepancy_notes: a.ai_discrepancy_notes,
+                        custom_snapshot: a.custom_snapshot
+                    }))
+                }));
+            } else if (!assignedAgreements[selectedHostelId]) {
                 setAssignedAgreements(prev => ({ ...prev, [selectedHostelId]: [] }));
             }
-        };
+            return;
+        } catch (dbErr) {
+            // Table query fallback
+        }
 
+        if (!hostelConfigs[selectedHostelId]) {
+            setHostelConfigs(prev => ({
+                ...prev,
+                [selectedHostelId]: { ...DEFAULT_PREDEFINED_CONFIG, signatory_name: `${hostelName} Manager` }
+            }));
+        }
+        if (!hostelAgreements[selectedHostelId]) {
+            const customizedClauses = DEFAULT_CLAUSES.map((c, idx) => {
+                let content = c.content;
+                if (c.id === 'clause-1') {
+                    content = `${hostelName} ka monthly room rent aur mess fee strictly har mahine ki 5 tarikh ya usse pehle pay karna compulsory hai. Payment late hone par property rules ke hisab se late fee lagai jayegi.`;
+                }
+                return { ...c, id: `${selectedHostelId}-clause-${idx + 1}` };
+            });
+            setHostelAgreements(prev => ({ ...prev, [selectedHostelId]: customizedClauses }));
+        }
+        if (!assignedAgreements[selectedHostelId]) {
+            setAssignedAgreements(prev => ({ ...prev, [selectedHostelId]: [] }));
+        }
+    }, [selectedHostelId, hostels, hostelConfigs, hostelAgreements, assignedAgreements]);
+
+    // Initialize data when a hostel is selected
+    useEffect(() => {
         fetchHostelAgreementData();
     }, [selectedHostelId, hostels]);
 
@@ -1001,7 +1038,32 @@ export default function AdminRentAgreement() {
         }
     };
 
+    // Admin 1-Click Override for AI KYC ID Verification
+    const handleOverrideKycStatus = async (agreementId, newStatus) => {
+        setUpdatingKycStatus(true);
+        try {
+            const { data, error } = await supabase.rpc('rpc_admin_override_id_verification', {
+                p_agreement_id: agreementId,
+                p_status: newStatus,
+                p_notes: null
+            });
+
+            if (error || (data && !data.ok)) {
+                throw new Error(error?.message || data?.error || 'Failed to update status');
+            }
+
+            showToast(`ID Verification status updated to ${newStatus}!`, 'success');
+            setSelectedKycModal({ isOpen: false, item: null });
+            if (fetchHostelAgreementData) fetchHostelAgreementData();
+        } catch (err) {
+            showToast(err.message || 'Failed to update verification status', 'error');
+        } finally {
+            setUpdatingKycStatus(false);
+        }
+    };
+
     const handleLogout = () => {
+
         if (logout) logout();
     };
 
@@ -1824,6 +1886,7 @@ export default function AdminRentAgreement() {
                                     </div>
                                 ) : (
                                     <>
+
                                         {/* DESKTOP TABLE VIEW (md and up) */}
                                         <div className="hidden md:block overflow-x-auto">
                                             <table className="w-full text-left border-collapse">
@@ -1835,11 +1898,12 @@ export default function AdminRentAgreement() {
                                                         <th className="pb-4">Start Date</th>
                                                         <th className="pb-4">Valid Until</th>
                                                         <th className="pb-4">Digital Status</th>
+                                                        <th className="pb-4">AI ID Audit</th>
                                                         <th className="pb-4 text-right pr-3">Actions</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-slate-100 text-xs font-medium">
-                                                    {currentAssigned.map((item) => (
+                                                    {paginatedAssigned.map((item) => (
                                                         <tr key={item.id} className="hover:bg-slate-50/80 transition-colors group">
                                                             <td className="py-4 pl-3">
                                                                 <div className="font-[1000] text-slate-900 text-sm">{item.full_name}</div>
@@ -1862,16 +1926,67 @@ export default function AdminRentAgreement() {
                                                                 <span className="text-[11px] text-slate-400 font-bold">({item.validity_months})</span>
                                                             </td>
                                                             <td className="py-4">
-                                                                {(item.status === 'Signed' || item.status === 'Signed & Verified') ? (
+                                                                {item.status === 'Signed & Verified' ? (
                                                                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 font-[1000] text-[11px] border border-emerald-200">
                                                                         <CheckCircle2 size={13} className="text-emerald-500" />
-                                                                        {item.status === 'Signed & Verified' ? 'Signed & Verified' : 'Signed'}
+                                                                        Signed & Verified
                                                                     </span>
+                                                                ) : item.status === 'Pending Verification' ? (
+                                                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 font-[1000] text-[11px] border border-amber-200">
+                                                                        <Clock size={13} className="text-amber-600" />
+                                                                        Pending Verification
+                                                                    </span>
+                                                                ) : item.status === 'Rejected' ? (
+                                                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 text-rose-700 font-[1000] text-[11px] border border-rose-200">
+                                                                        <ShieldAlert size={13} className="text-rose-500" />
+                                                                        Rejected
+                                                                    </span>
+                                                                ) : item.status === 'Expired' || item.early_checkout_reason ? (
+                                                                    <div>
+                                                                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-100 text-rose-800 font-[1000] text-[11px] border border-rose-300">
+                                                                            <XCircle size={13} className="text-rose-600" />
+                                                                            Expired {item.early_checkout_reason ? '(Left Early)' : ''}
+                                                                        </span>
+                                                                        {item.early_checkout_reason && (
+                                                                            <span className="text-[10px] text-rose-600 font-extrabold block mt-0.5 max-w-[170px] leading-tight">
+                                                                                {item.early_checkout_reason}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
                                                                 ) : (
-                                                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-700 font-[1000] text-[11px] border border-amber-200">
-                                                                        <Clock size={13} className="text-amber-500" />
+                                                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 font-[1000] text-[11px] border border-slate-200">
+                                                                        <Clock size={13} className="text-slate-500" />
                                                                         Signature Pending
                                                                     </span>
+                                                                )}
+                                                            </td>
+                                                            <td className="py-4">
+                                                                {item.ai_verification_status === 'APPROVED' ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setSelectedKycModal({ isOpen: true, item })}
+                                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-extrabold text-[11px] border border-emerald-300 transition-colors cursor-pointer"
+                                                                    >
+                                                                        <ShieldCheck size={13} /> AI Approved ({item.ai_verification_score != null ? `${item.ai_verification_score}%` : 'Admin'})
+                                                                    </button>
+                                                                ) : item.ai_verification_status === 'REJECTED' ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setSelectedKycModal({ isOpen: true, item })}
+                                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-100 hover:bg-red-200 text-red-800 font-extrabold text-[11px] border border-red-300 transition-colors cursor-pointer"
+                                                                    >
+                                                                        <ShieldAlert size={13} /> Rejected ({item.ai_verification_score != null ? `${item.ai_verification_score}%` : '0%'})
+                                                                    </button>
+                                                                ) : item.ai_verification_status === 'NEEDS_REVIEW' || item.id_proof_url ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setSelectedKycModal({ isOpen: true, item })}
+                                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 font-extrabold text-[11px] border border-amber-300 transition-colors cursor-pointer"
+                                                                    >
+                                                                        <ShieldAlert size={13} /> Needs Review ({item.ai_verification_score != null ? `${item.ai_verification_score}%` : 'Pending'})
+                                                                    </button>
+                                                                ) : (
+                                                                    <span className="text-slate-400 font-medium text-[11px]">No ID Uploaded</span>
                                                                 )}
                                                             </td>
                                                             <td className="py-4 text-right pr-3">
@@ -1905,7 +2020,7 @@ export default function AdminRentAgreement() {
 
                                         {/* MOBILE & TABLET CARD VIEW (below md) */}
                                         <div className="block md:hidden space-y-4">
-                                            {currentAssigned.map((item) => (
+                                            {paginatedAssigned.map((item) => (
                                                 <div key={item.id} className="bg-slate-50/90 rounded-2xl border border-slate-200/90 p-4 space-y-3.5 shadow-xs">
                                                     <div className="flex items-start justify-between gap-3 border-b border-slate-200/60 pb-3">
                                                         <div>
@@ -1914,17 +2029,68 @@ export default function AdminRentAgreement() {
                                                                 {item.aava_id}
                                                             </span>
                                                         </div>
-                                                        {(item.status === 'Signed' || item.status === 'Signed & Verified') ? (
-                                                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] border border-emerald-200 shrink-0">
-                                                                <CheckCircle2 size={12} className="text-emerald-600" />
-                                                                Signed
-                                                            </span>
-                                                        ) : (
-                                                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px] border border-amber-200 shrink-0">
-                                                                <Clock size={12} className="text-amber-600" />
-                                                                Pending
-                                                            </span>
-                                                        )}
+                                                        <div className="flex flex-col items-end gap-1.5 shrink-0">
+                                                            {item.status === 'Signed & Verified' ? (
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] border border-emerald-200">
+                                                                    <CheckCircle2 size={12} className="text-emerald-600" />
+                                                                    Signed & Verified
+                                                                </span>
+                                                            ) : item.status === 'Pending Verification' ? (
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px] border border-amber-200">
+                                                                    <Clock size={12} className="text-amber-600" />
+                                                                    Pending Verification
+                                                                </span>
+                                                            ) : item.status === 'Rejected' ? (
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px] border border-rose-200">
+                                                                    <ShieldAlert size={12} className="text-rose-600" />
+                                                                    Rejected
+                                                                </span>
+                                                            ) : item.status === 'Expired' || item.early_checkout_reason ? (
+                                                                <div className="text-right">
+                                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px] border border-rose-300">
+                                                                        <XCircle size={12} className="text-rose-600" />
+                                                                        Expired {item.early_checkout_reason ? '(Left Early)' : ''}
+                                                                    </span>
+                                                                    {item.early_checkout_reason && (
+                                                                        <span className="text-[9px] text-rose-600 font-extrabold block mt-0.5 max-w-[150px] leading-tight">
+                                                                            {item.early_checkout_reason}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            ) : (
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold text-[10px] border border-slate-200">
+                                                                    <Clock size={12} className="text-slate-500" />
+                                                                    Pending Signature
+                                                                </span>
+                                                            )}
+
+                                                            {/* AI ID Audit Pill in Mobile Header */}
+                                                            {item.ai_verification_status === 'APPROVED' ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setSelectedKycModal({ isOpen: true, item })}
+                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-extrabold text-[9px] border border-emerald-200 transition-colors cursor-pointer"
+                                                                >
+                                                                    <ShieldCheck size={11} /> AI Approved ({item.ai_verification_score != null ? `${item.ai_verification_score}%` : 'Admin'})
+                                                                </button>
+                                                            ) : item.ai_verification_status === 'REJECTED' ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setSelectedKycModal({ isOpen: true, item })}
+                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 font-extrabold text-[9px] border border-rose-200 transition-colors cursor-pointer"
+                                                                >
+                                                                    <ShieldAlert size={11} /> AI Rejected ({item.ai_verification_score != null ? `${item.ai_verification_score}%` : '0%'})
+                                                                </button>
+                                                            ) : item.ai_verification_status === 'NEEDS_REVIEW' || item.id_proof_url ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setSelectedKycModal({ isOpen: true, item })}
+                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 font-extrabold text-[9px] border border-amber-200 transition-colors cursor-pointer"
+                                                                >
+                                                                    <ShieldAlert size={11} /> Needs Review ({item.ai_verification_score != null ? `${item.ai_verification_score}%` : 'Pending'})
+                                                                </button>
+                                                            ) : null}
+                                                        </div>
                                                     </div>
 
                                                     <div className="grid grid-cols-2 gap-2 text-xs">
@@ -1950,7 +2116,8 @@ export default function AdminRentAgreement() {
                                                         </div>
                                                     </div>
 
-                                                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200/60">
+                                                    {/* Mobile Actions Toolbar */}
+                                                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/60">
                                                         <button
                                                             type="button"
                                                             onClick={() => {
@@ -1961,6 +2128,15 @@ export default function AdminRentAgreement() {
                                                         >
                                                             <Eye size={14} /> View Copy
                                                         </button>
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setSelectedKycModal({ isOpen: true, item })}
+                                                            className="flex-1 py-2.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-98"
+                                                        >
+                                                            <ShieldCheck size={14} /> AI Audit
+                                                        </button>
+
                                                         <button
                                                             type="button"
                                                             onClick={() => handleRevokeAssignment(item.id)}
@@ -1973,6 +2149,68 @@ export default function AdminRentAgreement() {
                                                 </div>
                                             ))}
                                         </div>
+
+                                        {/* Pagination Controls Bar (25 items per page) */}
+                                        {currentAssigned.length > 0 && (
+                                            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-5 mt-5 border-t border-slate-100">
+                                                <div className="text-xs font-bold text-slate-500">
+                                                    Showing <span className="text-slate-900 font-extrabold">{Math.min((assignedPage - 1) * ASSIGNED_PER_PAGE + 1, currentAssigned.length)}</span> to <span className="text-slate-900 font-extrabold">{Math.min(assignedPage * ASSIGNED_PER_PAGE, currentAssigned.length)}</span> of <span className="text-slate-900 font-extrabold">{currentAssigned.length}</span> linked agreements
+                                                </div>
+
+                                                {totalAssignedPages > 1 && (
+                                                    <div className="flex items-center gap-1.5">
+                                                        <button
+                                                            type="button"
+                                                            disabled={assignedPage === 1}
+                                                            onClick={() => setAssignedPage(prev => Math.max(prev - 1, 1))}
+                                                            className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1 cursor-pointer"
+                                                        >
+                                                            <ChevronLeft size={14} /> Previous
+                                                        </button>
+
+                                                        <div className="flex items-center gap-1 px-1">
+                                                            {Array.from({ length: totalAssignedPages }, (_, i) => i + 1).map((pageNum) => {
+                                                                if (
+                                                                    pageNum === 1 || 
+                                                                    pageNum === totalAssignedPages || 
+                                                                    (pageNum >= assignedPage - 1 && pageNum <= assignedPage + 1)
+                                                                ) {
+                                                                    return (
+                                                                        <button
+                                                                            key={pageNum}
+                                                                            type="button"
+                                                                            onClick={() => setAssignedPage(pageNum)}
+                                                                            className={`w-8 h-8 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                                                                                assignedPage === pageNum 
+                                                                                    ? 'bg-slate-900 text-white shadow-xs' 
+                                                                                    : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                                                                            }`}
+                                                                        >
+                                                                            {pageNum}
+                                                                        </button>
+                                                                    );
+                                                                } else if (
+                                                                    (pageNum === 2 && assignedPage > 3) || 
+                                                                    (pageNum === totalAssignedPages - 1 && assignedPage < totalAssignedPages - 2)
+                                                                ) {
+                                                                    return <span key={pageNum} className="text-slate-400 font-bold px-0.5 text-xs">...</span>;
+                                                                }
+                                                                return null;
+                                                            })}
+                                                        </div>
+
+                                                        <button
+                                                            type="button"
+                                                            disabled={assignedPage === totalAssignedPages}
+                                                            onClick={() => setAssignedPage(prev => Math.min(prev + 1, totalAssignedPages))}
+                                                            className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1 cursor-pointer"
+                                                        >
+                                                            Next <ChevronRight size={14} />
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
                                     </>
                                 )}
                             </div>
@@ -2068,9 +2306,197 @@ export default function AdminRentAgreement() {
                         }}
                         selectedPreviewAgreement={selectedPreviewAgreement}
                         currentHostel={currentHostel}
-                        currentConfig={currentConfig}
-                        currentClauses={currentClauses}
+                        hostelConfigs={hostelConfigs}
+                        hostelAgreements={hostelAgreements}
                     />
+
+                    {/* AI Aadhaar & ID Verification Audit Modal */}
+                    {selectedKycModal.isOpen && selectedKycModal.item && (
+                        <div className="fixed inset-0 top-0 left-0 right-0 bottom-0 w-screen h-screen z-[10000] flex items-center justify-center p-4 overflow-y-auto m-0">
+                            <div 
+                                onClick={() => setSelectedKycModal({ isOpen: false, item: null })}
+                                className="fixed inset-0 top-0 left-0 right-0 bottom-0 w-screen h-screen bg-slate-900/80 backdrop-blur-sm animate-in fade-in duration-200 m-0 cursor-pointer"
+                            />
+                            <div className="relative z-10 bg-white rounded-3xl p-6 max-w-2xl w-full shadow-2xl space-y-5 border border-slate-200 my-auto">
+                                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-10 h-10 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center">
+                                            <ShieldCheck size={20} />
+                                        </div>
+                                        <div>
+                                            <h3 className="font-[1000] text-slate-900 text-base">Aadhaar & Identity Verification Audit</h3>
+                                            <p className="text-xs text-slate-500 font-medium">{selectedKycModal.item.full_name} ({selectedKycModal.item.aava_id})</p>
+                                        </div>
+                                    </div>
+                                    <button
+                                        onClick={() => setSelectedKycModal({ isOpen: false, item: null })}
+                                        className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+                                    >
+                                        <X size={18} />
+                                    </button>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    {/* Uploaded ID Proof Image with Spinner & Fullscreen Trigger */}
+                                    <div className="space-y-2 bg-slate-50 p-3 rounded-2xl border border-slate-200 flex flex-col justify-between">
+                                        <div>
+                                            <div className="flex items-center justify-between mb-2">
+                                                <span className="text-xs font-black uppercase tracking-wider text-slate-600">Uploaded Aadhaar Document</span>
+                                                {selectedKycModal.item.id_proof_url && (
+                                                    <span className="text-[10px] font-bold text-orange-600 flex items-center gap-1">
+                                                        <ZoomIn size={12} /> Expand
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            {selectedKycModal.item.id_proof_url ? (
+                                                <div 
+                                                    onClick={() => setIsFullScreenImageOpen(true)}
+                                                    className="relative w-full h-52 rounded-xl overflow-hidden border border-slate-200 shadow-2xs group cursor-pointer bg-slate-100 flex items-center justify-center"
+                                                >
+                                                    {/* Image Loading Spinner */}
+                                                    {isKycImageLoading && (
+                                                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-100/90 backdrop-blur-xs z-10 space-y-2">
+                                                            <Loader2 size={24} className="animate-spin text-orange-500" />
+                                                            <span className="text-[11px] font-bold text-slate-500">Loading document image...</span>
+                                                        </div>
+                                                    )}
+
+                                                    <img 
+                                                        src={selectedKycModal.item.id_proof_url} 
+                                                        alt="Uploaded Aadhaar" 
+                                                        onLoad={() => setIsKycImageLoading(false)}
+                                                        onError={() => setIsKycImageLoading(false)}
+                                                        className={`w-full h-52 object-cover rounded-xl transition-all duration-300 group-hover:scale-105 ${isKycImageLoading ? 'opacity-0' : 'opacity-100'}`} 
+                                                    />
+
+                                                    {/* Hover Overlay */}
+                                                    <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 text-white font-bold text-xs">
+                                                        <Maximize2 size={16} />
+                                                        <span>Full Screen Preview</span>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div className="h-52 flex items-center justify-center bg-slate-100 rounded-xl text-slate-400 text-xs font-bold">
+                                                    No document image available
+                                                </div>
+                                            )}
+                                        </div>
+                                        <p className="text-[10px] text-slate-400 font-medium text-center italic mt-1">
+                                            Click photo to open full-screen inspector view
+                                        </p>
+                                    </div>
+
+                                    {/* AI Audit & Mismatch Report */}
+                                    <div className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200 flex flex-col justify-between">
+                                        <div className="space-y-2">
+                                            <span className="text-xs font-black uppercase tracking-wider text-slate-600 block">AI Match Report</span>
+                                            
+                                            <div className="flex items-center justify-between text-xs font-bold bg-white p-2.5 rounded-xl border border-slate-200">
+                                                <span className="text-slate-500">Confidence Score:</span>
+                                                <span className="text-orange-600 font-black">
+                                                    {selectedKycModal.item.ai_verification_score != null 
+                                                        ? `${selectedKycModal.item.ai_verification_score}%` 
+                                                        : '0%'}
+                                                </span>
+                                            </div>
+
+                                            <div className="text-xs bg-white p-2.5 rounded-xl border border-slate-200 space-y-1">
+                                                <div className="font-bold text-slate-700">Registered Name:</div>
+                                                <div className="font-black text-slate-900">{selectedKycModal.item.full_name}</div>
+                                            </div>
+
+                                            {selectedKycModal.item.extracted_name && (
+                                                <div className="text-xs bg-white p-2.5 rounded-xl border border-slate-200 space-y-1">
+                                                    <div className="font-bold text-slate-700">Extracted Name:</div>
+                                                    <div className="font-black text-slate-900">{selectedKycModal.item.extracted_name}</div>
+                                                </div>
+                                            )}
+
+                                            {selectedKycModal.item.ai_discrepancy_notes && (
+                                                <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] font-semibold text-amber-900">
+                                                    {selectedKycModal.item.ai_discrepancy_notes}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Admin Action Buttons OR Status Badge (Hidden after Rejection or Approval) */}
+                                        <div className="flex items-center gap-2 pt-2 border-t border-slate-200">
+                                            {selectedKycModal.item.status === 'Rejected' || selectedKycModal.item.ai_verification_status === 'REJECTED' ? (
+                                                <div className="w-full py-2.5 px-3 rounded-xl bg-rose-100 text-rose-800 font-black text-xs flex items-center justify-center gap-2 border border-rose-200">
+                                                    <XCircle size={16} className="text-rose-600 shrink-0" />
+                                                    <span>Document Rejected</span>
+                                                </div>
+                                            ) : selectedKycModal.item.status === 'Signed & Verified' || selectedKycModal.item.ai_verification_status === 'APPROVED' ? (
+                                                <div className="w-full py-2.5 px-3 rounded-xl bg-emerald-100 text-emerald-800 font-black text-xs flex items-center justify-center gap-2 border border-emerald-200">
+                                                    <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                                                    <span>Signed & Verified</span>
+                                                </div>
+                                            ) : (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleOverrideKycStatus(selectedKycModal.item.id, 'APPROVED')}
+                                                        disabled={updatingKycStatus}
+                                                        className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
+                                                    >
+                                                        {updatingKycStatus ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                                                        <span>Approve ID</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleOverrideKycStatus(selectedKycModal.item.id, 'REJECTED')}
+                                                        disabled={updatingKycStatus}
+                                                        className="flex-1 py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
+                                                    >
+                                                        {updatingKycStatus ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />}
+                                                        <span>Reject ID</span>
+                                                    </button>
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Full-Screen Image Lightbox Preview Modal */}
+                    <AnimatePresence>
+                        {isFullScreenImageOpen && selectedKycModal.item?.id_proof_url && (
+                            <div className="fixed inset-0 top-0 left-0 right-0 bottom-0 w-screen h-screen z-[10001] flex items-center justify-center p-4 overflow-hidden m-0">
+                                <motion.div 
+                                    initial={{ opacity: 0 }}
+                                    animate={{ opacity: 1 }}
+                                    exit={{ opacity: 0 }}
+                                    onClick={() => setIsFullScreenImageOpen(false)}
+                                    className="fixed inset-0 top-0 left-0 right-0 bottom-0 w-screen h-screen bg-black/90 backdrop-blur-md cursor-pointer m-0"
+                                />
+                                
+                                <div className="relative z-10 max-w-5xl w-full max-h-[90vh] flex flex-col items-center justify-center">
+                                    <button
+                                        onClick={() => setIsFullScreenImageOpen(false)}
+                                        className="absolute -top-12 right-0 p-2 text-white/80 hover:text-white bg-white/10 hover:bg-white/20 rounded-full transition-colors cursor-pointer flex items-center gap-1 text-xs font-bold px-3.5 py-1.5"
+                                    >
+                                        <X size={16} /> Close Full Screen
+                                    </button>
+
+                                    <motion.img 
+                                        initial={{ scale: 0.9, opacity: 0 }}
+                                        animate={{ scale: 1, opacity: 1 }}
+                                        exit={{ scale: 0.9, opacity: 0 }}
+                                        src={selectedKycModal.item.id_proof_url}
+                                        alt="Full Screen Document"
+                                        className="max-h-[85vh] max-w-full object-contain rounded-2xl shadow-2xl border border-white/20"
+                                    />
+
+                                    <p className="text-white/60 text-xs font-medium mt-3">
+                                        Click anywhere on backdrop to exit full screen view
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+                    </AnimatePresence>
                 </main>
             </div>
         </div>

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   BookOpen, Building2, Calendar, Search, ArrowDownRight, ArrowUpRight,
   Filter, Download, MoreVertical, IndianRupee, FileText,
-  Clock, LayoutGrid, List, ChevronRight, Info,
+  Clock, LayoutGrid, List, ChevronRight, ChevronLeft, Info,
   Settings, ToggleLeft, ToggleRight, AlertTriangle, Wrench, Trophy, Plus, History, ArrowRight, ArrowDown
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -26,12 +26,16 @@ import { useWidgetVisibility } from '../hooks/useWidgetVisibility';
 import { formatINR, computeStats, exportStatementCSV } from '../utils/ledgerUtils';
 import { WIDGET_DEFINITIONS, CATEGORIES } from '../constants/ledgerConstants';
 
+const ITEMS_PER_PAGE = 25;
+
 export default function AdminLedger() {
   const { logout, userName, hostels } = useAdminAuth();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [isAddExpenseModalOpen, setIsAddExpenseModalOpen] = useState(false);
   const [toast, setToast] = useState({ message: '', type: 'success' });
+  const [currentPage, setCurrentPage] = useState(1);
+
 
   const showToast = (message, type = 'success') => setToast({ message, type });
 
@@ -47,7 +51,31 @@ export default function AdminLedger() {
   const filters = useLedgerFilters(transactions, availableHostels);
   const { filteredTransactions } = filters;
 
+  // Pagination Logic (25 items per page)
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    filteredTransactions.length, 
+    filters.searchQuery, 
+    filters.monthFilter, 
+    filters.selectedHostel, 
+    filters.txTypeFilter, 
+    filters.statusFilter, 
+    filters.categoryFilter, 
+    filters.minAmount, 
+    filters.maxAmount, 
+    filters.dateFrom, 
+    filters.dateTo
+  ]);
+
+  const totalPages = Math.ceil(filteredTransactions.length / ITEMS_PER_PAGE) || 1;
+  const paginatedTransactions = useMemo(() => {
+    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredTransactions.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  }, [filteredTransactions, currentPage]);
+
   const [isWidgetMenuOpen, setIsWidgetMenuOpen] = useState(false);
+
   const widgetMenuRef = useRef(null);
 
   useEffect(() => {
@@ -441,128 +469,195 @@ export default function AdminLedger() {
                   <p className="text-xs font-semibold text-slate-400 mt-1">Adjust your filters to find transactions.</p>
                 </div>
               ) : (
-                <div className={filters.viewMode === 'list' ? 'space-y-3' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'}>
-                  {filteredTransactions.map((tx) => {
-                    const isIncome = tx.type === 'income';
-                    if (filters.viewMode === 'list') {
-                      return (
-                        <div key={tx.id} className="group flex flex-col p-4 bg-white rounded-3xl border border-slate-100 hover:border-orange-500/40 hover:shadow-md transition-all">
-                          
-                          {/* ===================== MOBILE LAYOUT (xs to sm) ===================== */}
-                          <div className="flex sm:hidden flex-col gap-2">
-                            {/* Row 1: Arrow, Category, Date, Actions */}
-                            <div className="flex items-center justify-between w-full mb-1">
-                              <div className="flex-1 flex justify-start">
-                                <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border-2 transition-colors ${isIncome ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-rose-50 border-rose-100 text-rose-600'}`}>
-                                  {isIncome ? <ArrowDownRight strokeWidth={3} className="w-3.5 h-3.5" /> : <ArrowUpRight strokeWidth={3} className="w-3.5 h-3.5" />}
+                <>
+                  <div className={filters.viewMode === 'list' ? 'space-y-3' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'}>
+                    {paginatedTransactions.map((tx) => {
+                      const isIncome = tx.type === 'income';
+                      if (filters.viewMode === 'list') {
+                        return (
+                          <div key={tx.id} className="group flex flex-col p-4 bg-white rounded-3xl border border-slate-100 hover:border-orange-500/40 hover:shadow-md transition-all">
+                            
+                            {/* ===================== MOBILE LAYOUT (xs to sm) ===================== */}
+                            <div className="flex sm:hidden flex-col gap-2">
+                              {/* Row 1: Arrow, Category, Date, Actions */}
+                              <div className="flex items-center justify-between w-full mb-1">
+                                <div className="flex-1 flex justify-start">
+                                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border-2 transition-colors ${isIncome ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-rose-50 border-rose-100 text-rose-600'}`}>
+                                    {isIncome ? <ArrowDownRight strokeWidth={3} className="w-3.5 h-3.5" /> : <ArrowUpRight strokeWidth={3} className="w-3.5 h-3.5" />}
+                                  </div>
+                                </div>
+                                <div className="flex-shrink-0 flex items-center gap-2">
+                                  <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">{tx.category}</span>
+                                  <div className="flex items-center gap-1 text-[9px] font-semibold text-slate-400 border-l border-slate-300 pl-2">
+                                    <Calendar size={12} />
+                                    {new Date(tx.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                                  </div>
+                                </div>
+                                <div className="flex-1 flex items-center justify-end gap-1 shrink-0">
+                                  {tx.isManual && (
+                                    <button className="flex items-center gap-1 px-2 py-1 bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-700 text-[10px] font-bold rounded-lg transition-colors border border-slate-200/60">
+                                      <History size={14} />
+                                    </button>
+                                  )}
+                                    <button onClick={() => setSelectedTransaction(tx)} className="p-1 bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-700 rounded-lg transition-colors border border-slate-200/60">
+                                      <MoreVertical size={16} />
+                                    </button>
                                 </div>
                               </div>
-                              <div className="flex-shrink-0 flex items-center gap-2">
-                                <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">{tx.category}</span>
-                                <div className="flex items-center gap-1 text-[9px] font-semibold text-slate-400 border-l border-slate-300 pl-2">
-                                  <Calendar size={12} />
-                                  {new Date(tx.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
-                                </div>
-                              </div>
-                              <div className="flex-1 flex items-center justify-end gap-1 shrink-0">
-                                {tx.isManual && (
-                                  <button className="flex items-center gap-1 px-2 py-1 bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-700 text-[10px] font-bold rounded-lg transition-colors border border-slate-200/60">
-                                    <History size={14} />
-                                  </button>
-                                )}
-                                  <button onClick={() => setSelectedTransaction(tx)} className="p-1 bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-700 rounded-lg transition-colors border border-slate-200/60">
-                                    <MoreVertical size={16} />
-                                  </button>
+                              {/* Row 2: Description */}
+                              <h3 className="text-sm font-black text-slate-900 leading-tight line-clamp-2">{tx.description}</h3>
+                              {/* Row 3: Hostel */}
+                              <div className="text-[10px] font-semibold text-slate-500">{tx.hostel}</div>
+                              {/* Row 4: Status and Amount */}
+                              <div className="flex items-center justify-between border-t border-slate-100 pt-3 mt-1">
+                                <StatusBadge status={tx.status} />
+                                <div className={`text-xl font-black ${isIncome ? 'text-emerald-600' : 'text-slate-900'}`}>{isIncome ? '+' : '-'}{formatINR(tx.amount)}</div>
                               </div>
                             </div>
-                            {/* Row 2: Description */}
-                            <h3 className="text-sm font-black text-slate-900 leading-tight line-clamp-2">{tx.description}</h3>
-                            {/* Row 3: Hostel */}
-                            <div className="text-[10px] font-semibold text-slate-500">{tx.hostel}</div>
-                            {/* Row 4: Status and Amount */}
-                            <div className="flex items-center justify-between border-t border-slate-100 pt-3 mt-1">
-                              <StatusBadge status={tx.status} />
-                              <div className={`text-xl font-black ${isIncome ? 'text-emerald-600' : 'text-slate-900'}`}>{isIncome ? '+' : '-'}{formatINR(tx.amount)}</div>
-                            </div>
-                          </div>
 
-                          {/* ===================== DESKTOP LAYOUT (sm and up) ===================== */}
-                          <div className="hidden sm:flex flex-row items-center justify-between gap-4">
-                            <div className="flex items-start gap-4 flex-1 min-w-0">
-                              <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 border-2 transition-colors ${isIncome ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-rose-50 border-rose-100 text-rose-600'}`}>
-                                {isIncome ? <ArrowDownRight strokeWidth={3} size={20} /> : <ArrowUpRight strokeWidth={3} size={20} />}
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2 mb-1">
-                                  <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">{tx.category}</span>
-                                  <span className="text-[10px] font-bold text-slate-400 border-l border-slate-300 pl-2">{tx.hostel}</span>
+                            {/* ===================== DESKTOP LAYOUT (sm and up) ===================== */}
+                            <div className="hidden sm:flex flex-row items-center justify-between gap-4">
+                              <div className="flex items-start gap-4 flex-1 min-w-0">
+                                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 border-2 transition-colors ${isIncome ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-rose-50 border-rose-100 text-rose-600'}`}>
+                                  {isIncome ? <ArrowDownRight strokeWidth={3} size={20} /> : <ArrowUpRight strokeWidth={3} size={20} />}
                                 </div>
-                                <h3 className="text-sm font-black text-slate-900 leading-tight truncate">{tx.description}</h3>
-                                <div className="flex items-center gap-3 mt-1.5 text-[11px] font-semibold text-slate-500">
-                                  <div className="flex items-center gap-1"><Calendar size={12} />{new Date(tx.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
-                                  <div>TxID: {tx.transaction_id || tx.id}</div>
-                                  <div className="uppercase">Method: {tx.method}</div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">{tx.category}</span>
+                                    <span className="text-[10px] font-bold text-slate-400 border-l border-slate-300 pl-2">{tx.hostel}</span>
+                                  </div>
+                                  <h3 className="text-sm font-black text-slate-900 leading-tight truncate">{tx.description}</h3>
+                                  <div className="flex items-center gap-3 mt-1.5 text-[11px] font-semibold text-slate-500">
+                                    <div className="flex items-center gap-1"><Calendar size={12} />{new Date(tx.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
+                                    <div>TxID: {tx.transaction_id || tx.id}</div>
+                                    <div className="uppercase">Method: {tx.method}</div>
+                                  </div>
+                                </div>
+                              </div>
+                              
+                              <div className="flex flex-col items-end gap-2 shrink-0">
+                                <div className="flex items-center gap-4">
+                                  <StatusBadge status={tx.status} />
+                                  <div className={`text-xl font-black ${isIncome ? 'text-emerald-600' : 'text-slate-900'}`}>
+                                    {isIncome ? '+' : '-'}{formatINR(tx.amount)}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  {tx.isManual && (
+                                    <button className="flex items-center gap-1 px-3 py-1 bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-700 text-xs font-bold rounded-lg transition-colors border border-slate-200/60">
+                                      <History size={14} />
+                                      <span>History</span>
+                                    </button>
+                                  )}
+                                  <button onClick={() => setSelectedTransaction(tx)} className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-700 rounded-lg transition-colors border border-slate-200/60">
+                                    <MoreVertical size={18} />
+                                  </button>
                                 </div>
                               </div>
                             </div>
                             
-                            <div className="flex flex-col items-end gap-2 shrink-0">
-                              <div className="flex items-center gap-4">
-                                <StatusBadge status={tx.status} />
-                                <div className={`text-xl font-black ${isIncome ? 'text-emerald-600' : 'text-slate-900'}`}>
-                                  {isIncome ? '+' : '-'}{formatINR(tx.amount)}
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                {tx.isManual && (
-                                  <button className="flex items-center gap-1 px-3 py-1 bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-700 text-xs font-bold rounded-lg transition-colors border border-slate-200/60">
-                                    <History size={14} />
-                                    <span>History</span>
-                                  </button>
-                                )}
-                                <button onClick={() => setSelectedTransaction(tx)} className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-700 rounded-lg transition-colors border border-slate-200/60">
-                                  <MoreVertical size={18} />
-                                </button>
-                              </div>
+                          </div>
+                        );
+                      }
+                      return (
+                        <div key={tx.id} className="relative group flex flex-col p-5 bg-white rounded-3xl border border-slate-100 hover:border-orange-500/40 hover:shadow-md transition-all">
+                          <div className="absolute top-4 right-4 flex items-center gap-1">
+                            {tx.isManual && (
+                              <button className="flex items-center gap-1 px-2 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-700 text-[10px] font-bold rounded-lg transition-colors border border-slate-200/60">
+                                <History size={14} />
+                              </button>
+                            )}
+                            <button onClick={() => setSelectedTransaction(tx)} className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-700 rounded-lg transition-colors border border-slate-200/60">
+                              <ChevronRight size={18} />
+                            </button>
+                          </div>
+
+                          <div className="flex items-start justify-between mb-4 pr-16">
+                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border-2 transition-colors ${isIncome ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-rose-50 border-rose-100 text-rose-600'}`}>
+                                {isIncome ? <ArrowDownRight strokeWidth={2.5} size={18} /> : <ArrowUpRight strokeWidth={2.5} size={18} />}
                             </div>
                           </div>
-                          
-                        </div>
-                      );
-                    }
-                    return (
-                      <div key={tx.id} className="relative group flex flex-col p-5 bg-white rounded-3xl border border-slate-100 hover:border-orange-500/40 hover:shadow-md transition-all">
-                        <div className="absolute top-4 right-4 flex items-center gap-1">
-                          {tx.isManual && (
-                            <button className="flex items-center gap-1 px-2 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-700 text-[10px] font-bold rounded-lg transition-colors border border-slate-200/60">
-                              <History size={14} />
-                            </button>
-                          )}
-                          <button onClick={() => setSelectedTransaction(tx)} className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-700 rounded-lg transition-colors border border-slate-200/60">
-                            <ChevronRight size={18} />
-                          </button>
-                        </div>
-
-                        <div className="flex items-start justify-between mb-4 pr-16">
-                          <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border-2 transition-colors ${isIncome ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-rose-50 border-rose-100 text-rose-600'}`}>
-                              {isIncome ? <ArrowDownRight strokeWidth={2.5} size={18} /> : <ArrowUpRight strokeWidth={2.5} size={18} />}
+                          <div className="flex-1">
+                            <div className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 inline-block mb-2">{tx.category}</div>
+                            <h3 className="text-sm font-black text-slate-900 leading-tight line-clamp-2 mb-1">{tx.description}</h3>
+                            <div className="text-[10px] sm:text-xs font-semibold text-slate-500 truncate">{tx.hostel}</div>
+                          </div>
+                          <div className="border-t border-slate-100 mt-4 pt-4 flex items-center justify-between">
+                            <StatusBadge status={tx.status} />
+                            <div className={`text-xl font-black ${isIncome ? 'text-emerald-600' : 'text-slate-900'}`}>{isIncome ? '+' : '-'}{formatINR(tx.amount)}</div>
                           </div>
                         </div>
-                        <div className="flex-1">
-                          <div className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 inline-block mb-2">{tx.category}</div>
-                          <h3 className="text-sm font-black text-slate-900 leading-tight line-clamp-2 mb-1">{tx.description}</h3>
-                          <div className="text-[10px] sm:text-xs font-semibold text-slate-500 truncate">{tx.hostel}</div>
-                        </div>
-                        <div className="border-t border-slate-100 mt-4 pt-4 flex items-center justify-between">
-                          <StatusBadge status={tx.status} />
-                          <div className={`text-xl font-black ${isIncome ? 'text-emerald-600' : 'text-slate-900'}`}>{isIncome ? '+' : '-'}{formatINR(tx.amount)}</div>
-                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* PAGINATION CONTROLS */}
+                  {filteredTransactions.length > 0 && (
+                    <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 sm:px-6 rounded-3xl border border-slate-200 shadow-sm">
+                      <div className="text-xs font-semibold text-slate-500">
+                        Showing <span className="font-bold text-slate-900">{((currentPage - 1) * ITEMS_PER_PAGE) + 1}</span> to <span className="font-bold text-slate-900">{Math.min(currentPage * ITEMS_PER_PAGE, filteredTransactions.length)}</span> of <span className="font-bold text-slate-900">{filteredTransactions.length}</span> transactions
                       </div>
-                    );
-                  })}
-                </div>
+
+                      {totalPages > 1 && (
+                        <div className="flex items-center gap-1.5 flex-wrap justify-center">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCurrentPage(prev => Math.max(prev - 1, 1));
+                              window.scrollTo({ top: 400, behavior: 'smooth' });
+                            }}
+                            disabled={currentPage === 1}
+                            className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1 cursor-pointer"
+                          >
+                            <ChevronLeft size={16} />
+                            <span className="hidden sm:inline">Previous</span>
+                          </button>
+
+                          {Array.from({ length: totalPages }, (_, i) => i + 1)
+                            .filter(page => page === 1 || page === totalPages || Math.abs(page - currentPage) <= 1)
+                            .map((page, idx, arr) => {
+                              const showEllipsis = idx > 0 && page - arr[idx - 1] > 1;
+                              return (
+                                <React.Fragment key={page}>
+                                  {showEllipsis && <span className="px-1 text-slate-400 font-bold text-xs">...</span>}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCurrentPage(page);
+                                      window.scrollTo({ top: 400, behavior: 'smooth' });
+                                    }}
+                                    className={`w-9 h-9 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                      currentPage === page
+                                        ? 'bg-orange-600 text-white shadow-md shadow-orange-500/20'
+                                        : 'bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100'
+                                    }`}
+                                  >
+                                    {page}
+                                  </button>
+                                </React.Fragment>
+                              );
+                            })}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCurrentPage(prev => Math.min(prev + 1, totalPages));
+                              window.scrollTo({ top: 400, behavior: 'smooth' });
+                            }}
+                            disabled={currentPage === totalPages}
+                            className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1 cursor-pointer"
+                          >
+                            <span className="hidden sm:inline">Next</span>
+                            <ChevronRight size={16} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
             </div>
+
           </div>
         </main>
       </div>

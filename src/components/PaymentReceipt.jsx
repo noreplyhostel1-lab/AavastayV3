@@ -131,6 +131,23 @@ export default function PaymentReceipt({ paymentId, onClose }) {
                                         <p className="text-sm font-medium text-slate-500 mt-1 max-w-[80%] sm:max-w-[450px] leading-relaxed line-clamp-3">
                                             {data.hostel_address}
                                         </p>
+
+                                        {/* Owner Contact numbers right-aligned below hostel address */}
+                                        {(() => {
+                                            const phones = [
+                                                data.admin_phone,
+                                                data.secondary_phone,
+                                                data.tertiary_phone
+                                            ].filter(Boolean);
+
+                                            if (phones.length === 0) return null;
+
+                                            return (
+                                                <p className="text-xs sm:text-sm font-extrabold text-slate-700 font-mono mt-1 flex items-center gap-1.5 justify-end">
+                                                    <span>{phones.map(p => `+91 ${p}`).join('  |  ')}</span>
+                                                </p>
+                                            );
+                                        })()}
                                     </div>
 
                                     {/* Details Grid */}

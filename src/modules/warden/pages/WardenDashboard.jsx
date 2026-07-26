@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useWardenAuth } from '../../../context/WardenAuthContext';
 import { supabase } from '@/services/supabase';
-import { Building2, Wallet, Users, AlertCircle, ArrowUpRight, CheckCircle2, AlertTriangle, Plus, QrCode, X, ShieldCheck, ClipboardCheck, Clock, UserCheck, CalendarDays, Bell, DoorOpen, MessageSquare, IndianRupee } from 'lucide-react';
+import { Building2, Wallet, Users, AlertCircle, ArrowUpRight, CheckCircle2, AlertTriangle, Plus, QrCode, X, ShieldCheck, ClipboardCheck, Clock, UserCheck, CalendarDays, Bell, DoorOpen, MessageSquare, IndianRupee, Phone, ChevronDown, ChevronUp } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -45,6 +45,26 @@ export default function WardenDashboard() {
     // Recent Penalties State
     const [recentPenalties, setRecentPenalties] = useState([]);
     const [loadingPenalties, setLoadingPenalties] = useState(false);
+
+    // Today's Followups State
+    const [todayFollowups, setTodayFollowups] = useState([]);
+    const [isFollowupsCollapsed, setIsFollowupsCollapsed] = useState(() => {
+        try {
+            return localStorage.getItem('warden_followups_collapsed') === 'true';
+        } catch (e) {
+            return false;
+        }
+    });
+
+    const toggleFollowupsCollapsed = () => {
+        setIsFollowupsCollapsed(prev => {
+            const next = !prev;
+            try {
+                localStorage.setItem('warden_followups_collapsed', String(next));
+            } catch (e) {}
+            return next;
+        });
+    };
 
     // Speed Dial / Scanner State
     const [isFabOpen, setIsFabOpen] = useState(false);
@@ -116,6 +136,7 @@ export default function WardenDashboard() {
                 complaintsResult,
                 allocResult,
                 expenseResult,
+                todayFollowupResult,
             ] = await Promise.allSettled([
                 supabase.rpc('rpc_get_staff_unread_badge_counts'),                              // 0
                 supabase.rpc('rpc_warden_get_active_students'),                                  // 1
@@ -126,6 +147,7 @@ export default function WardenDashboard() {
                 supabase.rpc('rpc_warden_get_complaints', { p_view_mode: 'active' }),              // 6
                 supabase.rpc('warden_get_petty_cash_allocations', { p_month_year: currentMonthStr }), // 7
                 supabase.rpc('warden_get_petty_cash_expenses', { p_month_year: currentMonthStr }),  // 8
+                supabase.rpc('rpc_warden_get_today_followups', {}),                                // 9
             ]);
 
             // ── Extract data safely ──
@@ -186,6 +208,13 @@ export default function WardenDashboard() {
                 ? (expenseResult.value.data || []) : [];
             const filteredExpenses = expensesArr.filter(e => assignedIds.has(e.hostel_id) && e.status !== 'rejected');
             const totalSpent = filteredExpenses.reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
+
+            const followupsData = todayFollowupResult.status === 'fulfilled' && !todayFollowupResult.value.error
+                ? todayFollowupResult.value.data : null;
+            const followupsArr = followupsData?.success
+                ? (Array.isArray(followupsData.data) ? followupsData.data : [])
+                : [];
+            setTodayFollowups(followupsArr);
 
             // ── Derive Attendance Pie Chart Data ──
             const accounted = Math.max(0, totalStudents - activeLeaves - overdueStudentCount);
@@ -292,6 +321,7 @@ export default function WardenDashboard() {
             'tenant_payments',
             'tenant_penalties',
             'staff_assignments',
+            'enquiries',
         ];
 
         const channels = tables.map((table, i) =>
@@ -336,6 +366,151 @@ export default function WardenDashboard() {
 
     return (
         <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-8">
+            {/* Dynamic Today's Enquiry Follow-ups Attention Section (Collapsible & Mobile Optimized) */}
+            {todayFollowups.length > 0 && (
+                <motion.div
+                    initial={{ opacity: 0, y: -10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl border-2 border-slate-200 dark:border-slate-800 p-3.5 sm:p-6 shadow-sm relative overflow-hidden transition-all"
+                >
+                    {/* Collapsible Title Bar */}
+                    <div className="flex items-center justify-between gap-2">
+                        <div 
+                            onClick={toggleFollowupsCollapsed}
+                            className="flex items-center gap-2.5 cursor-pointer min-w-0 flex-1 select-none"
+                        >
+                            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-orange-100 dark:bg-orange-950/40 flex items-center justify-center text-orange-600 dark:text-orange-400 shrink-0">
+                                <Users className="w-4 h-4 sm:w-5 sm:h-5" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                                    <h2 className="text-sm sm:text-lg font-black text-slate-900 dark:text-white tracking-tight truncate">
+                                        Today's Enquiry Follow-ups
+                                    </h2>
+                                    <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 font-extrabold text-[9px] sm:text-[10px] uppercase tracking-wider border border-amber-200 dark:border-amber-800 shrink-0">
+                                        {todayFollowups.length} Due
+                                    </span>
+                                </div>
+                                <p className="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5 truncate hidden sm:block">
+                                    Prospective leads requiring follow-up call or WhatsApp today
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                            <button
+                                onClick={() => navigate('/warden/enquiries')}
+                                className="px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 hover:bg-orange-100 dark:hover:bg-orange-950/70 font-bold text-[11px] sm:text-xs border border-orange-200/60 dark:border-orange-900/60 transition-all flex items-center gap-1 cursor-pointer"
+                            >
+                                <span className="hidden sm:inline">View All</span> Enquiries <ArrowUpRight size={13} />
+                            </button>
+
+                            <button
+                                onClick={toggleFollowupsCollapsed}
+                                className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                                title={isFollowupsCollapsed ? "Expand Section" : "Collapse Section"}
+                            >
+                                {isFollowupsCollapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Enquiry Cards Grid (Collapsible Content) */}
+                    <AnimatePresence>
+                        {!isFollowupsCollapsed && (
+                            <motion.div
+                                initial={{ opacity: 0, height: 0 }}
+                                animate={{ opacity: 1, height: 'auto' }}
+                                exit={{ opacity: 0, height: 0 }}
+                                transition={{ duration: 0.2 }}
+                                className="mt-3.5 sm:mt-5 pt-3.5 sm:pt-5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4 overflow-hidden"
+                            >
+                                {todayFollowups.slice(0, 6).map((lead) => (
+                                    <div 
+                                        key={lead.id}
+                                        className="bg-slate-50/70 dark:bg-slate-800/40 hover:bg-white dark:hover:bg-slate-900 rounded-xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 p-3 sm:p-4 flex flex-col justify-between gap-2.5 hover:border-orange-500 dark:hover:border-orange-500 transition-colors shadow-2xs group"
+                                    >
+                                        <div>
+                                            <div className="flex items-start justify-between gap-2 mb-2">
+                                                <div className="min-w-0 flex-1">
+                                                    <h3 className="text-xs sm:text-base font-extrabold sm:font-black text-slate-900 dark:text-white truncate group-hover:text-orange-500 transition-colors">
+                                                        {lead.name}
+                                                    </h3>
+                                                    <p className="text-[10px] sm:text-xs font-bold font-mono text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
+                                                        <Phone size={11} className="text-slate-400 shrink-0" /> {lead.mobile}
+                                                    </p>
+                                                </div>
+                                                <span className={`px-2 py-0.5 text-[8px] sm:text-[10px] font-black uppercase tracking-wider rounded-md sm:rounded-lg shrink-0 ${
+                                                    lead.is_overdue 
+                                                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border border-rose-200 dark:border-rose-800' 
+                                                        : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-200 dark:border-amber-800'
+                                                }`}>
+                                                    {lead.is_overdue ? 'Overdue' : 'Due Today'}
+                                                </span>
+                                            </div>
+
+                                            <div className="space-y-1 mb-2 text-[10px] sm:text-xs font-semibold text-slate-600 dark:text-slate-400">
+                                                <div className="flex items-center gap-1.5 truncate">
+                                                    <Building2 size={12} className="text-slate-400 shrink-0" /> {lead.hostel_name}
+                                                </div>
+                                                <div className="flex items-center gap-1.5 truncate">
+                                                    <span className="text-slate-400 font-bold">Source:</span> {lead.source || 'Walk-in'}
+                                                </div>
+                                            </div>
+
+                                            {lead.notes && (
+                                                <div className="p-2 sm:p-2.5 bg-white dark:bg-slate-900/80 rounded-lg sm:rounded-xl border border-slate-200/60 dark:border-slate-800">
+                                                    <p className="text-[10px] sm:text-xs font-medium text-slate-600 dark:text-slate-300 italic line-clamp-1">
+                                                        "{lead.notes}"
+                                                    </p>
+                                                </div>
+                                            )}
+                                        </div>
+                                        {/* Quick Action Footer */}
+                                        <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between gap-2">
+                                            <span className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400">
+                                                {lead.budget ? `₹${lead.budget}` : ''}
+                                            </span>
+                                            <div className="flex items-center gap-1.5">
+                                                <a
+                                                    href={`tel:${lead.mobile}`}
+                                                    className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 hover:bg-orange-500 hover:text-white font-bold text-[10px] sm:text-xs border border-orange-200 dark:border-orange-900/60 transition-all flex items-center gap-1 cursor-pointer active:scale-95"
+                                                    title="Call Lead"
+                                                >
+                                                    <Phone size={11} /> Call
+                                                </a>
+                                                {(() => {
+                                                    const wardenName = wardenData?.full_name || 'Warden';
+                                                    const hostelName = lead.hostel_name && lead.hostel_name !== 'General Inquiry' ? lead.hostel_name : 'our hostel';
+                                                    const studentName = lead.name && lead.name !== 'Unknown Lead' ? lead.name : 'there';
+                                                    const cleanMobile = lead.mobile ? lead.mobile.replace(/\D/g, '') : '';
+                                                    const formattedMobile = cleanMobile.length === 10 ? `91${cleanMobile}` : cleanMobile;
+                                                    
+                                                    const messageText = `Hi ${studentName}, I am ${wardenName}, Warden at ${hostelName}. Following up regarding your enquiry for our hostel! Please let me know if you have any questions or when you would like to visit.`;
+                                                    const whatsappUrl = `https://wa.me/${formattedMobile}?text=${encodeURIComponent(messageText)}`;
+
+                                                    return (
+                                                        <a
+                                                            href={whatsappUrl}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-600 hover:text-white font-bold text-[10px] sm:text-xs border border-emerald-200 dark:border-emerald-900/60 transition-all flex items-center gap-1 cursor-pointer active:scale-95"
+                                                            title="Send Follow-up WhatsApp Message"
+                                                        >
+                                                            <MessageSquare size={11} /> WhatsApp
+                                                        </a>
+                                                    );
+                                                })()}
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+                </motion.div>
+            )}
+
             {/* Premium Aavastay Hero Section */}
             <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-10 border-2 border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden flex flex-col lg:flex-row lg:items-center justify-between gap-6 sm:gap-8">
                 {/* Subtle Background Glows (Aavastay Theme Safe) */}

@@ -3,13 +3,23 @@ import { Link } from 'react-router-dom';
 import { FileText, Shield, Users, Home, CreditCard, AlertCircle, Mail, Phone, Scale, CheckCircle } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import Seo from '../seo/Seo';
 
 const TermsAndConditions = () => {
     useEffect(() => {
         window.scrollTo(0, 0);
     }, []);
 
-    const sections = [
+    return (
+        <>
+            <Seo
+                title="Terms & Conditions | AavaStay - AI Student Hostel Management Software"
+                description="Read AavaStay's terms and conditions for using our AI-powered student hostel management software and verified PG finder platform."
+                keywords="terms and conditions, AavaStay, hostel software terms, PG accommodation rules, student hostel agreement"
+                canonicalPath="/terms-and-conditions"
+            />
+            <div className="min-h-screen bg-slate-50 font-body selection:bg-orange-100 selection:text-orange-600 flex flex-col">
+                <Navbar />
         {
             icon: <Home className="w-5 h-5 sm:w-6 sm:h-6" />,
             title: "Who We Are and What We Do",

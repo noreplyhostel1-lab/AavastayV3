@@ -5,6 +5,7 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { supabase } from '@/services/supabase';
 import '../styles/ContactPage.css';
+import Seo from '../seo/Seo';
 
 const Contact = () => {
     useEffect(() => {
@@ -127,11 +128,18 @@ const Contact = () => {
     ];
 
     return (
-        <div className="contact-page-container min-h-screen bg-gradient-to-br from-orange-50 via-white to-amber-50">
-            <Navbar />
+        <>
+            <Seo
+                title="Contact AavaStay | AI Student Hostel Software & Verified PG Support"
+                description="Get in touch with AavaStay - the AI-powered private student hostel accommodation software. Contact us for verified PG finder inquiries, student hostel bookings, and software support."
+                keywords="contact AavaStay, student hostel management software support, verified PG finder inquiry, private hostel accommodation help"
+                canonicalPath="/contact"
+            />
+            <div className="contact-page-container min-h-screen bg-gradient-to-br from-orange-50 via-white to-amber-50">
+                <Navbar />
 
-            {/* Hero Section */}
-            <div className="bg-[#EA580C] text-white py-12 sm:py-16 md:py-20 pt-16 sm:pt-20 md:pt-24">
+                {/* Hero Section */}
+                <div className="bg-[#EA580C] text-white py-12 sm:py-16 md:py-20 pt-16 sm:pt-20 md:pt-24">
                 <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="flex items-center justify-center mb-4 sm:mb-6">
                         <div className="bg-white/20 backdrop-blur-sm p-3 sm:p-4 rounded-2xl">
@@ -347,7 +355,8 @@ const Contact = () => {
             </div>
 
             <Footer />
-        </div>
+            </div>
+        </>
     );
 };
 

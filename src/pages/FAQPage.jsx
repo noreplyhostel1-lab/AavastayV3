@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { HelpCircle, ChevronDown, CheckCircle2 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import Seo from '../seo/Seo';
 
 const faqs = [
   {
@@ -132,8 +133,28 @@ export default function FAQPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans selection:bg-orange-200">
-      <Navbar showSearch={false} />
+    <>
+      <Seo
+        title="FAQ | AavaStay - AI Private Student Hostel Management Software"
+        description="Find answers to frequently asked questions about AavaStay - the AI-powered private student hostel management software, verified PG finder, and hostel ERP system."
+        canonicalPath="/faq"
+        schema={{
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          "mainEntity": faqs.flatMap(category =>
+            category.questions.map(qna => ({
+              "@type": "Question",
+              "name": qna.q,
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": qna.a
+              }
+            }))
+          ).slice(0, 10) // Limit to 10 FAQs for rich results
+        }}
+      />
+      <div className="min-h-screen bg-slate-50 font-sans selection:bg-orange-200">
+        <Navbar showSearch={false} />
       
       {/* Hero Section */}
       <div className="pt-32 pb-20 px-4 sm:px-6 lg:px-8 bg-white border-b border-slate-200">
@@ -187,6 +208,7 @@ export default function FAQPage() {
       </div>
 
       <Footer />
-    </div>
+      </div>
+    </>
   );
 }

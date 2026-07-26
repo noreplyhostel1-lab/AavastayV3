@@ -40,9 +40,12 @@ export const AdminAuthProvider = ({ children }) => {
                 if (isAdminRoute) {
                     const { data: role } = await supabase.rpc('get_my_role');
                     if (role && role.toLowerCase() !== 'admin' && role.toLowerCase() !== 'master_admin') {
-                        if (role.toLowerCase() === 'tenant') {
+                        const r = role.toLowerCase();
+                        if (r === 'security') {
+                            navigate('/security', { replace: true });
+                        } else if (r === 'tenant') {
                             navigate('/student', { replace: true });
-                        } else if (['warden', 'security', 'staff'].includes(role.toLowerCase())) {
+                        } else if (['warden', 'staff'].includes(r)) {
                             navigate('/warden', { replace: true });
                         } else {
                             navigate('/login', { replace: true });

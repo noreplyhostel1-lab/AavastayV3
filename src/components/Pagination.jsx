@@ -16,7 +16,7 @@ export default function Pagination({
     itemsPerPage = 20,
     totalItems = 0
 }) {
-    if (totalPages <= 1) return null;
+    if (totalItems === 0) return null;
 
     const getPageNumbers = () => {
         const pages = [];
@@ -50,10 +50,10 @@ export default function Pagination({
     return (
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-4 py-3 bg-transparent rounded-b-xl">
             {/* Items info */}
-            <div className="text-sm font-semibold text-slate-500">
-                Showing <span className="font-bold text-slate-900">{startItem}</span> to{' '}
-                <span className="font-bold text-slate-900">{endItem}</span> of{' '}
-                <span className="font-bold text-slate-900">{totalItems}</span> results
+            <div className="text-sm font-semibold text-slate-500 dark:text-zinc-400">
+                Showing <span className="font-bold text-slate-900 dark:text-zinc-100">{startItem}</span> to{' '}
+                <span className="font-bold text-slate-900 dark:text-zinc-100">{endItem}</span> of{' '}
+                <span className="font-bold text-slate-900 dark:text-zinc-100">{totalItems}</span> results
             </div>
 
             {/* Pagination buttons */}
@@ -62,7 +62,7 @@ export default function Pagination({
                 <button
                     onClick={() => onPageChange(currentPage - 1)}
                     disabled={currentPage === 1}
-                    className="px-3 py-2 rounded-xl text-sm font-bold text-slate-700 bg-white border-2 border-slate-200 hover:bg-slate-50 hover:border-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
+                    className="px-3 py-2 rounded-xl text-sm font-bold text-slate-700 dark:text-zinc-300 bg-white dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] hover:bg-slate-50 dark:hover:bg-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-center cursor-pointer"
                     aria-label="Previous page"
                 >
                     <ChevronLeft size={16} strokeWidth={3} />
@@ -72,16 +72,16 @@ export default function Pagination({
                 <div className="hidden sm:flex items-center gap-1">
                     {getPageNumbers().map((page, index) => (
                         page === '...' ? (
-                            <span key={`ellipsis-${index}`} className="px-3 py-2 text-slate-400 font-black">
+                            <span key={`ellipsis-${index}`} className="px-3 py-2 text-slate-400 dark:text-zinc-500 font-black">
                                 ...
                             </span>
                         ) : (
                             <button
                                 key={page}
                                 onClick={() => onPageChange(page)}
-                                className={`px-4 py-2 rounded-xl text-sm font-black transition-all border-2 ${currentPage === page
+                                className={`px-4 py-2 rounded-xl text-sm font-black transition-all border-2 cursor-pointer ${currentPage === page
                                     ? 'bg-orange-500 text-white border-orange-500 shadow-md shadow-orange-500/30'
-                                    : 'text-slate-700 bg-white border-slate-200 hover:bg-slate-50 hover:border-slate-300'
+                                    : 'text-slate-700 dark:text-zinc-300 bg-white dark:bg-[#18181b] border-slate-200 dark:border-[#27272a] hover:bg-slate-50 dark:hover:bg-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700'
                                     }`}
                             >
                                 {page}
@@ -91,15 +91,15 @@ export default function Pagination({
                 </div>
 
                 {/* Mobile: Just show current page */}
-                <div className="sm:hidden px-3 py-2 text-sm font-bold text-slate-700">
-                    Page {currentPage} of {totalPages}
+                <div className="sm:hidden px-3 py-2 text-sm font-bold text-slate-700 dark:text-zinc-300">
+                    Page <span className="font-extrabold text-slate-900 dark:text-zinc-100">{currentPage}</span> of <span className="font-extrabold text-slate-900 dark:text-zinc-100">{totalPages}</span>
                 </div>
 
                 {/* Next button */}
                 <button
                     onClick={() => onPageChange(currentPage + 1)}
                     disabled={currentPage === totalPages}
-                    className="px-3 py-2 rounded-xl text-sm font-bold text-slate-700 bg-white border-2 border-slate-200 hover:bg-slate-50 hover:border-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
+                    className="px-3 py-2 rounded-xl text-sm font-bold text-slate-700 dark:text-zinc-300 bg-white dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] hover:bg-slate-50 dark:hover:bg-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-center cursor-pointer"
                     aria-label="Next page"
                 >
                     <ChevronRight size={16} strokeWidth={3} />

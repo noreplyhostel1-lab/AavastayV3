@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import Seo from '../seo/Seo';
 
 export default function FeaturesPage() {
   useEffect(() => {
@@ -15,6 +16,12 @@ export default function FeaturesPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 font-body selection:bg-orange-100 selection:text-orange-600 flex flex-col">
+      <Seo
+        title="Features | AI Student Hostel Management Software & Verified PG Finder"
+        description="Explore features of AavaStay - AI-powered private student hostel accommodation software. Includes automated rent billing, AI hostel booking system, QR gate security, and verified PG finder tools."
+        keywords="student hostel management software features, verified PG finder tools, AI hostel booking system features, AavaStay features"
+        canonicalPath="/features"
+      />
       <Navbar />
 
       <main className="flex-1 pt-32 pb-24">

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Heart, Users, Shield, Home, CheckCircle, Mail, Phone, Globe, Sparkles, Target, TrendingUp, MessageCircle } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import Seo from '../seo/Seo';
 
 const AboutUs = () => {
     useEffect(() => {
@@ -63,8 +64,15 @@ const AboutUs = () => {
     ];
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-orange-50 via-white to-amber-50">
-            <Navbar />
+        <>
+            <Seo
+                title="About AavaStay | AI Private Student Hostel Management Software"
+                description="Learn about AavaStay - the AI-powered private student hostel accommodation software that helps students find verified PGs and hostels easily. Discover our student hostel management software mission."
+                keywords="about AavaStay, student hostel management software, verified PG finder, private hostel accommodation, AI hostel booking system"
+                canonicalPath="/aboutus"
+            />
+            <div className="min-h-screen bg-gradient-to-br from-orange-50 via-white to-amber-50">
+                <Navbar />
 
             {/* Hero Section */}
             <div className="bg-gradient-to-r from-orange-600 to-amber-600 text-white py-16 sm:py-20 pt-20 sm:pt-24">
@@ -255,7 +263,8 @@ const AboutUs = () => {
             </div>
 
             <Footer />
-        </div>
+            </div>
+        </>
     );
 };
 

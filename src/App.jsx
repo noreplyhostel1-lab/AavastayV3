@@ -1,5 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { HelmetProvider } from 'react-helmet-async';
 import StudentHomePage from './pages/StudentHomePage';
 import LoginPage from './pages/LoginPage';
 import ScrollToTop from './components/ScrollToTop';
@@ -14,6 +15,10 @@ import { AdminAuthProvider } from './context/AdminAuthContext';
 import { AdminNotificationProvider } from './modules/admin/hooks/useAdminNotifications';
 import { StudentAuthProvider } from './context/StudentAuthContext';
 import { WardenAuthProvider } from './context/WardenAuthContext';
+import { SecurityAuthProvider } from './context/SecurityAuthContext';
+
+// SEO Provider
+import { SeoProvider } from './seo/SeoContext';
 
 // ============================================================
 // AUTH / PUBLIC PAGES — chhoti hain, alag chunk banana theek hai
@@ -115,129 +120,147 @@ const WardenPenalties      = lazy(() => import('./modules/warden/pages/WardenPen
 const WardenQRLogs         = lazy(() => import('./modules/warden/pages/WardenQRLogs'));
 
 // ============================================================
+// SECURITY MODULE
+// ============================================================
+const SecurityDashboard    = lazy(() => import('./modules/security/pages/SecurityDashboard'));
+const SecurityVisitors     = lazy(() => import('./modules/security/pages/SecurityVisitors'));
+const SecurityQRLogs       = lazy(() => import('./modules/security/pages/SecurityQRLogs'));
+const SecurityParcels      = lazy(() => import('./modules/security/pages/SecurityParcels'));
+const SecurityProfile      = lazy(() => import('./modules/security/pages/SecurityProfile'));
+
+// ============================================================
 // APP
 // ============================================================
 function App() {
   return (
-    <Router>
-      <AdminAuthProvider>
-        <AdminNotificationProvider>
-        <StudentAuthProvider>
-          <WardenAuthProvider>
-            <ScrollToTop />
-            <div className="app-container">
-              <main className="w-full">
+    <HelmetProvider>
+      <SeoProvider>
+        <Router>
+          <AdminAuthProvider>
+            <AdminNotificationProvider>
+              <StudentAuthProvider>
+                <WardenAuthProvider>
+                  <SecurityAuthProvider>
+                      <ScrollToTop />
+                      <div className="app-container">
+                        <main className="w-full">
+                          <Suspense fallback={<GlobalLoader />}>
+                            <Routes>
 
-                {/*
-                  Suspense boundary — GlobalLoader tab dikhega jab
-                  koi lazy chunk pehli baar network se fetch ho raha ho.
-                  Repeat visits mein browser cache se aayega — instant.
-                */}
-                <Suspense fallback={<GlobalLoader />}>
-                  <Routes>
+                        {/* ---- PUBLIC / STATIC ---- */}
+                        <Route path="/"                element={<StudentHomePage />} />
+                        <Route path="/login"           element={<LoginPage loginType="general" />} />
+                        <Route path="/tenant-login"    element={<LoginPage loginType="tenant" />} />
+                        <Route path="/student-login"   element={<LoginPage loginType="student" />} />
+                        <Route path="/reset-password"  element={<ResetPassword />} />
+                        <Route path="/forgot-password" element={<ForgotPassword />} />
+                        <Route path="/register"        element={<PropertyRegistration />} />
+                        <Route path="/tenant-registration" element={<TenantRegistration />} />
+                        <Route path="/aboutus"         element={<AboutUs />} />
+                        <Route path="/contact"         element={<Contact />} />
+                        <Route path="/faq"             element={<FAQPage />} />
+                        <Route path="/pricing"         element={<PricingPage />} />
+                        <Route path="/privacy"         element={<PrivacyPolicy />} />
+                        <Route path="/terms"           element={<TermsAndConditions />} />
+                        <Route path="/refund-policy"   element={<CancellationRefundPolicy />} />
+                        <Route path="/features"        element={<FeaturesPage />} />
+                        <Route path="/for-owners"      element={<ForOwnersPage />} />
+                        <Route path="/student-experience" element={<StudentExperiencePage />} />
+                        <Route path="/qr-display"      element={<QrCheckinDisplay />} />
 
-                    {/* ---- PUBLIC / STATIC ---- */}
-                    <Route path="/"                element={<StudentHomePage />} />
-                    <Route path="/login"           element={<LoginPage />} />
-                    <Route path="/reset-password"  element={<ResetPassword />} />
-                    <Route path="/forgot-password" element={<ForgotPassword />} />
-                    <Route path="/register"        element={<PropertyRegistration />} />
-                    <Route path="/tenant-registration" element={<TenantRegistration />} />
-                    <Route path="/aboutus"         element={<AboutUs />} />
-                    <Route path="/contact"         element={<Contact />} />
-                    <Route path="/faq"             element={<FAQPage />} />
-                    <Route path="/pricing"         element={<PricingPage />} />
-                    <Route path="/privacy"         element={<PrivacyPolicy />} />
-                    <Route path="/terms"           element={<TermsAndConditions />} />
-                    <Route path="/refund-policy"   element={<CancellationRefundPolicy />} />
-                    <Route path="/features"        element={<FeaturesPage />} />
-                    <Route path="/for-owners"      element={<ForOwnersPage />} />
-                    <Route path="/student-experience" element={<StudentExperiencePage />} />
-                    <Route path="/qr-display"      element={<QrCheckinDisplay />} />
+                        {/* ---- ADMIN MODULE ---- */}
+                        <Route path="/admin"                    element={<AdminDashboard />} />
+                        <Route path="/admin/hostels"            element={<HostelDetails />} />
+                        <Route path="/admin/hostel/:id"         element={<HostelDetails />} />
+                        <Route path="/admin/prebooking"         element={<PreBooking />} />
+                        <Route path="/admin/add-tenant"         element={<AddTenant />} />
+                        <Route path="/admin/add-staff"          element={<AddStaff />} />
+                        <Route path="/admin/staff"              element={<StaffDirectory />} />
+                        <Route path="/admin/staff/:id"          element={<StaffProfile />} />
+                        <Route path="/admin/room-change"        element={<RoomChange />} />
+                        <Route path="/admin/tenant-profile"     element={<TenantProfile />} />
+                        <Route path="/admin/tenants"            element={<TenantList />} />
+                        <Route path="/admin/settings"           element={<AdminSettings />} />
+                        <Route path="/admin/rent-agreement"     element={<AdminRentAgreement />} />
+                        <Route path="/admin/complaints"         element={<AdminComplaints />} />
+                        <Route path="/admin/penalties"          element={<AdminPenalties />} />
+                        <Route path="/admin/visitor-passes"     element={<AdminVisitorPasses />} />
+                        <Route path="/admin/payment-settings"   element={<AdminPaymentSettings />} />
+                        <Route path="/admin/cash-payment"       element={<CashPayment />} />
+                        <Route path="/admin/petty-cash"         element={<PettyCash />} />
+                        <Route path="/admin/announcements"      element={<Announcement />} />
+                        <Route path="/admin/attendance"         element={<Attendance />} />
+                        <Route path="/admin/leaves"             element={<LeaveRequests />} />
+                        <Route path="/admin/overdue-payments"   element={<OverduePayment />} />
+                        <Route path="/admin/mess-menu"          element={<MessMenu />} />
+                        <Route path="/admin/utilities"          element={<Utilities />} />
+                        <Route path="/admin/staff-flow"         element={<StaffFlow />} />
+                        <Route path="/admin/staff-salary"       element={<StaffSalary />} />
+                        <Route path="/admin/ledger"             element={<AdminLedger />} />
+                        <Route path="/admin/enquiries"          element={<AdminEnquiries />} />
+                        <Route path="/admin/notifications"      element={<AdminNotifications />} />
+                        <Route path="/admin/qr-logs"            element={<QRLogs />} />
+                        <Route path="/admin/profile"            element={<AdminProfile />} />
 
-                    {/* ---- ADMIN MODULE ---- */}
-                    <Route path="/admin"                    element={<AdminDashboard />} />
-                    <Route path="/admin/hostels"            element={<HostelDetails />} />
-                    <Route path="/admin/hostel/:id"         element={<HostelDetails />} />
-                    <Route path="/admin/prebooking"         element={<PreBooking />} />
-                    <Route path="/admin/add-tenant"         element={<AddTenant />} />
-                    <Route path="/admin/add-staff"          element={<AddStaff />} />
-                    <Route path="/admin/staff"              element={<StaffDirectory />} />
-                    <Route path="/admin/staff/:id"          element={<StaffProfile />} />
-                    <Route path="/admin/room-change"        element={<RoomChange />} />
-                    <Route path="/admin/tenant-profile"     element={<TenantProfile />} />
-                    <Route path="/admin/tenants"            element={<TenantList />} />
-                    <Route path="/admin/settings"           element={<AdminSettings />} />
-                    <Route path="/admin/rent-agreement"     element={<AdminRentAgreement />} />
-                    <Route path="/admin/complaints"         element={<AdminComplaints />} />
-                    <Route path="/admin/penalties"          element={<AdminPenalties />} />
-                    <Route path="/admin/visitor-passes"     element={<AdminVisitorPasses />} />
-                    <Route path="/admin/payment-settings"   element={<AdminPaymentSettings />} />
-                    <Route path="/admin/cash-payment"       element={<CashPayment />} />
-                    <Route path="/admin/petty-cash"         element={<PettyCash />} />
-                    <Route path="/admin/announcements"      element={<Announcement />} />
-                    <Route path="/admin/attendance"         element={<Attendance />} />
-                    <Route path="/admin/leaves"             element={<LeaveRequests />} />
-                    <Route path="/admin/overdue-payments"   element={<OverduePayment />} />
-                    <Route path="/admin/mess-menu"          element={<MessMenu />} />
-                    <Route path="/admin/utilities"          element={<Utilities />} />
-                    <Route path="/admin/staff-flow"         element={<StaffFlow />} />
-                    <Route path="/admin/staff-salary"       element={<StaffSalary />} />
-                    <Route path="/admin/ledger"             element={<AdminLedger />} />
-                    <Route path="/admin/enquiries"          element={<AdminEnquiries />} />
-                    <Route path="/admin/notifications"      element={<AdminNotifications />} />
-                    <Route path="/admin/qr-logs"            element={<QRLogs />} />
-                    <Route path="/admin/profile"            element={<AdminProfile />} />
+                        {/* ---- STUDENT MODULE ---- */}
+                        <Route element={<StudentLayout />}>
+                          <Route path="/student"                  element={<StudentDashboard />} />
+                          <Route path="/student/profile"          element={<StudentProfile />} />
+                          <Route path="/student/bookings"         element={<StudentBookings />} />
+                          <Route path="/student/payment"          element={<StudentPayment />} />
+                          <Route path="/student/notifications"    element={<NotificationsPage />} />
+                          <Route path="/student/leave"            element={<Leave />} />
+                          <Route path="/student/mess-menu"        element={<StudentMessMenu />} />
+                          <Route path="/student/complaints"       element={<StudentComplaints />} />
+                          <Route path="/student/visitor-pass"     element={<VisitorPass />} />
+                          <Route path="/student/settings"         element={<StudentSettings />} />
+                        </Route>
 
-                    {/* ---- STUDENT MODULE ---- */}
-                    <Route element={<StudentLayout />}>
-                      <Route path="/student"                  element={<StudentDashboard />} />
-                      <Route path="/student/profile"          element={<StudentProfile />} />
-                      <Route path="/student/bookings"         element={<StudentBookings />} />
-                      <Route path="/student/payment"          element={<StudentPayment />} />
-                      <Route path="/student/notifications"    element={<NotificationsPage />} />
-                      <Route path="/student/leave"            element={<Leave />} />
-                      <Route path="/student/mess-menu"        element={<StudentMessMenu />} />
-                      <Route path="/student/complaints"       element={<StudentComplaints />} />
-                      <Route path="/student/visitor-pass"     element={<VisitorPass />} />
-                      <Route path="/student/settings"         element={<StudentSettings />} />
-                    </Route>
+                        {/* ---- WARDEN MODULE ---- */}
+                        <Route element={<WardenLayout />}>
+                          <Route path="/warden"                   element={<WardenDashboard />} />
+                          <Route path="/warden/hostels"           element={<WardenHostelDetails />} />
+                          <Route path="/warden/hostel/:id"        element={<WardenHostelDetails />} />
+                          <Route path="/warden/pre-booking"       element={<WardenPreBooking />} />
+                          <Route path="/warden/students"          element={<WardenStudents />} />
+                          <Route path="/warden/overdue"           element={<WardenOverdueRecords />} />
+                          <Route path="/warden/cash-collection"   element={<WardenCashCollection />} />
+                          <Route path="/warden/petty-cash"        element={<WardenPettyCash />} />
+                          <Route path="/warden/penalties"         element={<WardenPenalties />} />
+                          <Route path="/warden/profile"           element={<WardenProfile />} />
+                          <Route path="/warden/complaints"        element={<WardenComplaints />} />
+                          <Route path="/warden/visitor-passes"    element={<WardenVisitorPasses />} />
+                          <Route path="/warden/leaves"            element={<WardenLeaveRequests />} />
+                          <Route path="/warden/attendance"        element={<WardenAttendance />} />
+                          <Route path="/warden/announcements"     element={<WardenAnnouncement />} />
+                          <Route path="/warden/notifications"     element={<WardenNotifications />} />
+                          <Route path="/warden/enquiries"         element={<WardenEnquiries />} />
+                          <Route path="/warden/qr-logs"           element={<WardenQRLogs />} />
+                        </Route>
 
-                    {/* ---- WARDEN MODULE ---- */}
-                    <Route element={<WardenLayout />}>
-                      <Route path="/warden"                   element={<WardenDashboard />} />
-                      <Route path="/warden/hostels"           element={<WardenHostelDetails />} />
-                      <Route path="/warden/hostel/:id"        element={<WardenHostelDetails />} />
-                      <Route path="/warden/pre-booking"       element={<WardenPreBooking />} />
-                      <Route path="/warden/students"          element={<WardenStudents />} />
-                      <Route path="/warden/overdue"           element={<WardenOverdueRecords />} />
-                      <Route path="/warden/cash-collection"   element={<WardenCashCollection />} />
-                      <Route path="/warden/petty-cash"        element={<WardenPettyCash />} />
-                      <Route path="/warden/penalties"         element={<WardenPenalties />} />
-                      <Route path="/warden/profile"           element={<WardenProfile />} />
-                      <Route path="/warden/complaints"        element={<WardenComplaints />} />
-                      <Route path="/warden/visitor-passes"    element={<WardenVisitorPasses />} />
-                      <Route path="/warden/leaves"            element={<WardenLeaveRequests />} />
-                      <Route path="/warden/attendance"        element={<WardenAttendance />} />
-                      <Route path="/warden/announcements"     element={<WardenAnnouncement />} />
-                      <Route path="/warden/notifications"     element={<WardenNotifications />} />
-                      <Route path="/warden/enquiries"         element={<WardenEnquiries />} />
-                      <Route path="/warden/qr-logs"           element={<WardenQRLogs />} />
-                    </Route>
+                        {/* ---- SECURITY MODULE ---- */}
+                        <Route path="/security"                   element={<SecurityDashboard />} />
+                        <Route path="/security/dashboard"         element={<SecurityDashboard />} />
+                        <Route path="/security/visitor-passes"    element={<SecurityVisitors />} />
+                        <Route path="/security/qr-logs"           element={<SecurityQRLogs />} />
+                        <Route path="/security/parcels"           element={<SecurityParcels />} />
+                        <Route path="/security/profile"           element={<SecurityProfile />} />
 
-                    {/* ---- 404 ---- */}
-                    <Route path="*" element={<NotFound />} />
+                        {/* ---- 404 ---- */}
+                        <Route path="*" element={<NotFound />} />
 
-                  </Routes>
-                </Suspense>
-
-              </main>
-            </div>
-          </WardenAuthProvider>
-        </StudentAuthProvider>
+                      </Routes>
+                    </Suspense>
+                  </main>
+                </div>
+              </SecurityAuthProvider>
+            </WardenAuthProvider>
+          </StudentAuthProvider>
         </AdminNotificationProvider>
       </AdminAuthProvider>
     </Router>
+      </SeoProvider>
+    </HelmetProvider>
   );
 }
 

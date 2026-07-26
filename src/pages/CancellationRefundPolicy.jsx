@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { RotateCcw, Calendar, AlertCircle, CheckCircle, CreditCard, Clock, Mail, Users, Shield, Info } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import Seo from '../seo/Seo';
 
 const CancellationRefundPolicy = () => {
     useEffect(() => {
@@ -10,8 +11,15 @@ const CancellationRefundPolicy = () => {
     }, []);
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-orange-50 via-white to-amber-50">
-            <Navbar />
+        <>
+            <Seo
+                title="Cancellation & Refund Policy | AavaStay - AI Student Hostel Software"
+                description="Understand AavaStay's cancellation and refund policies for student hostel bookings, pre-bookings, and PG accommodations."
+                keywords="cancellation policy, refund policy, AavaStay, student hostel booking cancellation, PG refund rules"
+                canonicalPath="/cancellation-refund-policy"
+            />
+            <div className="min-h-screen bg-gradient-to-br from-orange-50 via-white to-amber-50">
+                <Navbar />
             
             {/* Hero Section */}
             <div className="bg-[#EA580C] text-white py-12 sm:py-16 md:py-20 pt-16 sm:pt-20 md:pt-24">
@@ -300,8 +308,9 @@ const CancellationRefundPolicy = () => {
             </div>
 
             <Footer />
-        </div>
-    );
+      </div>
+    </>
+  );
 };
 
 export default CancellationRefundPolicy;

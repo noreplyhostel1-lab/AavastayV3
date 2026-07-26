@@ -40,16 +40,23 @@ export const WardenAuthProvider = ({ children }) => {
                 // 2. Fetch Warden Specific Data from staff_records using RPC
                 if (isWardenRoute) {
                     const { data: role } = await supabase.rpc('get_my_role');
-                    if (role && !['warden', 'security', 'staff'].includes(role.toLowerCase())) {
-                        if (role.toLowerCase() === 'admin' || role.toLowerCase() === 'master_admin') {
-                            navigate('/admin', { replace: true });
-                        } else if (role.toLowerCase() === 'tenant') {
-                            navigate('/student', { replace: true });
-                        } else {
-                            navigate('/login', { replace: true });
+                    if (role) {
+                        const r = role.toLowerCase();
+                        if (r === 'security') {
+                            navigate('/security', { replace: true });
+                            if (mounted) setLoading(false);
+                            return;
+                        } else if (!['warden', 'staff'].includes(r)) {
+                            if (r === 'admin' || r === 'master_admin') {
+                                navigate('/admin', { replace: true });
+                            } else if (r === 'tenant') {
+                                navigate('/student', { replace: true });
+                            } else {
+                                navigate('/login', { replace: true });
+                            }
+                            if (mounted) setLoading(false);
+                            return;
                         }
-                        if (mounted) setLoading(false);
-                        return;
                     }
 
                     const { data: rpcData, error: rpcError } = await supabase.rpc('get_my_staff_profile');

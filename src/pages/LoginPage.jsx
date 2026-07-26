@@ -1,18 +1,45 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mail, Lock, LogIn, ArrowRight, Loader2, UserX } from 'lucide-react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { supabase } from '@/services/supabase';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import Seo from '../seo/Seo';
+import { getLoginPageSchema } from '../seo/schemas';
 
-export default function LoginPage() {
+export default function LoginPage({ loginType: propLoginType }) {
     const navigate = useNavigate();
+    const location = useLocation();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [checkingSession, setCheckingSession] = useState(true);
+
+    const currentPath = location.pathname;
+    const isTenantLogin = propLoginType === 'tenant' || currentPath === '/tenant-login';
+    const isStudentLogin = propLoginType === 'student' || currentPath === '/student-login';
+
+    const pageSeo = isTenantLogin ? {
+        title: "Aavastay Tenant Login | AI Private Hostel Management System",
+        description: "Log in to your Aavastay Tenant Portal. Access verified PG rooms, private hostel accommodation details, digital QR check-in passes, and online rent payments.",
+        keywords: "Aavastay tenant login, verified PG tenant login, private hostel accommodation login, student hostel management software",
+        canonicalPath: "/tenant-login",
+        schema: getLoginPageSchema('Aavastay Tenant Login Portal', '/tenant-login')
+    } : isStudentLogin ? {
+        title: "Aavastay Student Login | AI Student Hostel & PG Portal",
+        description: "Sign in to Aavastay Student Portal to search verified PGs, manage your AI hostel booking system accommodation, attendance, and student complaints.",
+        keywords: "Aavastay student login, AI hostel booking system student login, student PG accommodation portal",
+        canonicalPath: "/student-login",
+        schema: getLoginPageSchema('Aavastay Student Login Portal', '/student-login')
+    } : {
+        title: "Aavastay Login | AI-Powered Private Student Hostel Software",
+        description: "Access Aavastay - the AI-powered private student hostel accommodation software. Secure login for students, tenants, wardens, security guards, and hostel owners.",
+        keywords: "Aavastay login, student hostel management software login, AI hostel booking portal, verified PG login",
+        canonicalPath: "/login",
+        schema: getLoginPageSchema('Aavastay Login Portal', '/login')
+    };
 
     // If user is already logged in, redirect based on role
     useEffect(() => {
@@ -64,7 +91,10 @@ export default function LoginPage() {
                 } else if (role === 'tenant') {
                     navigate('/student', { replace: true });
                     return;
-                } else if (role === 'warden' || role === 'security' || role === 'staff') {
+                } else if (role === 'security') {
+                    navigate('/security', { replace: true });
+                    return;
+                } else if (role === 'warden' || role === 'staff') {
                     navigate('/warden', { replace: true });
                     return;
                 }
@@ -167,7 +197,9 @@ export default function LoginPage() {
                 navigate('/admin', { replace: true });
             } else if (safeRole === 'tenant') {
                 navigate('/student', { replace: true });
-            } else if (safeRole === 'warden' || safeRole === 'security' || safeRole === 'staff') {
+            } else if (safeRole === 'security') {
+                navigate('/security', { replace: true });
+            } else if (safeRole === 'warden' || safeRole === 'staff') {
                 navigate('/warden', { replace: true });
             } else {
                 navigate('/', { replace: true });
@@ -193,6 +225,14 @@ export default function LoginPage() {
 
     return (
         <div className="flex flex-col min-h-screen bg-slate-50 font-body selection:bg-orange-100 selection:text-orange-600">
+            <Seo
+                title={pageSeo.title}
+                description={pageSeo.description}
+                keywords={pageSeo.keywords}
+                canonicalPath={pageSeo.canonicalPath}
+                schema={pageSeo.schema}
+                noindex={false}
+            />
 
             {/* Unregistered Ghost User Modal */}
             <AnimatePresence>

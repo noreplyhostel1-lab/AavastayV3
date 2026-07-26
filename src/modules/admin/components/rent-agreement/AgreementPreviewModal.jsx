@@ -111,9 +111,17 @@ export default function AgreementPreviewModal({
                                                 </p>
                                             </div>
                                         </div>
-                                        {(selectedPreviewAgreement.status === 'Signed' || selectedPreviewAgreement.status === 'Signed & Verified') ? (
+                                        {selectedPreviewAgreement.status === 'Signed & Verified' ? (
                                             <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-[1000] text-xs self-start sm:self-center border border-emerald-300 flex items-center gap-1.5 shadow-2xs">
-                                                <CheckCircle2 size={15} className="text-emerald-600" /> {selectedPreviewAgreement.status === 'Signed & Verified' ? 'Signed & Verified' : 'Signed'}
+                                                <CheckCircle2 size={15} className="text-emerald-600" /> Signed & Verified
+                                            </span>
+                                        ) : selectedPreviewAgreement.status === 'Pending Verification' ? (
+                                            <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 font-[1000] text-xs self-start sm:self-center border border-amber-300 flex items-center gap-1.5 shadow-2xs">
+                                                <Clock size={15} className="text-amber-600" /> Pending Verification
+                                            </span>
+                                        ) : selectedPreviewAgreement.status === 'Rejected' ? (
+                                            <span className="px-3 py-1 rounded-full bg-rose-100 text-rose-800 font-[1000] text-xs self-start sm:self-center border border-rose-300 flex items-center gap-1.5 shadow-2xs">
+                                                <X className="size-4 text-rose-600" /> Rejected
                                             </span>
                                         ) : (
                                             <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 font-[1000] text-xs self-start sm:self-center border border-amber-300 flex items-center gap-1.5 shadow-2xs">

@@ -596,11 +596,11 @@ export default function AdminProfile() {
 
             if (updateErr) throw updateErr;
 
-            // Mark password as changed permanently in database
+            // Mark password as changed permanently in database and localStorage
             await supabase.rpc('rpc_mark_password_as_changed');
-
-            // Clear temp password reminder cooldown
+            localStorage.setItem('password_changed_permanently', 'true');
             localStorage.removeItem('temp_password_reminder_dismissed_at');
+
 
 
             // Revoke all other sessions for safety on password change

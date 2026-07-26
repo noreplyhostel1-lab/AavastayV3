@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Printer, Building2, User, CalendarDays, ReceiptText, CreditCard } from 'lucide-react';
+import { X, Printer, Building2, User, CalendarDays, ReceiptText, CreditCard, Phone, MapPin } from 'lucide-react';
 
 export default function PrebookingBill({ isOpen, onClose, data }) {
     if (!data) return null;
@@ -39,14 +39,14 @@ export default function PrebookingBill({ isOpen, onClose, data }) {
                             <div className="flex items-center gap-2">
                                 <button
                                     onClick={handlePrint}
-                                    className="p-2 text-slate-500 hover:text-orange-600 hover:bg-orange-50 rounded-xl transition-colors"
+                                    className="p-2 text-slate-500 hover:text-orange-600 hover:bg-orange-50 rounded-xl transition-colors cursor-pointer"
                                     title="Print Bill"
                                 >
                                     <Printer size={20} />
                                 </button>
                                 <button
                                     onClick={onClose}
-                                    className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
+                                    className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
                                 >
                                     <X size={20} />
                                 </button>
@@ -55,27 +55,53 @@ export default function PrebookingBill({ isOpen, onClose, data }) {
 
                         {/* Bill Content (Printable Area) */}
                         <div className="flex-1 overflow-y-auto p-8 sm:p-10 hide-scrollbar">
-                            {/* Brand & Ref */}
-                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6 mb-10 pb-8 border-b border-dashed border-slate-200">
-                                <div className="flex items-center gap-4">
-                                    {/* Dynamic Logo or Initials */}
-                                    {data.hostels?.logo_url ? (
-                                        <div className="w-16 h-16 rounded-2xl overflow-hidden bg-slate-50 border border-slate-100 flex-shrink-0 shadow-sm flex items-center justify-center">
-                                            <img src={data.hostels.logo_url} alt={data.hostels?.name} className="w-full h-full object-contain p-1" />
-                                        </div>
-                                    ) : (
-                                        <div className="w-16 h-16 rounded-2xl bg-orange-500 text-white flex items-center justify-center flex-shrink-0 shadow-lg shadow-orange-500/30 text-2xl font-black uppercase tracking-wider">
-                                            {data.hostels?.name ? data.hostels.name.substring(0, 2) : 'AA'}
-                                        </div>
-                                    )}
-                                    <div>
+                            {/* Brand & Ref Header */}
+                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6 mb-8 pb-8 border-b border-dashed border-slate-200">
+                                <div className="flex-1 min-w-0 space-y-2.5">
+                                    {/* Logo & Hostel Name Row */}
+                                    <div className="flex items-center gap-4">
+                                        {data.hostels?.logo_url ? (
+                                            <div className="w-14 h-14 rounded-2xl overflow-hidden bg-slate-50 border border-slate-100 flex-shrink-0 shadow-sm flex items-center justify-center">
+                                                <img src={data.hostels.logo_url} alt={data.hostels?.name} className="w-full h-full object-contain p-1" />
+                                            </div>
+                                        ) : (
+                                            <div className="w-14 h-14 rounded-2xl bg-orange-500 text-white flex items-center justify-center flex-shrink-0 shadow-lg shadow-orange-500/30 text-xl font-black uppercase tracking-wider">
+                                                {data.hostels?.name ? data.hostels.name.substring(0, 2) : 'AA'}
+                                            </div>
+                                        )}
                                         <h1 className="text-2xl sm:text-3xl font-[1000] text-slate-900 tracking-tight leading-tight">
                                             {data.hostels?.name || 'AAVASTAY'}
                                         </h1>
-                                        <p className="text-slate-500 font-bold tracking-widest text-xs uppercase mt-1">Official Pre-Booking Receipt</p>
                                     </div>
+
+                                    {/* Address starting from full left alignment under logo */}
+                                    {data.hostels?.address && (
+                                        <div className="flex items-start gap-1.5 text-xs sm:text-sm text-slate-600 font-medium max-w-lg pt-0.5">
+                                            <MapPin size={15} className="text-orange-500 shrink-0 mt-0.5" />
+                                            <span>{data.hostels.address}</span>
+                                        </div>
+                                    )}
+
+                                    {/* Owner Contact numbers starting from full left alignment under logo */}
+                                    {(() => {
+                                        const phones = [
+                                            data.hostels?.admin_phone,
+                                            data.hostels?.secondary_phone,
+                                            data.hostels?.tertiary_phone
+                                        ].filter(Boolean);
+
+                                        if (phones.length === 0) return null;
+
+                                        return (
+                                            <div className="flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-slate-700 font-mono">
+                                                <Phone size={14} className="text-orange-500 shrink-0" />
+                                                <span>{phones.map(p => `+91 ${p}`).join('  |  ')}</span>
+                                            </div>
+                                        );
+                                    })()}
                                 </div>
-                                <div className="text-left sm:text-right">
+
+                                <div className="text-left sm:text-right shrink-0">
                                     <div className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-1">Reference ID</div>
                                     <div className="text-2xl font-bold text-slate-900 bg-slate-50 px-3 py-1 rounded-lg inline-block border border-slate-100">{data.reference_id || data.id.substring(0, 8)}</div>
                                     <div className="text-xs font-medium text-slate-400 mt-2">
@@ -88,14 +114,14 @@ export default function PrebookingBill({ isOpen, onClose, data }) {
                             </div>
 
                             {/* Details Grid */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 mb-10">
-                                {/* Hostel Info */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 mb-8">
+                                {/* Hostel Details */}
                                 <div className="space-y-4">
                                     <div className="flex items-center gap-2 text-slate-800 font-bold border-b border-slate-100 pb-2">
                                         <Building2 size={18} className="text-orange-500" />
                                         Property Details
                                     </div>
-                                    <div className="space-y-2">
+                                    <div className="space-y-2.5">
                                         <div className="flex justify-between text-sm">
                                             <span className="text-slate-500">Hostel</span>
                                             <span className="font-semibold text-slate-900">{data.hostels?.name}</span>
@@ -117,14 +143,14 @@ export default function PrebookingBill({ isOpen, onClose, data }) {
                                         <User size={18} className="text-blue-500" />
                                         Tenant Details
                                     </div>
-                                    <div className="space-y-2">
+                                    <div className="space-y-2.5">
                                         <div className="flex justify-between text-sm">
                                             <span className="text-slate-500">Name</span>
                                             <span className="font-semibold text-slate-900">{data.tenant_name}</span>
                                         </div>
                                         <div className="flex justify-between text-sm">
                                             <span className="text-slate-500">Mobile</span>
-                                            <span className="font-semibold text-slate-900">{data.tenant_mobile}</span>
+                                            <span className="font-semibold text-slate-900 font-mono">{data.tenant_mobile}</span>
                                         </div>
                                         <div className="flex justify-between text-sm">
                                             <span className="text-slate-500">Email</span>
@@ -139,14 +165,14 @@ export default function PrebookingBill({ isOpen, onClose, data }) {
                                         <User size={18} className="text-slate-400" />
                                         Guardian / Pre-booker
                                     </div>
-                                    <div className="space-y-2">
+                                    <div className="space-y-2.5">
                                         <div className="flex justify-between text-sm">
                                             <span className="text-slate-500">Name</span>
                                             <span className="font-semibold text-slate-900">{data.prebooker_name}</span>
                                         </div>
                                         <div className="flex justify-between text-sm">
                                             <span className="text-slate-500">Mobile</span>
-                                            <span className="font-semibold text-slate-900">{data.prebooker_mobile}</span>
+                                            <span className="font-semibold text-slate-900 font-mono">{data.prebooker_mobile}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -157,7 +183,7 @@ export default function PrebookingBill({ isOpen, onClose, data }) {
                                         <CalendarDays size={18} className="text-purple-500" />
                                         Schedule
                                     </div>
-                                    <div className="space-y-2">
+                                    <div className="space-y-2.5">
                                         <div className="flex justify-between text-sm">
                                             <span className="text-slate-500">Visit Date</span>
                                             <span className="font-semibold text-slate-900">{data.visit_date}</span>

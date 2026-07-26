@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Shield, Lock, Eye, Users, FileText, Mail, Phone, MapPin, ChevronRight } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import Seo from '../seo/Seo';
 
 const PrivacyPolicy = () => {
     useEffect(() => {

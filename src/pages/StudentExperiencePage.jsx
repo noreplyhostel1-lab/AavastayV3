@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { 
-  Sparkles, Utensils, MessageSquare, CreditCard, 
+import {
+  Sparkles, Utensils, MessageSquare, CreditCard,
   FileText, Smartphone, BellRing, ArrowRight,
   ShoppingBag, Moon, Briefcase, Lock, CheckCircle2,
   ThumbsUp, Share2, Heart, DollarSign, Clock, MessageCircle
@@ -9,6 +9,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import Seo from '../seo/Seo';
 
 export default function StudentExperiencePage() {
   const navigate = useNavigate();
@@ -18,7 +19,20 @@ export default function StudentExperiencePage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50 font-body selection:bg-orange-100 selection:text-orange-600 flex flex-col">
+    <>
+      <Seo
+        title="Student Experience | AI Hostel & Verified PG Finder"
+        description="Discover how AavaStay transforms student hostel living. Verified PG finder, AI hostel booking system, QR check-in, and student-friendly features for private accommodation."
+        keywords="student hostel experience, verified PG finder, AI hostel booking, student accommodation app, AavaStay student life"
+        canonicalPath="/student-experience"
+      />
+      <div className="min-h-screen bg-slate-50 font-body selection:bg-orange-100 selection:text-orange-600 flex flex-col">
+      <Seo
+        title="Student Experience | AI Hostel & Verified PG Finder"
+        description="Discover how AavaStay transforms student hostel living. Verified PG finder, AI hostel booking system, QR check-in, and student-friendly features for private accommodation."
+        keywords="student hostel experience, verified PG finder, AI hostel booking, student accommodation app, AavaStay student life"
+        canonicalPath="/student-experience"
+      />
       <Navbar />
 
       <main className="flex-1 pt-32 pb-24">
@@ -339,6 +353,7 @@ export default function StudentExperiencePage() {
       </main>
 
       <Footer />
-    </div>
+      </div>
+    </>
   );
 }

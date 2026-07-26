@@ -63,9 +63,12 @@ export const StudentAuthProvider = ({ children }) => {
                 if (isStudentRoute) {
                     const { data: role } = await supabase.rpc('get_my_role');
                     if (role && role.toLowerCase() !== 'tenant') {
-                        if (role.toLowerCase() === 'admin' || role.toLowerCase() === 'master_admin') {
+                        const r = role.toLowerCase();
+                        if (r === 'security') {
+                            navigate('/security', { replace: true });
+                        } else if (r === 'admin' || r === 'master_admin') {
                             navigate('/admin', { replace: true });
-                        } else if (['warden', 'security', 'staff'].includes(role.toLowerCase())) {
+                        } else if (['warden', 'staff'].includes(r)) {
                             navigate('/warden', { replace: true });
                         } else {
                             navigate('/login', { replace: true });

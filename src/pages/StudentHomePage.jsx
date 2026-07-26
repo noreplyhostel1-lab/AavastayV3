@@ -15,11 +15,9 @@ import {
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
-
 import Footer from '../components/Footer'
-
-
 import WardenOpsMockup from '../components/WardenOpsMockup'
+import Seo from '../seo/Seo'
 
 
 
@@ -126,7 +124,13 @@ export default function StudentHomePage() {
   }, [normalizedGlobalQuery, serverSearchResults, globalSearchMatches])
 
   return (
-    <div className="sh-bg-light font-body text-slate-900 min-h-screen selection:bg-orange-100 selection:text-orange-600 overflow-x-hidden max-w-full">
+    <div className="min-h-screen bg-slate-50 text-slate-900 font-body selection:bg-orange-100 selection:text-orange-600">
+      <Seo
+        title="AI-Powered Private Student Hostel Software & Verified PG Finder"
+        description="AavaStay is an AI-powered private student hostel accommodation software that helps students find verified PGs and hostels easily. Features include AI hostel booking system, verified PG finder, automated rent management, and digital QR security."
+        keywords="student hostel management software, verified PG finder, private hostel accommodation, AI hostel booking system, AavaStay, student PG accommodation"
+        canonicalPath="/"
+      />
 
       <Navbar
         onNearMe={() => { }}
@@ -155,19 +159,19 @@ export default function StudentHomePage() {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5 }}
-                className="text-5xl md:text-6xl lg:text-7xl font-bold tracking-tight text-slate-900 mb-6 leading-[1.1]"
+                className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-slate-900 mb-6 leading-[1.1]"
               >
-                Run your hostel on <br className="hidden lg:block" />
-                <span className="text-orange-600">autopilot.</span>
+                AI-Powered Private Student Hostel <br className="hidden lg:block" />
+                <span className="text-orange-600">Accommodation Software.</span>
               </motion.h1>
 
               <motion.p
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: 0.1 }}
-                className="mt-6 text-xl text-slate-600 max-w-2xl mx-auto lg:mx-0 font-normal leading-relaxed"
+                className="mt-6 text-lg sm:text-xl text-slate-600 max-w-2xl mx-auto lg:mx-0 font-normal leading-relaxed"
               >
-                The ultimate command center for modern property owners. Automate billing, secure entries, and handle operations interactively.
+                AavaStay helps students find verified PGs and hostels easily. Featuring an AI hostel booking system, automated rent billing, digital QR security check-in, and real-time student hostel management software tools.
               </motion.p>
 
               <motion.div

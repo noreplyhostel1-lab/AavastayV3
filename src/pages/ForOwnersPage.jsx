@@ -8,6 +8,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import Seo from '../seo/Seo';
 
 export default function ForOwnersPage() {
   const navigate = useNavigate();
@@ -18,6 +19,12 @@ export default function ForOwnersPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 font-body selection:bg-orange-100 selection:text-orange-600 flex flex-col">
+      <Seo
+        title="For Property Owners | AI Private Hostel & PG Management Software"
+        description="Grow revenue and simplify operations with AavaStay - the AI-powered private student hostel accommodation software for PG & hostel owners. List verified PGs and automate property management."
+        keywords="hostel owner software, PG management software, private hostel listing, student hostel management software, AavaStay for owners"
+        canonicalPath="/for-owners"
+      />
       <Navbar />
 
       <main className="flex-1 pt-32 pb-24">

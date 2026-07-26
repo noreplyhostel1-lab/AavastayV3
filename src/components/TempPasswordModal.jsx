@@ -13,22 +13,39 @@ export default function TempPasswordModal({ onNavigateToSecurity }) {
     const checkTempPasswordStatus = async () => {
         if (!user) return;
 
+        // 1. DO NOT open modal if password was changed permanently
+        if (localStorage.getItem('password_changed_permanently') === 'true') {
+            setIsOpen(false);
+            return;
+        }
+
+        // 2. DO NOT open modal if user is ALREADY on the Security Tab or Security Page
+        const currentSearch = window.location.search || '';
+        const currentPath = window.location.pathname || '';
+        const currentHash = window.location.hash || '';
+        if (currentSearch.includes('tab=security') || currentPath.includes('/security') || currentHash.includes('security')) {
+            setIsOpen(false);
+            return;
+        }
+
         try {
-            // Check metadata first
+            // Check metadata
             const metaPasswordChanged = user.user_metadata?.password_changed === true;
             if (metaPasswordChanged) {
+                localStorage.setItem('password_changed_permanently', 'true');
                 setIsOpen(false);
                 return;
             }
 
-            // Check database via RPC for absolute accuracy
+            // Check database via RPC
             const { data: rpcData, error } = await supabase.rpc('rpc_check_password_changed');
             if (!error && rpcData && rpcData.password_changed === true) {
+                localStorage.setItem('password_changed_permanently', 'true');
                 setIsOpen(false);
                 return;
             }
 
-            // If password_changed is false / not set, check 15-minute interval timer from localStorage
+            // If password_changed is false, check 15-minute interval timer from localStorage
             const lastDismissed = localStorage.getItem('temp_password_reminder_dismissed_at');
             const FIFTEEN_MINS_MS = 15 * 60 * 1000;
 
@@ -38,7 +55,10 @@ export default function TempPasswordModal({ onNavigateToSecurity }) {
         } catch (err) {
             console.error('Failed to check password status:', err);
             const isPasswordChanged = user.user_metadata?.password_changed === true;
-            if (!isPasswordChanged) {
+            if (isPasswordChanged) {
+                localStorage.setItem('password_changed_permanently', 'true');
+                setIsOpen(false);
+            } else {
                 const lastDismissed = localStorage.getItem('temp_password_reminder_dismissed_at');
                 if (!lastDismissed || (Date.now() - Number(lastDismissed)) >= 15 * 60 * 1000) {
                     setIsOpen(true);
@@ -60,7 +80,10 @@ export default function TempPasswordModal({ onNavigateToSecurity }) {
     };
 
     const handleChangePasswordClick = () => {
+        // Set cooldown so modal does not re-open during route transition
+        localStorage.setItem('temp_password_reminder_dismissed_at', Date.now().toString());
         setIsOpen(false);
+
         if (onNavigateToSecurity) {
             onNavigateToSecurity();
         } else {
