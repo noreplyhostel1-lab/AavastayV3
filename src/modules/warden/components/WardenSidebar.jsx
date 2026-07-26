@@ -43,23 +43,23 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
     };
 
     return (
-        <div className={`w-56 bg-white border-r border-slate-200 h-[100dvh] flex-col shrink-0 shadow-[4px_0_24px_rgba(0,0,0,0.02)] z-30 transition-all ${className}`}>
-            <Link to="/warden" className="h-16 flex items-center px-6 border-b border-slate-100/60 bg-white/50 backdrop-blur-xl relative hover:bg-slate-50 transition-colors">
+        <div className={`w-56 bg-white dark:bg-[#09090b] border-r border-slate-200 dark:border-[#27272a] h-[100dvh] flex-col shrink-0 shadow-[4px_0_24px_rgba(0,0,0,0.02)] z-30 transition-all ${className}`}>
+            <Link to="/warden" className="h-16 flex items-center px-6 border-b border-slate-100/60 dark:border-[#27272a] bg-white/50 dark:bg-[#09090b]/50 backdrop-blur-xl relative hover:bg-slate-50 dark:hover:bg-[#18181b] transition-colors">
                 <div className="w-7 h-7 rounded-lg flex items-center justify-center mr-3 shadow-sm overflow-hidden shrink-0">
                     <img src="/assets/logo.svg" alt="Aavastay Logo" className="w-full h-full object-cover" />
                 </div>
                 <div className="flex flex-col">
-                    <h1 className="text-lg font-[1000] text-slate-900 tracking-tight leading-none">Aavastay</h1>
+                    <h1 className="text-lg font-[1000] text-slate-900 dark:text-zinc-100 tracking-tight leading-none">Aavastay</h1>
                     <span className="text-[9px] font-black text-orange-500 uppercase tracking-[0.2em] mt-1">Warden Portal</span>
                 </div>
             </Link>
 
-            <div className="flex-1 overflow-y-auto px-4 py-6 space-y-1 bg-gradient-to-b from-white to-slate-50/50 scrollbar-hide">
+            <div className="flex-1 overflow-y-auto px-4 py-6 space-y-1 bg-gradient-to-b from-white to-slate-50/50 dark:from-[#09090b] dark:to-[#121215] scrollbar-hide">
                 <Link
                     to="/warden"
                     className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isDashboard
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
-                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
                     <LayoutDashboard size={18} />
@@ -70,7 +70,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                     to="/warden/hostels"
                     className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isHostels
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
-                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
                     <Building2 size={18} />
@@ -81,7 +81,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                     to="/warden/pre-booking"
                     className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isPrebooking
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
-                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
                     <CalendarPlus size={18} />
@@ -99,7 +99,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                     to="/warden/enquiries"
                     className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isEnquiries
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
-                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
                     <Users size={18} />
@@ -117,7 +117,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                     to="/warden/students"
                     className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isStudents
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
-                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
                     <Users size={18} />
@@ -128,7 +128,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                     to="/warden/overdue"
                     className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isOverdue
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
-                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
                     <AlertTriangle size={18} />
@@ -147,7 +147,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                         to="/warden/cash-collection"
                         className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isCash
                             ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
-                            : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                            : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                             }`}
                     >
                         <IndianRupee size={18} />
@@ -159,7 +159,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                     to="/warden/petty-cash"
                     className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isPettyCash
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
-                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
                     <Receipt size={18} />
@@ -170,7 +170,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                     to="/warden/penalties"
                     className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isPenalties
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
-                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
                     <ShieldAlert size={18} />
@@ -181,7 +181,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                     to="/warden/complaints"
                     className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isComplaints
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
-                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
                     <ShieldCheck size={18} />
@@ -199,7 +199,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                     to="/warden/visitor-passes"
                     className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isVisitorPasses
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
-                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
                     <UserCheck size={18} />
@@ -217,7 +217,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                     to="/warden/leaves"
                     className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isLeaves
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
-                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
                     <Users size={18} />
@@ -235,7 +235,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                     to="/warden/attendance"
                     className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isAttendance
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
-                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
                     <CheckSquare size={18} />
@@ -246,7 +246,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                     to="/warden/qr-logs"
                     className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isQRLogs
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
-                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
                     <ScanFace size={18} />
@@ -257,7 +257,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                     to="/warden/announcements"
                     className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isAnnouncements
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
-                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
                     <Megaphone size={18} />
@@ -279,7 +279,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                     to="/warden/profile"
                     className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isProfile
                         ? 'bg-orange-50 text-orange-600 font-bold'
-                        : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
                     <User size={18} />

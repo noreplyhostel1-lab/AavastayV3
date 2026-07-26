@@ -47,8 +47,8 @@ export default function WardenLayout() {
     // Show blocker if either global auth is loading OR the strict security check is loading
     if (loading || isCheckingRole) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-slate-50">
-                <Loader2 size={32} className="animate-spin text-orange-600" />
+            <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#09090b]">
+                <Loader2 size={32} className="animate-spin text-orange-600 dark:text-orange-400" />
             </div>
         );
     }
@@ -56,7 +56,7 @@ export default function WardenLayout() {
     return (
         <NotificationProvider tenantId={user?.id} isStaff={true}>
             <TempPasswordModal onNavigateToSecurity={() => navigate('/warden/profile')} />
-            <div className="min-h-screen bg-[#F8FAFC] font-body selection:bg-blue-100 selection:text-blue-600 flex">
+            <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090b] font-body selection:bg-blue-100 selection:text-blue-600 flex transition-colors duration-200">
                 {/* Desktop Sidebar */}
                 <WardenSidebar />
 
@@ -70,18 +70,18 @@ export default function WardenLayout() {
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
                                 onClick={() => setSidebarOpen(false)}
-                                className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[60] lg:hidden"
+                                className="fixed inset-0 bg-slate-900/40 dark:bg-black/70 backdrop-blur-sm z-[60] lg:hidden"
                             />
                             <motion.div
                                 initial={{ x: '100%' }}
                                 animate={{ x: 0 }}
                                 exit={{ x: '100%' }}
                                 transition={{ type: 'spring', bounce: 0, duration: 0.3 }}
-                                className="fixed inset-y-0 right-0 w-56 bg-white z-[70] lg:hidden shadow-2xl"
+                                className="fixed inset-y-0 right-0 w-56 bg-white dark:bg-[#121215] border-l border-slate-200 dark:border-[#27272a] z-[70] lg:hidden shadow-2xl"
                             >
                                 <button
                                     onClick={() => setSidebarOpen(false)}
-                                    className="absolute top-[22px] right-4 p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors rounded-lg z-50"
+                                    className="absolute top-[22px] right-4 p-1.5 text-slate-400 dark:text-zinc-400 hover:text-slate-600 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors rounded-lg z-50 cursor-pointer"
                                 >
                                     <X size={22} />
                                 </button>
