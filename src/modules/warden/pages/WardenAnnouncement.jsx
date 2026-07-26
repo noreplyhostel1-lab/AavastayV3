@@ -188,7 +188,7 @@ export default function WardenAnnouncement() {
     };
 
     return (
-        <div className="min-h-screen bg-[#F8FAFC] pb-24 md:pb-12 text-slate-800">
+        <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090b] pb-24 md:pb-12 text-slate-800 dark:text-zinc-100 transition-colors duration-200">
             {toastConfig && (
                 <Toast
                     message={toastConfig.message}

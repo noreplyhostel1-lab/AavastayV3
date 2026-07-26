@@ -195,11 +195,8 @@ export default function WardenStudents() {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center pb-24 md:pb-12 text-slate-800">
-                <div className="flex flex-col items-center gap-4">
-                    <div className="w-12 h-12 border-4 border-orange-500/20 border-t-orange-500 rounded-full animate-spin"></div>
-                    <p className="text-sm font-bold text-slate-500 uppercase tracking-widest">Loading Records...</p>
-                </div>
+            <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090b] flex items-center justify-center pb-24 md:pb-12 text-slate-800 dark:text-zinc-100">
+                <Loader2 className="w-8 h-8 animate-spin text-orange-500" />
             </div>
         );
     }

@@ -138,7 +138,7 @@ export default function WardenCashCollection() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] pb-24 md:pb-12 text-slate-800 font-body">
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090b] pb-24 md:pb-12 text-slate-800 dark:text-zinc-100 font-body transition-colors duration-200">
       {toast.message && (
         <Toast
           message={toast.message}

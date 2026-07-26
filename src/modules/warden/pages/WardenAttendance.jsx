@@ -191,7 +191,7 @@ export default function WardenAttendance() {
     });
 
     return (
-        <div className="min-h-screen bg-[#F8FAFC] pb-24 md:pb-12 text-slate-800">
+        <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090b] pb-24 md:pb-12 text-slate-800 dark:text-zinc-100 transition-colors duration-200">
             {/* The previous header banner has been completely removed as requested */}
 
             {/* FULL WIDTH MAIN CONTENT */}

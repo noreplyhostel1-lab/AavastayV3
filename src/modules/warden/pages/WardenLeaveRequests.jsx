@@ -192,7 +192,7 @@ export default function WardenLeaveRequests() {
     });
 
     return (
-        <div className="min-h-screen bg-[#F8FAFC] pb-24 md:pb-12">
+        <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090b] text-slate-800 dark:text-zinc-100 pb-24 md:pb-12 transition-colors duration-200">
             {/* Header - Glassmorphism, Responsive */}
             <div className="bg-white/70 backdrop-blur-2xl border-b border-slate-200 sticky top-0 z-40 shadow-sm">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

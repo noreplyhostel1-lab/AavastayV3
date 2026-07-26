@@ -245,32 +245,32 @@ export default function WardenPreBooking() {
     };
 
     return (
-        <div className="min-h-screen bg-[#F8FAFC] pb-24 md:pb-12 text-slate-800">
+        <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090b] pb-24 md:pb-12 text-slate-800 dark:text-zinc-100 transition-colors duration-200">
             <main className="w-full">
 
                 {/* Header Area */}
-                <div className="relative bg-white border-b border-slate-200 w-full mb-8 overflow-hidden shadow-sm">
-                    <div className="absolute top-0 right-0 w-[400px] h-64 bg-gradient-to-br from-orange-400/10 to-transparent rounded-bl-[150px] pointer-events-none" />
+                <div className="relative bg-white dark:bg-[#121215] border-b border-slate-200 dark:border-[#27272a] w-full mb-8 overflow-hidden shadow-sm">
+                    <div className="absolute top-0 right-0 w-[400px] h-64 bg-gradient-to-br from-orange-400/10 dark:from-orange-500/5 to-transparent rounded-bl-[150px] pointer-events-none" />
 
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 xl:px-8 pt-8 pb-10">
                         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 relative z-10 w-full">
                             <div>
-                                <h1 className="text-3xl font-[1000] text-slate-900 tracking-tight leading-none mb-2">
+                                <h1 className="text-3xl font-[1000] text-slate-900 dark:text-zinc-100 tracking-tight leading-none mb-2">
                                     Pre-Booking Center
                                 </h1>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-2 bg-slate-100/70 p-1.5 rounded-2xl w-full sm:w-fit border border-slate-200">
+                            <div className="grid grid-cols-2 gap-2 bg-slate-100/70 dark:bg-[#18181b] p-1.5 rounded-2xl w-full sm:w-fit border border-slate-200 dark:border-[#27272a]">
                                 <button
                                     onClick={() => setActiveTab('new')}
-                                    className={`flex flex-row items-center justify-center gap-2 px-2 py-2.5 rounded-xl font-bold transition-all duration-300 text-sm md:text-base ${activeTab === 'new' ? 'bg-white text-orange-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'}`}
+                                    className={`flex flex-row items-center justify-center gap-2 px-2 py-2.5 rounded-xl font-bold transition-all duration-300 text-sm md:text-base ${activeTab === 'new' ? 'bg-white dark:bg-[#27272a] text-orange-600 dark:text-orange-400 shadow-sm border border-slate-200/50 dark:border-zinc-700' : 'text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-zinc-200 hover:bg-slate-200/50 dark:hover:bg-zinc-800/50'}`}
                                 >
                                     <Plus size={18} />
                                     <span>New Booking</span>
                                 </button>
                                 <button
                                     onClick={() => setActiveTab('records')}
-                                    className={`flex flex-row items-center justify-center gap-2 px-2 py-2.5 rounded-xl font-bold transition-all duration-300 text-sm md:text-base ${activeTab === 'records' ? 'bg-white text-orange-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'}`}
+                                    className={`flex flex-row items-center justify-center gap-2 px-2 py-2.5 rounded-xl font-bold transition-all duration-300 text-sm md:text-base ${activeTab === 'records' ? 'bg-white dark:bg-[#27272a] text-orange-600 dark:text-orange-400 shadow-sm border border-slate-200/50 dark:border-zinc-700' : 'text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-zinc-200 hover:bg-slate-200/50 dark:hover:bg-zinc-800/50'}`}
                                 >
                                     <List size={18} />
                                     <span>View Records</span>
@@ -282,7 +282,7 @@ export default function WardenPreBooking() {
 
                 {/* Form / Records Body */}
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 xl:px-8 relative z-10">
-                    <div className="bg-white rounded-[2rem] border-2 border-slate-100 p-6 sm:p-10 shadow-sm relative min-h-[500px]">
+                    <div className="bg-white dark:bg-[#121215] rounded-[2rem] border-2 border-slate-100 dark:border-[#27272a] p-6 sm:p-10 shadow-sm relative min-h-[500px]">
 
                         {activeTab === 'new' ? (
                             <>
@@ -292,10 +292,10 @@ export default function WardenPreBooking() {
                                             initial={{ opacity: 0, y: -10 }}
                                             animate={{ opacity: 1, y: 0 }}
                                             exit={{ opacity: 0 }}
-                                            className="mb-8 bg-emerald-50 border-2 border-emerald-100 text-emerald-700 px-5 py-4 rounded-2xl flex items-center gap-3 font-bold shadow-sm"
+                                            className="mb-8 bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-100 dark:border-emerald-900/50 text-emerald-700 dark:text-emerald-300 px-5 py-4 rounded-2xl flex items-center gap-3 font-bold shadow-sm"
                                         >
-                                            <CheckCircle2 size={22} className="text-emerald-500" />
-                                            Mock Pre-booking recorded successfully!
+                                            <CheckCircle2 size={22} className="text-emerald-500 dark:text-emerald-400" />
+                                            Pre-booking recorded successfully!
                                         </motion.div>
                                     )}
                                 </AnimatePresence>
@@ -303,65 +303,64 @@ export default function WardenPreBooking() {
                                 <form onSubmit={handleSubmit} className="space-y-10">
                                     {/* 1. Property Details */}
                                     <div className="space-y-6">
-                                        <h3 className="text-xs font-black text-slate-800 uppercase tracking-widest border-b-2 border-slate-100 pb-3 flex items-center gap-2">
-                                            <span className="w-8 h-8 rounded-lg bg-orange-100 text-orange-600 flex items-center justify-center shrink-0">1</span>
+                                        <h3 className="text-xs font-black text-slate-800 dark:text-zinc-100 uppercase tracking-widest border-b-2 border-slate-100 dark:border-[#27272a] pb-3 flex items-center gap-2">
+                                            <span className="w-8 h-8 rounded-lg bg-orange-100 dark:bg-orange-950/50 text-orange-600 dark:text-orange-400 flex items-center justify-center shrink-0">1</span>
                                             Property Details
                                         </h3>
 
                                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                             <div className="space-y-2">
-                                                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest ml-1">Assigned Property <span className="text-red-500">*</span></label>
+                                                <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-widest ml-1">Assigned Property <span className="text-red-500">*</span></label>
                                                 <div className="relative group">
-                                                    <Building className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={18} />
+                                                    <Building className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500 pointer-events-none" size={18} />
                                                     <select
                                                         value={selectedHostel}
                                                         onChange={e => setSelectedHostel(e.target.value)}
                                                         required
-                                                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 appearance-none transition-all shadow-inner"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 appearance-none transition-all shadow-inner"
                                                     >
-                                                        <option value="" disabled>Select assigned property...</option>
-                                                        {hostels.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
+                                                        <option value="" disabled className="bg-white dark:bg-[#18181b] text-slate-400 dark:text-zinc-500">Select assigned property...</option>
+                                                        {hostels.map(h => <option key={h.id} value={h.id} className="bg-white dark:bg-[#18181b] text-slate-900 dark:text-zinc-100">{h.name}</option>)}
                                                     </select>
                                                 </div>
                                             </div>
 
                                             <div className="space-y-2">
-                                                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest ml-1">Select Floor <span className="text-red-500">*</span></label>
+                                                <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-widest ml-1">Select Floor <span className="text-red-500">*</span></label>
                                                 <div className="relative group">
-                                                    <Layers className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={18} />
+                                                    <Layers className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500 pointer-events-none" size={18} />
                                                     <select
                                                         value={selectedFloor}
                                                         onChange={e => setSelectedFloor(e.target.value)}
                                                         required
                                                         disabled={!selectedHostel}
-                                                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 appearance-none disabled:opacity-50 transition-all shadow-inner"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 appearance-none disabled:opacity-50 transition-all shadow-inner"
                                                     >
-                                                        <option value="" disabled>Select active floor...</option>
-                                                        {floors.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+                                                        <option value="" disabled className="bg-white dark:bg-[#18181b] text-slate-400 dark:text-zinc-500">Select active floor...</option>
+                                                        {floors.map(f => <option key={f.id} value={f.id} className="bg-white dark:bg-[#18181b] text-slate-900 dark:text-zinc-100">{f.name}</option>)}
                                                     </select>
                                                 </div>
                                             </div>
 
                                             <div className="space-y-2">
-                                                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest ml-1">Select Room <span className="text-red-500">*</span></label>
+                                                <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-widest ml-1">Select Room <span className="text-red-500">*</span></label>
                                                 <div className="relative group">
-                                                    <DoorClosed className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={18} />
+                                                    <DoorClosed className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500 pointer-events-none" size={18} />
                                                     <select
                                                         value={selectedRoom}
                                                         onChange={e => setSelectedRoom(e.target.value)}
                                                         required
                                                         disabled={!selectedFloor}
-                                                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 appearance-none disabled:opacity-50 transition-all shadow-inner"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 appearance-none disabled:opacity-50 transition-all shadow-inner"
                                                     >
-                                                        <option value="" disabled>Select designated room...</option>
+                                                        <option value="" disabled className="bg-white dark:bg-[#18181b] text-slate-400 dark:text-zinc-500">Select designated room...</option>
                                                         {filteredRooms.map(r => {
                                                             const roomTypeFormat = r.room_type === 'NON_AC' ? 'Non-AC' : r.room_type === 'AC' ? 'AC' : r.room_type;
-                                                            // The RPC returns 'available_seats' and 'occupied_seats'
                                                             const vacant = r.available_seats !== undefined ? r.available_seats : (r.capacity - (r.occupied_seats || 0));
                                                             const occupied = r.capacity - vacant;
                                                             const isFull = vacant <= 0;
                                                             return (
-                                                                <option key={r.id} value={r.id} disabled={isFull} className={isFull ? "text-slate-300 italic" : "text-slate-900"}>
+                                                                <option key={r.id} value={r.id} disabled={isFull} className={isFull ? "bg-white dark:bg-[#18181b] text-slate-400 dark:text-zinc-600 italic" : "bg-white dark:bg-[#18181b] text-slate-900 dark:text-zinc-100"}>
                                                                     Room {r.room_number} ({roomTypeFormat}) - {isFull ? 'FULLY OCCUPIED' : `${occupied}/${r.capacity} Booked`}
                                                                 </option>
                                                             );
@@ -374,32 +373,32 @@ export default function WardenPreBooking() {
 
                                     {/* 2. Customer Info */}
                                     <div className="space-y-6">
-                                        <h3 className="text-xs font-black text-slate-800 uppercase tracking-widest border-b-2 border-slate-100 pb-3 flex items-center gap-2">
-                                            <span className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">2</span>
+                                        <h3 className="text-xs font-black text-slate-800 dark:text-zinc-100 uppercase tracking-widest border-b-2 border-slate-100 dark:border-[#27272a] pb-3 flex items-center gap-2">
+                                            <span className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">2</span>
                                             Booking Details
                                         </h3>
 
                                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                                             <div className="space-y-2">
-                                                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest ml-1">Guarantor/Booker Name <span className="text-red-500">*</span></label>
+                                                <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-widest ml-1">Guarantor/Booker Name <span className="text-red-500">*</span></label>
                                                 <div className="relative">
-                                                    <User className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                                                    <User className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500" size={18} />
                                                     <input
                                                         type="text"
                                                         name="prebookerName"
                                                         required
                                                         value={formData.prebookerName}
                                                         onChange={handleChange}
-                                                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all placeholder:text-slate-400 dark:placeholder:text-zinc-600"
                                                         placeholder="e.g. Ramesh Singh"
                                                     />
                                                 </div>
                                             </div>
 
                                             <div className="space-y-2">
-                                                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest ml-1">Guarantor Mobile <span className="text-red-500">*</span></label>
+                                                <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-widest ml-1">Guarantor Mobile <span className="text-red-500">*</span></label>
                                                 <div className="relative">
-                                                    <Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                                                    <Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500" size={18} />
                                                     <input
                                                         type="tel"
                                                         name="prebookerMobile"
@@ -407,48 +406,48 @@ export default function WardenPreBooking() {
                                                         maxLength={10}
                                                         value={formData.prebookerMobile}
                                                         onChange={handleChange}
-                                                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all placeholder:text-slate-400 dark:placeholder:text-zinc-600"
                                                         placeholder="9999999999"
                                                     />
                                                 </div>
                                             </div>
 
                                             <div className="space-y-2">
-                                                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest ml-1">Tenant Real Name <span className="text-red-500">*</span></label>
+                                                <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-widest ml-1">Tenant Real Name <span className="text-red-500">*</span></label>
                                                 <div className="relative">
-                                                    <UserPlus className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                                                    <UserPlus className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500" size={18} />
                                                     <input
                                                         type="text"
                                                         name="tenantName"
                                                         required
                                                         value={formData.tenantName}
                                                         onChange={handleChange}
-                                                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all placeholder:text-slate-400 dark:placeholder:text-zinc-600"
                                                         placeholder="Person moving in"
                                                     />
                                                 </div>
                                             </div>
 
                                             <div className="space-y-2">
-                                                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest ml-1">Tenant Email <span className="text-red-500">*</span></label>
+                                                <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-widest ml-1">Tenant Email <span className="text-red-500">*</span></label>
                                                 <div className="relative">
-                                                    <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                                                    <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500" size={18} />
                                                     <input
                                                         type="email"
                                                         name="email"
                                                         required
                                                         value={formData.email}
                                                         onChange={handleChange}
-                                                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all placeholder:text-slate-400 dark:placeholder:text-zinc-600"
                                                         placeholder="e.g. email@example.com"
                                                     />
                                                 </div>
                                             </div>
 
                                             <div className="space-y-2">
-                                                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest ml-1">Tenant Mobile <span className="text-red-500">*</span></label>
+                                                <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-widest ml-1">Tenant Mobile <span className="text-red-500">*</span></label>
                                                 <div className="relative">
-                                                    <Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                                                    <Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500" size={18} />
                                                     <input
                                                         type="tel"
                                                         name="tenantMobile"
@@ -456,38 +455,38 @@ export default function WardenPreBooking() {
                                                         maxLength={10}
                                                         value={formData.tenantMobile}
                                                         onChange={handleChange}
-                                                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all placeholder:text-slate-400 dark:placeholder:text-zinc-600"
                                                         placeholder="Student phone number"
                                                     />
                                                 </div>
                                             </div>
 
                                             <div className="space-y-2">
-                                                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest ml-1">Visit Date <span className="text-red-500">*</span></label>
+                                                <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-widest ml-1">Visit Date <span className="text-red-500">*</span></label>
                                                 <div className="relative">
-                                                    <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                                                    <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500" size={18} />
                                                     <input
                                                         type="date"
                                                         name="visitDate"
                                                         required
                                                         value={formData.visitDate}
                                                         onChange={handleChange}
-                                                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 dark:[color-scheme:dark] font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all"
                                                     />
                                                 </div>
                                             </div>
 
                                             <div className="space-y-2">
-                                                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest ml-1">Planned Move-in Date <span className="text-red-500">*</span></label>
+                                                <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-widest ml-1">Planned Move-in Date <span className="text-red-500">*</span></label>
                                                 <div className="relative">
-                                                    <CalendarDays className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                                                    <CalendarDays className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500" size={18} />
                                                     <input
                                                         type="date"
                                                         name="shiftDate"
                                                         required
                                                         value={formData.shiftDate}
                                                         onChange={handleChange}
-                                                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 dark:[color-scheme:dark] font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all"
                                                     />
                                                 </div>
                                             </div>
@@ -496,16 +495,16 @@ export default function WardenPreBooking() {
 
                                     {/* 3. Payment details */}
                                     <div className="space-y-6">
-                                        <h3 className="text-xs font-black text-slate-800 uppercase tracking-widest border-b-2 border-slate-100 pb-3 flex items-center gap-2">
-                                            <span className="w-8 h-8 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">3</span>
+                                        <h3 className="text-xs font-black text-slate-800 dark:text-zinc-100 uppercase tracking-widest border-b-2 border-slate-100 dark:border-[#27272a] pb-3 flex items-center gap-2">
+                                            <span className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">3</span>
                                             Payment Processing
                                         </h3>
 
                                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                                             <div className="space-y-2">
-                                                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest ml-1">Secure Amount (₹) <span className="text-red-500">*</span></label>
+                                                <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-widest ml-1">Secure Amount (₹) <span className="text-red-500">*</span></label>
                                                 <div className="relative">
-                                                    <Banknote className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                                                    <Banknote className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500" size={18} />
                                                     <input
                                                         type="number"
                                                         name="amount"
@@ -513,55 +512,55 @@ export default function WardenPreBooking() {
                                                         min="1"
                                                         value={formData.amount}
                                                         onChange={handleChange}
-                                                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all text-xl"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all text-xl placeholder:text-slate-400 dark:placeholder:text-zinc-600"
                                                         placeholder="e.g. 5000"
                                                     />
                                                 </div>
                                             </div>
 
                                             <div className="space-y-2">
-                                                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest ml-1">Payment Method <span className="text-red-500">*</span></label>
+                                                <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-widest ml-1">Payment Method <span className="text-red-500">*</span></label>
                                                 <div className="relative group">
-                                                    <CreditCard className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={18} />
+                                                    <CreditCard className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500 pointer-events-none" size={18} />
                                                     <select
                                                         name="paymentType"
                                                         value={formData.paymentType}
                                                         onChange={handleChange}
                                                         required
-                                                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 appearance-none transition-all shadow-inner"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 appearance-none transition-all shadow-inner"
                                                     >
-                                                        <option value="upi">UPI</option>
-                                                        <option value="cash">Cash</option>
-                                                        <option value="bank_transfer">Bank Transfer</option>
+                                                        <option value="upi" className="bg-white dark:bg-[#18181b] text-slate-900 dark:text-zinc-100">UPI</option>
+                                                        <option value="cash" className="bg-white dark:bg-[#18181b] text-slate-900 dark:text-zinc-100">Cash</option>
+                                                        <option value="bank_transfer" className="bg-white dark:bg-[#18181b] text-slate-900 dark:text-zinc-100">Bank Transfer</option>
                                                     </select>
                                                 </div>
                                             </div>
 
                                             <div className="space-y-2">
-                                                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest ml-1">Reference / UTR ID</label>
+                                                <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-widest ml-1">Reference / UTR ID</label>
                                                 <div className="relative">
-                                                    <Hash className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                                                    <Hash className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500" size={18} />
                                                     <input
                                                         type="text"
                                                         name="paymentReference"
                                                         value={formData.paymentReference}
                                                         onChange={handleChange}
-                                                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 font-medium focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all font-mono text-sm"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-medium focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all font-mono text-sm placeholder:text-slate-400 dark:placeholder:text-zinc-600"
                                                         placeholder="e.g. UTR123456789"
                                                     />
                                                 </div>
                                             </div>
 
                                             <div className="space-y-2 lg:col-span-3">
-                                                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest ml-1">Additional Notes (Optional)</label>
+                                                <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-widest ml-1">Additional Notes (Optional)</label>
                                                 <div className="relative">
-                                                    <FileText className="absolute left-4 top-3.5 text-slate-400" size={18} />
+                                                    <FileText className="absolute left-4 top-3.5 text-slate-400 dark:text-zinc-500" size={18} />
                                                     <textarea
                                                         name="notes"
                                                         value={formData.notes}
                                                         onChange={handleChange}
                                                         rows="3"
-                                                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 font-medium focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all resize-none shadow-inner"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-medium focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all resize-none shadow-inner placeholder:text-slate-400 dark:placeholder:text-zinc-600"
                                                         placeholder="Any special requests or remarks..."
                                                     ></textarea>
                                                 </div>
@@ -569,7 +568,7 @@ export default function WardenPreBooking() {
                                         </div>
                                     </div>
 
-                                    <div className="pt-8 border-t-2 border-slate-100 flex justify-end">
+                                    <div className="pt-8 border-t-2 border-slate-100 dark:border-[#27272a] flex justify-end">
                                         <button
                                             type="submit"
                                             disabled={isSubmitting}
@@ -586,8 +585,8 @@ export default function WardenPreBooking() {
                             </>
                         ) : (
                             <div className="space-y-6">
-                                <div className="flex items-center justify-between border-b-2 border-slate-100 pb-4">
-                                    <h3 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+                                <div className="flex items-center justify-between border-b-2 border-slate-100 dark:border-[#27272a] pb-4">
+                                    <h3 className="text-xl font-bold text-slate-900 dark:text-zinc-100 flex items-center gap-2">
                                         <div className="w-2 h-6 bg-orange-500 rounded-full"></div>
                                         Booking History
                                     </h3>
@@ -598,16 +597,16 @@ export default function WardenPreBooking() {
                                         <Loader2 size={40} className="animate-spin text-orange-600" />
                                     </div>
                                 ) : prebookingsList.length === 0 ? (
-                                    <div className="flex flex-col items-center justify-center p-16 text-slate-400 bg-slate-50 rounded-3xl border-2 border-slate-100 border-dashed">
-                                        <FileText size={56} className="mb-4 text-slate-300" />
-                                        <p className="text-xl font-bold text-slate-600">No Pre-bookings initiated</p>
-                                        <p className="text-sm mt-1">Records will appear here once bookings are created.</p>
+                                    <div className="flex flex-col items-center justify-center p-16 text-slate-400 dark:text-zinc-400 bg-slate-50 dark:bg-[#18181b]/50 rounded-3xl border-2 border-slate-100 dark:border-[#27272a] border-dashed">
+                                        <FileText size={56} className="mb-4 text-slate-300 dark:text-zinc-600" />
+                                        <p className="text-xl font-bold text-slate-600 dark:text-zinc-300">No Pre-bookings initiated</p>
+                                        <p className="text-sm mt-1 text-slate-500 dark:text-zinc-400">Records will appear here once bookings are created.</p>
                                     </div>
                                 ) : (
                                     <div className="overflow-x-auto">
                                         <table className="w-full text-left border-collapse">
                                             <thead>
-                                                <tr className="border-b-2 border-slate-100 text-slate-500 text-xs uppercase tracking-widest">
+                                                <tr className="border-b-2 border-slate-100 dark:border-[#27272a] text-slate-500 dark:text-zinc-400 text-xs uppercase tracking-widest">
                                                     <th className="pb-4 font-black px-4">Ref ID</th>
                                                     <th className="pb-4 font-black px-4">Visitor/Tenant</th>
                                                     <th className="pb-4 font-black px-4">Placement</th>
@@ -619,38 +618,38 @@ export default function WardenPreBooking() {
                                             </thead>
                                             <tbody>
                                                 {prebookingsList.map((record) => (
-                                                    <tr key={record.id} className="border-b border-slate-100/70 hover:bg-orange-50/30 transition-colors">
+                                                    <tr key={record.id} className="border-b border-slate-100/70 dark:border-[#27272a] hover:bg-orange-50/30 dark:hover:bg-orange-950/10 transition-colors">
                                                         <td className="py-4 px-4">
-                                                            <span className="font-bold text-slate-900 font-mono text-sm">{record.reference_id || '–'}</span>
-                                                            <div className="text-[11px] text-slate-400 font-medium mt-1 mb-1">{new Date(record.created_at).toLocaleDateString()}</div>
-                                                            <div className="text-[10px] text-orange-600 font-bold bg-orange-50 border border-orange-100 px-2 py-0.5 rounded-full inline-block truncate max-w-[120px]" title={record.created_by_name || 'Admin'}>
+                                                            <span className="font-bold text-slate-900 dark:text-zinc-100 font-mono text-sm">{record.reference_id || '–'}</span>
+                                                            <div className="text-[11px] text-slate-400 dark:text-zinc-500 font-medium mt-1 mb-1">{new Date(record.created_at).toLocaleDateString()}</div>
+                                                            <div className="text-[10px] text-orange-600 dark:text-orange-400 font-bold bg-orange-50 dark:bg-orange-950/40 border border-orange-100 dark:border-orange-900/50 px-2 py-0.5 rounded-full inline-block truncate max-w-[120px]" title={record.created_by_name || 'Admin'}>
                                                                 By: {record.created_by_name || 'Admin'}
                                                             </div>
                                                         </td>
                                                         <td className="py-4 px-4">
-                                                            <div className="font-bold text-slate-800">{record.tenant_name}</div>
-                                                            <div className="text-[11px] font-medium text-slate-500 mt-0.5">{record.tenant_mobile}</div>
+                                                            <div className="font-bold text-slate-800 dark:text-zinc-100">{record.tenant_name}</div>
+                                                            <div className="text-[11px] font-medium text-slate-500 dark:text-zinc-400 mt-0.5">{record.tenant_mobile}</div>
                                                         </td>
                                                         <td className="py-4 px-4">
-                                                            <div className="font-bold text-slate-700">{record.hostels?.name}</div>
-                                                            <div className="text-[11px] font-medium text-slate-500 mt-0.5">
+                                                            <div className="font-bold text-slate-700 dark:text-zinc-200">{record.hostels?.name}</div>
+                                                            <div className="text-[11px] font-medium text-slate-500 dark:text-zinc-400 mt-0.5">
                                                                 {record.rooms?.room_number ? `Room ${record.rooms.room_number}` : ''}
                                                                 {record.floors?.name ? ` • ${record.floors.name}` : ''}
                                                             </div>
                                                         </td>
                                                         <td className="py-4 px-4">
-                                                            <div className="text-sm font-bold text-slate-700">{record.shift_date}</div>
+                                                            <div className="text-sm font-bold text-slate-700 dark:text-zinc-200">{record.shift_date}</div>
                                                         </td>
                                                         <td className="py-4 px-4">
-                                                            <div className="font-black text-slate-900">₹{record.amount}</div>
-                                                            <div className="text-[10px] font-black tracking-widest text-slate-400 mt-0.5 uppercase">{record.payment_method}</div>
+                                                            <div className="font-black text-slate-900 dark:text-zinc-100">₹{record.amount}</div>
+                                                            <div className="text-[10px] font-black tracking-widest text-slate-400 dark:text-zinc-500 mt-0.5 uppercase">{record.payment_method}</div>
                                                         </td>
                                                         <td className="py-4 px-4 text-right">
                                                             <span className={`inline-flex px-3 py-1.5 rounded-xl text-[10px] uppercase tracking-wider font-black shadow-inner ${record.status === 'Prebooked'
-                                                                ? 'bg-orange-100 text-orange-700 border border-orange-200'
+                                                                ? 'bg-orange-100 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-900/50'
                                                                 : record.status === 'Shifted'
-                                                                    ? 'bg-emerald-100 text-emerald-700 border border-emerald-200'
-                                                                    : 'bg-red-100 text-red-700 border border-red-200'
+                                                                    ? 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50'
+                                                                    : 'bg-red-100 dark:bg-rose-950/40 text-red-700 dark:text-rose-300 border border-red-200 dark:border-rose-900/50'
                                                                 }`}>
                                                                 {record.status}
                                                             </span>
@@ -658,7 +657,7 @@ export default function WardenPreBooking() {
                                                         <td className="py-4 px-4 text-center">
                                                             <button
                                                                 onClick={() => handleViewBill(record.id)}
-                                                                className="text-orange-600 hover:text-white hover:bg-orange-600 bg-orange-50 border border-orange-200 py-1.5 px-3 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1.5 shadow-sm"
+                                                                className="text-orange-600 dark:text-orange-400 hover:text-white dark:hover:text-white hover:bg-orange-600 dark:hover:bg-orange-600 bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-900/50 py-1.5 px-3 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1.5 shadow-sm"
                                                             >
                                                                 <Eye size={14} />
                                                                 Bill
@@ -691,4 +690,5 @@ export default function WardenPreBooking() {
         </div>
     );
 }
+
 
