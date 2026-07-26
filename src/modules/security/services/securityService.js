@@ -81,14 +81,20 @@ export const securityService = {
      * @param {string} parcelId 
      * @param {string} collectedByName 
      * @param {string} collectedByMobile 
+     * @param {string|null} hostelId
      */
-    async handoverParcel(parcelId, collectedByName, collectedByMobile) {
+    async handoverParcel(parcelId, collectedByName, collectedByMobile, hostelId = null) {
         try {
-            const { data, error } = await supabase.rpc('rpc_security_handover_parcel', {
+            const rpcParams = {
                 p_parcel_id: parcelId,
                 p_collected_by_name: collectedByName,
                 p_collected_by_mobile: collectedByMobile
-            });
+            };
+            if (hostelId) {
+                rpcParams.p_hostel_id = hostelId;
+            }
+
+            const { data, error } = await supabase.rpc('rpc_security_handover_parcel', rpcParams);
 
             if (error) throw error;
             return { ok: true, data };

@@ -70,7 +70,7 @@ export function useSecurityParcels(securityData = null) {
 
     // Handle Deliver / Handover Parcel Submit
     const handleDeliverParcel = async (parcelId, collectorName, collectorMobile) => {
-        const res = await securityService.handoverParcel(parcelId, collectorName, collectorMobile);
+        const res = await securityService.handoverParcel(parcelId, collectorName, collectorMobile, selectedHostel);
         if (res.ok) {
             setHandoverModalOpen(false);
             setSelectedParcelForHandover(null);

@@ -75,7 +75,7 @@ export function useSecurityDashboard(securityData = null) {
 
     // Deliver Parcel Action
     const handleDeliverParcel = async (parcelId, collectorName, collectorMobile) => {
-        const res = await securityService.handoverParcel(parcelId, collectorName, collectorMobile);
+        const res = await securityService.handoverParcel(parcelId, collectorName, collectorMobile, selectedHostel);
         if (res.ok) {
             setHandoverModalOpen(false);
             setSelectedParcelForHandover(null);
