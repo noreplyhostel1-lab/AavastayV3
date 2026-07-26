@@ -1,248 +1,36 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Building, Layers, DoorClosed, User, Phone, CheckCircle2, UserPlus, CreditCard, Banknote, Loader2, Mail, Calendar, CalendarDays, FileText, Hash, Plus, List, Eye } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Toast from '../../admin/components/Toast';
 import PrebookingBill from '../../../components/PrebookingBill';
-import { useWardenAuth } from '../../../context/WardenAuthContext';
-import { useNotifications } from '../../../context/NotificationContext';
-import { supabase } from '@/services/supabase';
-
+import { useWardenPreBooking } from '../hooks/useWardenPreBooking';
 
 export default function WardenPreBooking() {
-    // 1. Context & State
-    const { wardenData } = useWardenAuth();
-    const { markModuleAsRead } = useNotifications();
-    const hostels = wardenData?.hostels || [];
-
-    // UI Layout states
-    const [activeTab, setActiveTab] = useState('new'); // 'new' | 'records'
-
-    // UI Form states
-    const [floors, setFloors] = useState([]);
-    const [rooms, setRooms] = useState([]);
-    const [selectedHostel, setSelectedHostel] = useState('');
-    const [selectedFloor, setSelectedFloor] = useState('');
-    const [selectedRoom, setSelectedRoom] = useState('');
-
-    const [formData, setFormData] = useState({
-        prebookerName: '',
-        prebookerMobile: '',
-        email: '',
-        tenantName: '',
-        tenantMobile: '',
-        visitDate: '',
-        shiftDate: '',
-        notes: '',
-        amount: '',
-        paymentType: 'upi',
-        paymentReference: ''
-    });
-
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [submitSuccess, setSubmitSuccess] = useState(false);
-    const [toastConfig, setToastConfig] = useState({ message: '', type: 'success' });
-
-    // Database Data states
-    const [prebookingsList, setPrebookingsList] = useState([]);
-    const [loadingRecords, setLoadingRecords] = useState(false);
-    const [selectedBill, setSelectedBill] = useState(null);
-
-    const fetchPrebookings = async () => {
-        setLoadingRecords(true);
-        try {
-            const { data, error } = await supabase.rpc('rpc_warden_get_pre_bookings');
-
-            if (error) throw error;
-            if (data && data.success) {
-                setPrebookingsList(data.data || []);
-            } else {
-                throw new Error(data?.error || 'Failed to fetch prebookings');
-            }
-        } catch (error) {
-            console.error("Error fetching records:", error.message);
-        } finally {
-            setLoadingRecords(false);
-        }
-    };
-
-    // 2. Fetch records & Realtime listener
-    useEffect(() => {
-        if (activeTab === 'records') {
-            fetchPrebookings();
-
-            const subscription = supabase.channel('schema-db-changes')
-                .on('postgres_changes', { event: '*', schema: 'public', table: 'pre_bookings' }, (payload) => {
-                    fetchPrebookings();
-                })
-                .subscribe();
-
-            return () => {
-                supabase.removeChannel(subscription);
-            };
-        }
-    }, [activeTab]);
-
-    const handleViewBill = async (bookingId) => {
-        try {
-            const { data, error } = await supabase.rpc('get_prebooking_bill_details', {
-                p_booking_id: bookingId
-            });
-            if (error) throw error;
-            if (data) setSelectedBill(data);
-        } catch (err) {
-            console.error("RPC Error:", err);
-            setToastConfig({ message: "Failed to load secure bill details.", type: "error" });
-        }
-    };
-
-    // 3. Fetch Real Floors & Rooms via RPC
-    useEffect(() => {
-        setSelectedFloor('');
-        setSelectedRoom('');
-        if (selectedHostel) {
-            const getHostelStructure = async () => {
-                try {
-                    const { data, error } = await supabase.rpc('rpc_get_hostel_details', { p_hostel_id: selectedHostel });
-                    if (error) throw error;
-
-                    if (data && data.floors) {
-                        setFloors(data.floors.map(f => ({ id: f.id, name: f.name })));
-
-                        // Flat map all rooms and attach floor_id for easy filtering
-                        let allRooms = [];
-                        data.floors.forEach(f => {
-                            if (f.rooms) {
-                                f.rooms.forEach(r => {
-                                    allRooms.push({ ...r, floor_id: f.id });
-                                });
-                            }
-                        });
-                        setRooms(allRooms);
-                    }
-                } catch (err) {
-                    console.error("Error fetching infrastructure:", err);
-                }
-            };
-            getHostelStructure();
-        } else {
-            setFloors([]);
-            setRooms([]);
-        }
-    }, [selectedHostel]);
-
-    // Floor filter helper
-    const filteredRooms = rooms.filter(r => r.floor_id === selectedFloor);
-
-    const handleChange = (e) => {
-        let { name, value } = e.target;
-        if (name === 'prebookerMobile' || name === 'tenantMobile') {
-            value = value.replace(/\D/g, '').slice(0, 10);
-        } else if (name === 'prebookerName' || name === 'tenantName') {
-            value = value.replace(/[^a-zA-Z\s]/g, '');
-        } else if (name === 'amount') {
-            if (Number(value) < 0) value = '0';
-        }
-        setFormData(prev => ({ ...prev, [name]: value }));
-    };
-
-    // 4. Live Submit logic to Edge Function
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-
-        // Validation Layer
-        if (!selectedHostel || !selectedFloor || !selectedRoom) {
-            setToastConfig({ message: "Please select a specific hostel, floor, and room.", type: "error" });
-            return;
-        }
-        if (formData.prebookerMobile.length !== 10) {
-            setToastConfig({ message: "Pre-booker mobile number must be exactly 10 digits.", type: "error" });
-            return;
-        }
-        if (formData.tenantMobile.length !== 10) {
-            setToastConfig({ message: "Tenant mobile number must be exactly 10 digits.", type: "error" });
-            return;
-        }
-        if (Number(formData.amount) <= 0) {
-            setToastConfig({ message: "Pre-booking amount must be greater than 0.", type: "error" });
-            return;
-        }
-        if (new Date(formData.shiftDate) < new Date(formData.visitDate)) {
-            setToastConfig({ message: "Shift date cannot be earlier than the visit date.", type: "error" });
-            return;
-        }
-
-        setIsSubmitting(true);
-        try {
-            const { data: { session } } = await supabase.auth.getSession();
-
-            // FAST DUPLICACY CHECK VIA RPC
-            const { data: hasDuplicate, error: duplicateCheckError } = await supabase
-                .rpc('check_prebooking_duplicacy', {
-                    p_tenant_email: formData.email,
-                    p_tenant_mobile: formData.tenantMobile
-                });
-
-            if (duplicateCheckError) throw duplicateCheckError;
-
-            if (hasDuplicate) {
-                setToastConfig({ message: "Duplicate booking prevented: This student already has an active pre-booking.", type: "error" });
-                setIsSubmitting(false);
-                return;
-            }
-
-            const payload = {
-                hostel_id: selectedHostel,
-                floor_id: selectedFloor,
-                room_id: selectedRoom,
-                tenant_name: formData.tenantName,
-                tenant_mobile: formData.tenantMobile,
-                tenant_email: formData.email,
-                prebooker_name: formData.prebookerName,
-                prebooker_mobile: formData.prebookerMobile,
-                visit_date: formData.visitDate,
-                shift_date: formData.shiftDate,
-                amount: formData.amount,
-                payment_method: formData.paymentType,
-                payment_reference: formData.paymentReference,
-                notes: formData.notes
-            };
-
-            const response = await fetch(
-                `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/handle-prebooking`,
-                {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${session.access_token}`
-                    },
-                    body: JSON.stringify(payload)
-                }
-            );
-
-            const result = await response.json();
-
-            if (!response.ok || !result.success) {
-                throw new Error(result.error || 'Failed to create pre-booking');
-            }
-
-            setSubmitSuccess(true);
-            setToastConfig({ message: "Pre-booking completely recorded successfully!", type: "success" });
-            setFormData({
-                prebookerName: '', prebookerMobile: '', email: '', tenantName: '', tenantMobile: '',
-                visitDate: '', shiftDate: '', notes: '', amount: '', paymentType: 'upi', paymentReference: ''
-            });
-            setSelectedHostel('');
-            setSelectedFloor('');
-            setSelectedRoom('');
-
-            setTimeout(() => setSubmitSuccess(false), 5000);
-        } catch (error) {
-            console.error("Submission error:", error);
-            setToastConfig({ message: error.message || "Something went wrong.", type: "error" });
-        } finally {
-            setIsSubmitting(false);
-        }
-    };
+    const {
+        hostels,
+        activeTab,
+        setActiveTab,
+        floors,
+        filteredRooms,
+        selectedHostel,
+        setSelectedHostel,
+        selectedFloor,
+        setSelectedFloor,
+        selectedRoom,
+        setSelectedRoom,
+        formData,
+        handleChange,
+        isSubmitting,
+        submitSuccess,
+        toastConfig,
+        setToastConfig,
+        prebookingsList,
+        loadingRecords,
+        selectedBill,
+        setSelectedBill,
+        handleViewBill,
+        handleSubmit,
+    } = useWardenPreBooking();
 
     return (
         <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090b] pb-24 md:pb-12 text-slate-800 dark:text-zinc-100 transition-colors duration-200">
@@ -263,14 +51,14 @@ export default function WardenPreBooking() {
                             <div className="grid grid-cols-2 gap-2 bg-slate-100/70 dark:bg-[#18181b] p-1.5 rounded-2xl w-full sm:w-fit border border-slate-200 dark:border-[#27272a]">
                                 <button
                                     onClick={() => setActiveTab('new')}
-                                    className={`flex flex-row items-center justify-center gap-2 px-2 py-2.5 rounded-xl font-bold transition-all duration-300 text-sm md:text-base ${activeTab === 'new' ? 'bg-white dark:bg-[#27272a] text-orange-600 dark:text-orange-400 shadow-sm border border-slate-200/50 dark:border-zinc-700' : 'text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-zinc-200 hover:bg-slate-200/50 dark:hover:bg-zinc-800/50'}`}
+                                    className={`flex flex-row items-center justify-center gap-2 px-2 py-2.5 rounded-xl font-bold transition-all duration-300 text-sm md:text-base cursor-pointer ${activeTab === 'new' ? 'bg-white dark:bg-[#27272a] text-orange-600 dark:text-orange-400 shadow-sm border border-slate-200/50 dark:border-zinc-700' : 'text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-zinc-200 hover:bg-slate-200/50 dark:hover:bg-zinc-800/50'}`}
                                 >
                                     <Plus size={18} />
                                     <span>New Booking</span>
                                 </button>
                                 <button
                                     onClick={() => setActiveTab('records')}
-                                    className={`flex flex-row items-center justify-center gap-2 px-2 py-2.5 rounded-xl font-bold transition-all duration-300 text-sm md:text-base ${activeTab === 'records' ? 'bg-white dark:bg-[#27272a] text-orange-600 dark:text-orange-400 shadow-sm border border-slate-200/50 dark:border-zinc-700' : 'text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-zinc-200 hover:bg-slate-200/50 dark:hover:bg-zinc-800/50'}`}
+                                    className={`flex flex-row items-center justify-center gap-2 px-2 py-2.5 rounded-xl font-bold transition-all duration-300 text-sm md:text-base cursor-pointer ${activeTab === 'records' ? 'bg-white dark:bg-[#27272a] text-orange-600 dark:text-orange-400 shadow-sm border border-slate-200/50 dark:border-zinc-700' : 'text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-zinc-200 hover:bg-slate-200/50 dark:hover:bg-zinc-800/50'}`}
                                 >
                                     <List size={18} />
                                     <span>View Records</span>
@@ -317,7 +105,7 @@ export default function WardenPreBooking() {
                                                         value={selectedHostel}
                                                         onChange={e => setSelectedHostel(e.target.value)}
                                                         required
-                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 appearance-none transition-all shadow-inner"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 appearance-none transition-all shadow-inner cursor-pointer"
                                                     >
                                                         <option value="" disabled className="bg-white dark:bg-[#18181b] text-slate-400 dark:text-zinc-500">Select assigned property...</option>
                                                         {hostels.map(h => <option key={h.id} value={h.id} className="bg-white dark:bg-[#18181b] text-slate-900 dark:text-zinc-100">{h.name}</option>)}
@@ -334,7 +122,7 @@ export default function WardenPreBooking() {
                                                         onChange={e => setSelectedFloor(e.target.value)}
                                                         required
                                                         disabled={!selectedHostel}
-                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 appearance-none disabled:opacity-50 transition-all shadow-inner"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 appearance-none disabled:opacity-50 transition-all shadow-inner cursor-pointer"
                                                     >
                                                         <option value="" disabled className="bg-white dark:bg-[#18181b] text-slate-400 dark:text-zinc-500">Select active floor...</option>
                                                         {floors.map(f => <option key={f.id} value={f.id} className="bg-white dark:bg-[#18181b] text-slate-900 dark:text-zinc-100">{f.name}</option>)}
@@ -351,7 +139,7 @@ export default function WardenPreBooking() {
                                                         onChange={e => setSelectedRoom(e.target.value)}
                                                         required
                                                         disabled={!selectedFloor}
-                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 appearance-none disabled:opacity-50 transition-all shadow-inner"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 appearance-none disabled:opacity-50 transition-all shadow-inner cursor-pointer"
                                                     >
                                                         <option value="" disabled className="bg-white dark:bg-[#18181b] text-slate-400 dark:text-zinc-500">Select designated room...</option>
                                                         {filteredRooms.map(r => {
@@ -471,7 +259,7 @@ export default function WardenPreBooking() {
                                                         required
                                                         value={formData.visitDate}
                                                         onChange={handleChange}
-                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 dark:[color-scheme:dark] font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 dark:[color-scheme:dark] font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all cursor-pointer"
                                                     />
                                                 </div>
                                             </div>
@@ -486,7 +274,7 @@ export default function WardenPreBooking() {
                                                         required
                                                         value={formData.shiftDate}
                                                         onChange={handleChange}
-                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 dark:[color-scheme:dark] font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 dark:[color-scheme:dark] font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all cursor-pointer"
                                                     />
                                                 </div>
                                             </div>
@@ -527,7 +315,7 @@ export default function WardenPreBooking() {
                                                         value={formData.paymentType}
                                                         onChange={handleChange}
                                                         required
-                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 appearance-none transition-all shadow-inner"
+                                                        className="w-full bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-zinc-100 font-bold focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 appearance-none transition-all shadow-inner cursor-pointer"
                                                     >
                                                         <option value="upi" className="bg-white dark:bg-[#18181b] text-slate-900 dark:text-zinc-100">UPI</option>
                                                         <option value="cash" className="bg-white dark:bg-[#18181b] text-slate-900 dark:text-zinc-100">Cash</option>
@@ -572,10 +360,10 @@ export default function WardenPreBooking() {
                                         <button
                                             type="submit"
                                             disabled={isSubmitting}
-                                            className="bg-orange-600 hover:bg-orange-700 text-white font-black py-4 px-10 rounded-2xl shadow-lg shadow-orange-600/20 transition-all active:scale-[0.98] disabled:opacity-70 flex items-center justify-center min-w-[250px] text-lg uppercase tracking-wide"
+                                            className="bg-orange-600 hover:bg-orange-700 text-white font-black py-4 px-10 rounded-2xl shadow-lg shadow-orange-600/20 transition-all active:scale-[0.98] disabled:opacity-70 flex items-center justify-center min-w-[250px] text-lg uppercase tracking-wide cursor-pointer"
                                         >
                                             {isSubmitting ? (
-                                                <><Loader2 className="w-3 h-3 animate-spin mr-2" /> Processing...</>
+                                                <><Loader2 className="w-4 h-4 animate-spin mr-2" /> Processing...</>
                                             ) : (
                                                 "Submit"
                                             )}
@@ -657,7 +445,7 @@ export default function WardenPreBooking() {
                                                         <td className="py-4 px-4 text-center">
                                                             <button
                                                                 onClick={() => handleViewBill(record.id)}
-                                                                className="text-orange-600 dark:text-orange-400 hover:text-white dark:hover:text-white hover:bg-orange-600 dark:hover:bg-orange-600 bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-900/50 py-1.5 px-3 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1.5 shadow-sm"
+                                                                className="text-orange-600 dark:text-orange-400 hover:text-white dark:hover:text-white hover:bg-orange-600 dark:hover:bg-orange-600 bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-900/50 py-1.5 px-3 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
                                                             >
                                                                 <Eye size={14} />
                                                                 Bill
@@ -675,7 +463,7 @@ export default function WardenPreBooking() {
                 </div>
             </main>
 
-            {/* Simulated Bill Modal */}
+            {/* Bill Modal */}
             <PrebookingBill
                 isOpen={!!selectedBill}
                 onClose={() => setSelectedBill(null)}
@@ -690,5 +478,3 @@ export default function WardenPreBooking() {
         </div>
     );
 }
-
-

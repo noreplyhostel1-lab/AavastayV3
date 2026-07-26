@@ -64,7 +64,7 @@ export default function WardenNavbar({ setSidebarOpen }) {
                 {/* LEFT: Mobile Only Logo Icon (Text removed) | Desktop Warden Portal Title */}
                 <div className="flex items-center gap-3">
                     <Link to="/warden" className="lg:hidden flex items-center">
-                        <div className="w-8 h-8 rounded-xl flex items-center justify-center overflow-hidden shrink-0 shadow-sm border border-slate-100 dark:border-[#27272a]">
+                        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center overflow-hidden shrink-0 shadow-sm border border-slate-100 dark:border-[#27272a]">
                             <img src="/assets/logo.svg" alt="Aavastay Logo" className="w-full h-full object-cover" />
                         </div>
                     </Link>
@@ -81,33 +81,33 @@ export default function WardenNavbar({ setSidebarOpen }) {
                 </div>
 
                 {/* RIGHT: Theme Toggle (Left of Bell) + Bell Icon + Profile + Mobile Hamburger */}
-                <div className="flex items-center gap-2 sm:gap-4">
-                    {/* Dark / Light Mode Toggle Button (Positioned just left of Bell icon) */}
+                <div className="flex items-center gap-1.5 sm:gap-4">
+                    {/* Dark / Light Mode Toggle Button */}
                     <button
                         onClick={toggleTheme}
-                        className="p-2.5 rounded-xl bg-slate-100 dark:bg-[#18181b] text-slate-700 dark:text-amber-400 hover:bg-slate-200 dark:hover:bg-zinc-800 transition-colors cursor-pointer border border-slate-200 dark:border-[#27272a] active:scale-95 flex items-center justify-center"
+                        className="p-2 sm:p-2.5 rounded-lg sm:rounded-xl bg-slate-100 dark:bg-[#18181b] text-slate-700 dark:text-amber-400 hover:bg-slate-200 dark:hover:bg-zinc-800 transition-colors cursor-pointer border border-slate-200 dark:border-[#27272a] active:scale-95 flex items-center justify-center shrink-0"
                         title="Toggle Dark/Light Mode"
                     >
-                        {isDark ? <Sun size={18} /> : <Moon size={18} />}
+                        {isDark ? <Sun size={16} className="sm:w-[18px] sm:h-[18px]" /> : <Moon size={16} className="sm:w-[18px] sm:h-[18px]" />}
                     </button>
 
                     {/* NOTIFICATIONS DROPDOWN */}
                     <div className="relative" ref={dropdownRef}>
                         <button
                             onClick={() => setDropdownOpen(!dropdownOpen)}
-                            className={`relative p-2.5 rounded-xl border transition-all duration-200 cursor-pointer
+                            className={`relative p-2 sm:p-2.5 rounded-lg sm:rounded-xl border transition-all duration-200 cursor-pointer flex items-center justify-center shrink-0
                                 ${dropdownOpen 
                                     ? 'bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-900/50' 
                                     : 'bg-slate-100 dark:bg-[#18181b] text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-[#27272a] hover:bg-slate-200 dark:hover:bg-zinc-800'}`}
                         >
-                            <Bell size={18} className={unreadCount > 0 ? 'animate-ringing' : ''} />
+                            <Bell size={16} className={`sm:w-[18px] sm:h-[18px] ${unreadCount > 0 ? 'animate-ringing' : ''}`} />
                             <AnimatePresence>
                                 {unreadCount > 0 && (
                                     <motion.span
                                         initial={{ scale: 0 }}
                                         animate={{ scale: 1 }}
                                         exit={{ scale: 0 }}
-                                        className="absolute top-1 right-1.5 min-w-[16px] h-[16px] flex items-center justify-center bg-red-500 text-white text-[9px] font-bold rounded-full px-1 border-2 border-white dark:border-[#121215] shadow-sm"
+                                        className="absolute top-0.5 right-0.5 sm:top-1 sm:right-1.5 min-w-[14px] h-[14px] sm:min-w-[16px] sm:h-[16px] flex items-center justify-center bg-red-500 text-white text-[8px] sm:text-[9px] font-bold rounded-full px-0.5 border-2 border-white dark:border-[#121215] shadow-sm"
                                     >
                                         {unreadCount > 9 ? '9+' : unreadCount}
                                     </motion.span>
@@ -201,9 +201,9 @@ export default function WardenNavbar({ setSidebarOpen }) {
                     {/* Mobile Hamburger Menu */}
                     <button
                         onClick={() => setSidebarOpen(true)}
-                        className="lg:hidden p-2.5 rounded-xl bg-slate-100 dark:bg-[#18181b] text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-[#27272a] hover:text-slate-900 dark:hover:text-white transition-colors ml-1 cursor-pointer"
+                        className="lg:hidden p-2 sm:p-2.5 rounded-lg sm:rounded-xl bg-slate-100 dark:bg-[#18181b] text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-[#27272a] hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer shrink-0"
                     >
-                        <Menu size={20} strokeWidth={2.5} />
+                        <Menu size={18} className="sm:w-5 sm:h-5" strokeWidth={2.5} />
                     </button>
                 </div>
             </header>

@@ -15,37 +15,19 @@ export default function WardenLayout() {
     const location = useLocation();
     const navigate = useNavigate();
 
-    // Auth context now handles session checks seamlessly across the app
+    // Auth context handles session, role validation, and staff profile loading
     const { user, wardenData, loading } = useWardenAuth();
-    const [isCheckingRole, setIsCheckingRole] = useState(true);
 
     // Setup web push config
     usePushNotifications();
-
-    useEffect(() => {
-        // Double check strict security rule on role to ensure tenants/admins don't access warden routes!
-        const strictRoleCheck = async () => {
-            if (user && !loading) {
-                const { data: role } = await supabase.rpc('get_my_role');
-                if (role !== 'warden' && role !== 'staff') {
-                    navigate('/', { replace: true });
-                } else {
-                    setIsCheckingRole(false);
-                }
-            } else if (!user && !loading) {
-                setIsCheckingRole(false); // Let context redirect to login
-            }
-        }
-        strictRoleCheck();
-    }, [user, loading, navigate]);
 
     // Auto-close sidebar on route change
     useEffect(() => {
         setSidebarOpen(false);
     }, [location.pathname]);
 
-    // Show blocker if either global auth is loading OR the strict security check is loading
-    if (loading || isCheckingRole) {
+    // Show blocker only while global auth context is loading
+    if (loading) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#09090b]">
                 <Loader2 size={32} className="animate-spin text-orange-600 dark:text-orange-400" />
@@ -81,9 +63,9 @@ export default function WardenLayout() {
                             >
                                 <button
                                     onClick={() => setSidebarOpen(false)}
-                                    className="absolute top-[22px] right-4 p-1.5 text-slate-400 dark:text-zinc-400 hover:text-slate-600 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors rounded-lg z-50 cursor-pointer"
+                                    className="absolute top-3.5 sm:top-5 right-3 sm:right-4 p-1 sm:p-1.5 text-slate-400 dark:text-zinc-400 hover:text-slate-600 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors rounded-lg z-50 cursor-pointer"
                                 >
-                                    <X size={22} />
+                                    <X size={18} className="sm:w-[22px] sm:h-[22px]" />
                                 </button>
                                 <div className="w-full h-full relative overflow-y-auto">
                                     <WardenSidebar className="flex" />

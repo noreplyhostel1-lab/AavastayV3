@@ -81,7 +81,63 @@ select:focus-visible {
   }
 }
 
-/* Custom Scrollbar */
+/* Color Scheme for Browser Controls & Native Scrollbars */
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+/* Universal Custom Scrollbar for Chrome, Edge, Safari */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1; /* slate-300 */
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8; /* slate-400 */
+}
+
+/* Dark mode scrollbars */
+.dark ::-webkit-scrollbar-track,
+html.dark ::-webkit-scrollbar-track {
+  background: #09090b;
+}
+
+.dark ::-webkit-scrollbar-thumb,
+html.dark ::-webkit-scrollbar-thumb {
+  background: #27272a; /* sleek dark zinc */
+  border-radius: 9999px;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover,
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46; /* zinc-700 */
+}
+
+/* Standard Firefox Scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.dark *,
+html.dark * {
+  scrollbar-color: #27272a #09090b;
+}
+
+/* Custom Scrollbar utility class overrides */
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -93,22 +149,17 @@ select:focus-visible {
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
   background: #cbd5e1;
-  /* slate-300 */
   border-radius: 10px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
-  /* slate-400 */
 }
 
-/* Dark mode overrides for .dark wrapper */
 .dark .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #334155;
-  /* slate-700 */
+  background: #27272a;
 }
 
 .dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #475569;
-  /* slate-600 */
+  background: #3f3f46;
 }

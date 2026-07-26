@@ -184,30 +184,39 @@ export default function WardenPaySlips({ wardenData, qrUrl: propQrUrl }) {
                             className="bg-white dark:bg-[#121215] rounded-[1.5rem] border border-slate-100 dark:border-[#27272a] overflow-hidden shadow-sm hover:shadow-md hover:border-slate-200 dark:hover:border-zinc-700 transition-all cursor-pointer group"
                             onClick={() => setSelectedSlip(slip)}
                         >
-                            <div className="p-4 sm:p-5 flex items-center justify-between gap-3">
-                                <div className="flex items-center gap-4">
-                                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${isPaid ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400' : 'bg-orange-50 dark:bg-orange-950/40 text-orange-500 dark:text-orange-400'}`}>
-                                        <FileText size={24} />
-                                    </div>
-                                    <div>
-                                        <h3 className="font-bold text-slate-900 dark:text-zinc-100 text-base">{formatMonth(slip.salary_month)}</h3>
-                                        <div className="flex items-center gap-2 mt-1">
-                                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide ${
-                                                isPaid ? 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50' : 'bg-orange-100 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-900/50'
-                                            }`}>
-                                                {isPaid ? <CheckCircle2 size={10} /> : <Clock size={10} />}
-                                                {slip.status}
-                                            </span>
+                            <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                                {/* Left Side: Icon + Month Title & Status Pill */}
+                                <div className="flex items-center justify-between sm:justify-start gap-3 sm:gap-4 w-full sm:w-auto">
+                                    <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                                        <div className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center shrink-0 ${isPaid ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400' : 'bg-orange-50 dark:bg-orange-950/40 text-orange-500 dark:text-orange-400'}`}>
+                                            <FileText size={22} className="sm:w-6 sm:h-6" />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <h3 className="font-bold text-slate-900 dark:text-zinc-100 text-sm sm:text-base truncate">{formatMonth(slip.salary_month)}</h3>
+                                            <div className="flex items-center gap-2 mt-0.5 sm:mt-1">
+                                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide ${
+                                                    isPaid ? 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50' : 'bg-orange-100 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-900/50'
+                                                }`}>
+                                                    {isPaid ? <CheckCircle2 size={10} /> : <Clock size={10} />}
+                                                    {slip.status}
+                                                </span>
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
-                                
-                                <div className="flex items-center gap-5">
-                                    <div className="text-right">
-                                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-zinc-500 mb-0.5">Net Payable</p>
-                                        <p className="font-black text-slate-900 dark:text-zinc-100 text-lg">{formatCurrency(slip.net_payable)}</p>
+
+                                    {/* Mobile Only Arrow Indicator */}
+                                    <div className="w-8 h-8 rounded-full bg-slate-50 dark:bg-[#18181b] flex items-center justify-center text-slate-400 dark:text-zinc-500 group-hover:bg-orange-50 dark:group-hover:bg-orange-950/40 group-hover:text-orange-500 dark:group-hover:text-orange-400 transition-colors sm:hidden shrink-0">
+                                        <ArrowRight size={16} />
                                     </div>
-                                    <div className="w-8 h-8 rounded-full bg-slate-50 dark:bg-[#18181b] flex items-center justify-center text-slate-400 dark:text-zinc-500 group-hover:bg-orange-50 dark:group-hover:bg-orange-950/40 group-hover:text-orange-500 dark:group-hover:text-orange-400 transition-colors">
+                                </div>
+
+                                {/* Right Side / Bottom Row on Mobile: Net Payable & Desktop Arrow Button */}
+                                <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto pt-2.5 sm:pt-0 border-t border-slate-100 dark:border-slate-800/80 sm:border-0">
+                                    <div className="text-left sm:text-right">
+                                        <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-zinc-500 mb-0.5">Net Payable</p>
+                                        <p className="font-black text-slate-900 dark:text-zinc-100 text-base sm:text-lg">{formatCurrency(slip.net_payable)}</p>
+                                    </div>
+                                    <div className="w-8 h-8 rounded-full bg-slate-50 dark:bg-[#18181b] hidden sm:flex items-center justify-center text-slate-400 dark:text-zinc-500 group-hover:bg-orange-50 dark:group-hover:bg-orange-950/40 group-hover:text-orange-500 dark:group-hover:text-orange-400 transition-colors shrink-0">
                                         <ArrowRight size={18} />
                                     </div>
                                 </div>

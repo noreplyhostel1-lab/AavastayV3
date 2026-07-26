@@ -81,8 +81,13 @@ export const WardenAuthProvider = ({ children }) => {
         };
 
         if (isWardenRoute) {
-            setLoading(true);
-            initializeAuth();
+            if (wardenData && user) {
+                // Profile already initialized in memory - do not block navigation or re-fetch
+                setLoading(false);
+            } else {
+                setLoading(true);
+                initializeAuth();
+            }
         } else {
             setLoading(false);
         }

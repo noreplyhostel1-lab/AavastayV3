@@ -218,25 +218,25 @@ function SummaryCard({ title, value, sub, tone = 'default', loading, isDarkMode,
   return (
     <div className={`relative overflow-hidden rounded-2xl border p-4 shadow-sm transition-all duration-200 flex flex-col justify-between ${cardStyles.border} ${cardStyles.bg}`}>
       <div>
-        <div className="flex items-center justify-between gap-2.5">
+        <div className="flex items-center justify-between gap-2">
           <span className={`text-[11px] font-bold uppercase tracking-wider ${cardStyles.badge}`}>{title}</span>
           {icon && (
-            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform hover:scale-105 ${cardStyles.iconBg}`}>
+            <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform hover:scale-105 ${cardStyles.iconBg}`}>
               {icon}
             </div>
           )}
         </div>
         {loading ? (
-          <Skeleton className="h-7 w-28 mt-2.5 rounded-lg" />
+          <Skeleton className="h-7 w-28 mt-2 rounded-lg" />
         ) : (
           <div className={`text-lg sm:text-xl font-black mt-2 tracking-tight ${cardStyles.text}`}>{value}</div>
         )}
       </div>
       {sub && (
         loading ? (
-          <Skeleton className="h-3.5 w-36 mt-2.5 rounded-md" />
+          <Skeleton className="h-3.5 w-36 mt-2 rounded-md" />
         ) : (
-          <div className={`text-[11px] font-semibold mt-2.5 pt-2 border-t ${tone === 'ok' ? 'border-emerald-500/40 text-emerald-100' : 'border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400'}`}>
+          <div className={`text-[11px] font-semibold mt-2 pt-2 border-t ${tone === 'ok' ? 'border-emerald-500/40 text-emerald-100' : 'border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400'}`}>
             <span className="truncate block">{sub}</span>
           </div>
         )
@@ -415,26 +415,26 @@ function ExpenseModal({
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-2.5 sm:p-5 bg-slate-900/60 backdrop-blur-sm">
       <div 
         ref={modalRef}
-        className="relative w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl transition-all"
+        className="relative w-full max-w-2xl max-h-[90vh] sm:max-h-[92vh] flex flex-col overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl transition-all"
       >
         {/* Solid Header */}
-        <div className="shrink-0 z-10 border-b-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-4 sm:px-6 py-3 sm:py-5">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
+        <div className="shrink-0 z-10 border-b-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 sm:px-6 py-2.5 sm:py-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base sm:text-xl font-black text-slate-900 dark:text-white truncate">
                 {isEditing ? 'Edit Expense Bill' : 'Submit New Expense Bill'}
               </h2>
-              <p className="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5 sm:mt-1">
+              <p className="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                 {billType === 'bill' ? 'Upload official vendor receipt or invoice' : 'Create itemized cash memo for miscellaneous expenses'}
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="w-10 h-10 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors font-bold text-lg"
+              className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors font-bold text-base sm:text-lg shrink-0"
             >
               ×
             </button>
@@ -442,22 +442,22 @@ function ExpenseModal({
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 space-y-6 flex-1 overflow-y-auto">
+        <div className="p-3.5 sm:p-6 space-y-4 sm:space-y-6 flex-1 overflow-y-auto">
           {/* Bill vs Memo Tabs (Solid Switcher, No Gradients) */}
           <div>
-            <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            <label className="block text-[10px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 sm:mb-2">
               Expense Mode
             </label>
-            <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950">
+            <div className="grid grid-cols-2 gap-1.5 sm:gap-2 p-1 rounded-xl sm:rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950">
               {[
-                { id: 'bill', label: 'Receipt', icon: <Receipt size={16} /> },
-                { id: 'memo', label: 'Cash Memo', icon: <FileText size={16} /> }
+                { id: 'bill', label: 'Receipt', icon: <Receipt size={15} className="sm:w-[16px] sm:h-[16px]" /> },
+                { id: 'memo', label: 'Cash Memo', icon: <FileText size={15} className="sm:w-[16px] sm:h-[16px]" /> }
               ].map(opt => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setBillType(opt.id)}
-                  className={`py-2 sm:py-3 px-3 sm:px-4 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 sm:gap-2.5 ${
+                  className={`py-2 sm:py-3 px-3 sm:px-4 rounded-lg sm:rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 sm:gap-2.5 ${
                     billType === opt.id
                       ? 'bg-orange-600 text-white shadow-md shadow-orange-500/20'
                       : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-white'
@@ -471,19 +471,19 @@ function ExpenseModal({
           </div>
 
           {/* Basic Info Box */}
-          <div className="p-5 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-4">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
+          <div className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-3 sm:space-y-4">
+            <h3 className="text-[10px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
               <span>📌</span> Basic Information
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+                <label className="block text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 sm:mb-2">
                   Category <span className="text-rose-500">*</span>
                 </label>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  className="w-full rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm font-semibold text-slate-900 dark:text-white outline-none focus:border-orange-600 transition-colors"
+                  className="w-full rounded-lg sm:rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 sm:px-3.5 sm:py-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white outline-none focus:border-orange-600 transition-colors"
                 >
                   {['Mess', 'Cleaning', 'Stationery', 'Repairs', 'Branding', 'Maintenance', 'Food & Refreshments', 'Utilities', 'Miscellaneous'].map(c => (
                     <option key={c} value={c}>{c}</option>
@@ -492,14 +492,14 @@ function ExpenseModal({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+                <label className="block text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 sm:mb-2">
                   Expense Date <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="date"
                   value={expenseDate}
                   onChange={(e) => setExpenseDate(e.target.value)}
-                  className="w-full rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm font-semibold text-slate-900 dark:text-white outline-none focus:border-orange-600 transition-colors"
+                  className="w-full rounded-lg sm:rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 sm:px-3.5 sm:py-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white outline-none focus:border-orange-600 transition-colors"
                 />
               </div>
             </div>
@@ -507,30 +507,30 @@ function ExpenseModal({
 
           {/* Dynamic Section: Bill or Memo */}
           {billType === 'bill' ? (
-            <div className="p-5 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-4">
-              <h3 className="text-[10px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
+            <div className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-3 sm:space-y-4">
+              <h3 className="text-[10px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                 <span>💰</span> Bill / Invoice Details
               </h3>
 
               <div>
-                <label className="block text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+                <label className="block text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 sm:mb-2">
                   Description <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="e.g., Purchased water filters and replacement cartridges"
-                  className="w-full rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white outline-none focus:border-orange-600 transition-colors"
+                  placeholder="e.g., Purchased water filters and cartridges"
+                  className="w-full rounded-lg sm:rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 sm:px-4 sm:py-3 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white outline-none focus:border-orange-600 transition-colors"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+                <label className="block text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 sm:mb-2">
                   Total Bill Amount (₹) <span className="text-rose-500">*</span>
                 </label>
-                <div className={`relative rounded-xl border-2 bg-white dark:bg-slate-900 overflow-hidden transition-colors ${exceedsLimit ? 'border-rose-500 focus-within:border-rose-600' : 'border-slate-300 dark:border-slate-700 focus-within:border-orange-600'}`}>
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xs sm:text-sm font-bold text-slate-400">₹</span>
+                <div className={`relative rounded-lg sm:rounded-xl border-2 bg-white dark:bg-slate-900 overflow-hidden transition-colors ${exceedsLimit ? 'border-rose-500 focus-within:border-rose-600' : 'border-slate-300 dark:border-slate-700 focus-within:border-orange-600'}`}>
+                  <span className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 text-xs sm:text-sm font-bold text-slate-400">₹</span>
                   <input
                     type="number"
                     step="0.01"
@@ -538,38 +538,38 @@ function ExpenseModal({
                     onChange={(e) => setAmount(e.target.value)}
                     onWheel={(e) => e.target.blur()}
                     placeholder="0.00"
-                    className="w-full pl-9 pr-4 py-3 text-xs sm:text-sm font-bold text-slate-900 dark:text-white bg-transparent outline-none"
+                    className="w-full pl-7 sm:pl-9 pr-3 sm:pr-4 py-2 sm:py-3 text-xs sm:text-sm font-bold text-slate-900 dark:text-white bg-transparent outline-none"
                   />
                 </div>
                 {exceedsLimit && (
-                  <p className="mt-2 text-[10px] sm:text-xs font-bold text-rose-600 flex items-center gap-1.5"><AlertCircle size={14} className="shrink-0"/> Amount {formatINR(currentAmount)} exceeds available balance ({formatINR(maxAllowed)})</p>
+                  <p className="mt-1.5 text-[10px] sm:text-xs font-bold text-rose-600 flex items-center gap-1"><AlertCircle size={13} className="shrink-0"/> Amount {formatINR(currentAmount)} exceeds balance ({formatINR(maxAllowed)})</p>
                 )}
               </div>
 
               <div>
-                <label className="block text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 mb-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-0">
+                <label className="block text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-0">
                   <span>Attachments (PDF, JPG, PNG up to 30MB each) <span className="text-rose-500">*</span></span>
                   <span className="text-[10px] sm:text-[11px] text-orange-600 font-extrabold">{files.length + existingBillUrls.length} / 5 max</span>
                 </label>
                 {(files.length === 0 && existingBillUrls.length === 0) && (
-                  <p className="mb-2 text-[10px] sm:text-xs font-bold text-rose-600 flex items-center gap-1.5"><AlertCircle size={14} className="shrink-0"/> At least 1 receipt image or PDF is required.</p>
+                  <p className="mb-2 text-[10px] sm:text-xs font-bold text-rose-600 flex items-center gap-1"><AlertCircle size={13} className="shrink-0"/> At least 1 receipt image or PDF is required.</p>
                 )}
 
                 {existingBillUrls.length > 0 && (
-                  <div className="mb-3 space-y-2">
-                    <div className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase">Existing Attachments ({existingBillUrls.length}):</div>
+                  <div className="mb-3 space-y-1.5">
+                    <div className="text-[10px] font-bold text-slate-500 uppercase">Existing Attachments ({existingBillUrls.length}):</div>
                     <div className="flex flex-wrap gap-2">
                       {existingBillUrls.map((url, idx) => (
-                        <div key={idx} className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-300">
-                          <Paperclip size={13} className="text-orange-500" />
-                          <span className="max-w-[160px] truncate">File #{idx + 1}</span>
+                        <div key={idx} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-300">
+                          <Paperclip size={12} className="text-orange-500" />
+                          <span className="max-w-[140px] truncate">File #{idx + 1}</span>
                           <button
                             type="button"
                             onClick={() => setExistingBillUrls(list => list.filter((_, i) => i !== idx))}
                             className="text-rose-500 hover:text-rose-700 ml-1"
                             title="Remove attachment"
                           >
-                            <Trash2 size={13} />
+                            <Trash2 size={12} />
                           </button>
                         </div>
                       ))}
@@ -578,13 +578,13 @@ function ExpenseModal({
                 )}
 
                 {files.length > 0 && (
-                  <div className="mb-3 space-y-2">
-                    <div className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase">New Selected Files ({files.length}):</div>
+                  <div className="mb-3 space-y-1.5">
+                    <div className="text-[10px] font-bold text-slate-500 uppercase">New Selected Files ({files.length}):</div>
                     <div className="flex flex-wrap gap-2">
                       {files.map((f, idx) => (
-                        <div key={idx} className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-orange-200 dark:border-orange-900/60 bg-orange-50/50 dark:bg-orange-950/40 text-xs font-bold text-orange-900 dark:text-orange-200">
-                          <Paperclip size={13} className="text-orange-600" />
-                          <span className="max-w-[180px] truncate">{f.name}</span>
+                        <div key={idx} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-orange-200 dark:border-orange-900/60 bg-orange-50/50 dark:bg-orange-950/40 text-xs font-bold text-orange-900 dark:text-orange-200">
+                          <Paperclip size={12} className="text-orange-600" />
+                          <span className="max-w-[140px] truncate">{f.name}</span>
                           <span className="text-[10px] text-slate-400">({(f.size / 1024 / 1024).toFixed(1)} MB)</span>
                           <button
                             type="button"
@@ -592,7 +592,7 @@ function ExpenseModal({
                             className="text-rose-500 hover:text-rose-700 ml-1"
                             title="Remove file"
                           >
-                            <Trash2 size={13} />
+                            <Trash2 size={12} />
                           </button>
                         </div>
                       ))}
@@ -601,7 +601,7 @@ function ExpenseModal({
                 )}
 
                 {(files.length + existingBillUrls.length < 5) && (
-                  <div className="relative rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-orange-600 transition-colors p-6 text-center cursor-pointer">
+                  <div className="relative rounded-xl sm:rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-orange-600 transition-colors p-4 sm:p-6 text-center cursor-pointer">
                     <input
                       type="file"
                       multiple
@@ -631,13 +631,13 @@ function ExpenseModal({
                       }}
                       className="absolute inset-0 opacity-0 cursor-pointer"
                     />
-                    <div className="space-y-2 pointer-events-none">
-                      <Paperclip className="w-8 h-8 mx-auto text-slate-400" />
+                    <div className="space-y-1.5 pointer-events-none">
+                      <Paperclip className="w-6 h-6 sm:w-8 sm:h-8 mx-auto text-slate-400" />
                       <div className="text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300">
                         Click to select or drag & drop (up to {5 - (files.length + existingBillUrls.length)} more)
                       </div>
-                      <div className="text-[10px] sm:text-xs font-medium text-slate-400">
-                        Supports PDF, JPG, PNG, WebP • Images auto-converted to optimized WebP • Max 30 MB each
+                      <div className="text-[10px] font-medium text-slate-400">
+                        PDF, JPG, PNG, WebP • Max 30 MB each
                       </div>
                     </div>
                   </div>
@@ -645,17 +645,17 @@ function ExpenseModal({
               </div>
             </div>
           ) : (
-            <div className="p-5 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-4">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center justify-between">
-                <span className="flex items-center gap-2"><span>📋</span> Itemized Cash Memo Entries</span>
+            <div className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-3 sm:space-y-4">
+              <h3 className="text-[10px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center justify-between">
+                <span className="flex items-center gap-1.5"><span>📋</span> Itemized Cash Memo Entries</span>
                 <span className="text-orange-600 font-black">{memoItems.length} items</span>
               </h3>
 
-              <div className="space-y-3">
+              <div className="space-y-2.5 sm:space-y-3">
                 {memoItems.map((it, idx) => (
-                  <div key={idx} className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-2 p-3 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                  <div key={idx} className="flex flex-col sm:flex-row sm:items-center gap-2.5 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
                     <div className="flex-1 w-full min-w-0">
-                      <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
+                      <label className="block text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-0.5">
                         Item #{idx + 1} Description
                       </label>
                       <input
@@ -666,17 +666,17 @@ function ExpenseModal({
                           setMemoItems(items => items.map((x, i) => i === idx ? { ...x, desc: v } : x));
                         }}
                         placeholder="Item specification"
-                        className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-orange-600 transition-colors"
+                        className="w-full rounded-lg border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-orange-600 transition-colors"
                       />
                     </div>
 
                     <div className="flex items-end gap-2 w-full sm:w-auto">
                       <div className="flex-1 sm:w-32 sm:flex-none">
-                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
+                        <label className="block text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-0.5">
                           Amount (₹)
                         </label>
-                        <div className="relative rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 overflow-hidden focus-within:border-orange-600 transition-colors">
-                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
+                        <div className="relative rounded-lg border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 overflow-hidden focus-within:border-orange-600 transition-colors">
+                          <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
                           <input
                             type="number"
                             step="0.01"
@@ -687,7 +687,7 @@ function ExpenseModal({
                             }}
                             onWheel={(e) => e.target.blur()}
                             placeholder="0.00"
-                            className="w-full pl-6 pr-2.5 py-2 text-right text-xs font-bold text-slate-900 dark:text-white bg-transparent outline-none"
+                            className="w-full pl-5 pr-2 py-1.5 text-right text-xs font-bold text-slate-900 dark:text-white bg-transparent outline-none"
                           />
                         </div>
                       </div>
@@ -695,9 +695,9 @@ function ExpenseModal({
                       <button
                         type="button"
                         onClick={() => setMemoItems(items => items.length <= 1 ? items : items.filter((_, i) => i !== idx))}
-                        className="w-9 h-9 rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-rose-500 hover:bg-rose-50 hover:border-rose-200 dark:hover:bg-rose-950/40 transition-colors flex items-center justify-center font-bold shrink-0"
+                        className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-rose-500 hover:bg-rose-50 hover:border-rose-200 dark:hover:bg-rose-950/40 transition-colors flex items-center justify-center font-bold shrink-0"
                       >
-                        <Trash2 size={15} />
+                        <Trash2 size={14} />
                       </button>
                     </div>
                   </div>
@@ -707,36 +707,36 @@ function ExpenseModal({
               <button
                 type="button"
                 onClick={() => setMemoItems(items => [...items, { desc: '', amount: '' }])}
-                className="w-full py-2.5 rounded-xl border-2 border-dashed border-orange-300 dark:border-orange-800 bg-orange-50/60 dark:bg-orange-950/20 text-orange-600 font-bold text-xs hover:bg-orange-100/60 transition-colors flex items-center justify-center gap-2"
+                className="w-full py-2 rounded-lg sm:rounded-xl border-2 border-dashed border-orange-300 dark:border-orange-800 bg-orange-50/60 dark:bg-orange-950/20 text-orange-600 font-bold text-xs hover:bg-orange-100/60 transition-colors flex items-center justify-center gap-1.5"
               >
-                <PlusCircle size={15} />
+                <PlusCircle size={14} />
                 <span>Add Another Item Row</span>
               </button>
 
-              <div className={`p-4 rounded-xl border-2 ${exceedsLimit ? 'border-rose-400 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30' : 'border-orange-200 dark:border-orange-900/60 bg-orange-50 dark:bg-orange-950/30'} flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-0`}>
+              <div className={`p-3 sm:p-4 rounded-lg sm:rounded-xl border-2 ${exceedsLimit ? 'border-rose-400 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30' : 'border-orange-200 dark:border-orange-900/60 bg-orange-50 dark:bg-orange-950/30'} flex items-center justify-between gap-2`}>
                 <span className="text-xs sm:text-sm font-extrabold text-slate-700 dark:text-slate-300">Total Calculated Amount</span>
-                <span className={`text-xl sm:text-lg font-black ${exceedsLimit ? 'text-rose-600' : 'text-orange-600'}`}>{formatINR(memoTotal)}</span>
+                <span className={`text-base sm:text-lg font-black ${exceedsLimit ? 'text-rose-600' : 'text-orange-600'}`}>{formatINR(memoTotal)}</span>
               </div>
               {exceedsLimit && (
-                  <p className="mt-1 mb-3 text-xs font-bold text-rose-600 flex items-center gap-1.5"><AlertCircle size={14} className="shrink-0"/> Total {formatINR(currentAmount)} exceeds available balance ({formatINR(maxAllowed)})</p>
+                <p className="mt-1 mb-2 text-xs font-bold text-rose-600 flex items-center gap-1"><AlertCircle size={13} className="shrink-0"/> Total {formatINR(currentAmount)} exceeds balance ({formatINR(maxAllowed)})</p>
               )}
 
               <button
                 type="button"
                 onClick={onGenerateMemo}
-                className="w-full py-3 rounded-xl border-2 border-slate-900 dark:border-white bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-sm hover:opacity-90 transition-opacity flex items-center justify-center gap-2"
+                className="w-full py-2.5 rounded-lg sm:rounded-xl border-2 border-slate-900 dark:border-white bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-xs sm:text-sm hover:opacity-90 transition-opacity flex items-center justify-center gap-2"
               >
-                <FileText size={16} />
+                <FileText size={15} />
                 <span>Preview Memo</span>
               </button>
 
               {memoPreviewOpen && (
-                <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 overflow-hidden bg-white">
-                  <div className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 border-b-2 border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                <div className="rounded-xl border-2 border-slate-200 dark:border-slate-800 overflow-hidden bg-white">
+                  <div className="px-3 py-2 bg-slate-100 dark:bg-slate-800 border-b-2 border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between">
                     <span>📋 Cash Memo Preview Document</span>
                     <span className="text-[10px] text-emerald-600 font-black">READY</span>
                   </div>
-                  <div className="p-4 overflow-x-auto">
+                  <div className="p-3 overflow-x-auto">
                     <div dangerouslySetInnerHTML={{ __html: memoPreviewHtml }} />
                   </div>
                 </div>
@@ -748,11 +748,11 @@ function ExpenseModal({
         </div>
 
         {/* Solid Footer Actions */}
-        <div className="shrink-0 border-t-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-6 py-4 flex items-center justify-end gap-3">
+        <div className="shrink-0 border-t-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 sm:px-6 py-3 sm:py-4 flex items-center justify-end gap-2.5 sm:gap-3">
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2.5 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-bold text-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="px-4 sm:px-5 py-2 sm:py-2.5 rounded-lg sm:rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-bold text-xs sm:text-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             Cancel
           </button>
@@ -760,7 +760,7 @@ function ExpenseModal({
             type="button"
             disabled={!canSubmit() || isSaving}
             onClick={handleSave}
-            className={`px-6 py-2.5 rounded-xl font-extrabold text-sm transition-all flex items-center gap-2 shadow-md ${
+            className={`px-5 sm:px-6 py-2 sm:py-2.5 rounded-lg sm:rounded-xl font-extrabold text-xs sm:text-sm transition-all flex items-center gap-1.5 sm:gap-2 shadow-md ${
               (!canSubmit() || isSaving)
                 ? 'opacity-50 cursor-not-allowed border-2 border-slate-300 bg-slate-200 text-slate-500'
                 : 'bg-orange-600 hover:bg-orange-700 text-white border-2 border-orange-600 shadow-orange-500/20'
@@ -1364,7 +1364,7 @@ export default function PettyCash() {
         <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 items-center">
             {/* 1. Hostel Dropdown (col-span-1 on mobile = 2-column layout with Month selector) */}
-            <div className="col-span-1 flex items-center gap-2 px-2.5 sm:px-4 py-2.5 sm:py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-0">
+            <div className="col-span-1 flex items-center gap-2 px-2.5 sm:px-4 h-[44px] sm:h-[48px] rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-0">
               <Building2 size={16} className="text-orange-600 shrink-0" />
               <select
                 value={selectedHostelId}
@@ -1382,7 +1382,7 @@ export default function PettyCash() {
             </div>
 
             {/* 2. Month Filter Selection (col-span-1 on mobile = 2-column layout with Hostel dropdown) */}
-            <div className="col-span-1 flex items-center gap-2 px-2.5 sm:px-4 py-2.5 sm:py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-0">
+            <div className="col-span-1 flex items-center gap-2 px-2.5 sm:px-4 h-[44px] sm:h-[48px] rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-0">
               <Calendar size={16} className="text-orange-600 shrink-0" />
               <input
                 type="month"
@@ -1399,7 +1399,7 @@ export default function PettyCash() {
                 setEditingExpense(null);
                 setExpenseModalOpen(true);
               }}
-              className="col-span-2 sm:col-span-1 w-full py-2.5 sm:py-3 px-3 sm:px-4 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-xs sm:text-sm border-2 border-orange-600 shadow-md shadow-orange-500/20 transition-all flex items-center justify-center gap-2"
+              className="col-span-2 sm:col-span-1 w-full h-[44px] sm:h-[48px] px-3 sm:px-4 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-xs sm:text-sm border-2 border-orange-600 shadow-md shadow-orange-500/20 transition-all flex items-center justify-center gap-2"
             >
               <PlusCircle size={16} className="shrink-0" />
               <span>Submit New Bill</span>
@@ -1410,7 +1410,7 @@ export default function PettyCash() {
               type="button"
               onClick={handleSubmitDraftsToAdmin}
               disabled={isSaving}
-              className={`col-span-2 sm:col-span-1 w-full py-2.5 sm:py-3 px-3 sm:px-4 rounded-xl font-extrabold text-xs sm:text-sm border-2 transition-all flex items-center justify-center gap-2 ${
+              className={`col-span-2 sm:col-span-1 w-full h-[44px] sm:h-[48px] px-3 sm:px-4 rounded-xl font-extrabold text-xs sm:text-sm border-2 transition-all flex items-center justify-center gap-2 ${
                 draftCount > 0
                   ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-md shadow-emerald-500/20'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -1422,7 +1422,7 @@ export default function PettyCash() {
           </div>
         </div>
 
-        {/* 2. SUMMARY STATS GRID (4 Concise, Essential Warden Cards) */}
+        {/* 2. SUMMARY STATS GRID (4 Concise, Essential Warden Cards - 1 col per row on mobile) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
           <SummaryCard
             title="Total Available Funds"
@@ -1466,26 +1466,27 @@ export default function PettyCash() {
         <CategoryBreakdownChart expenses={expenses} isDarkMode={isDarkMode} loading={loading} />
 
         {/* 4. TABS & MAIN SECTION */}
-        <div className="space-y-6">
-          {/* Solid Tab Switcher */}
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-2 border-b-2 border-slate-200 dark:border-slate-800">
-            <div className="flex gap-2">
+        <div className="space-y-4 sm:space-y-6">
+          {/* Responsive Tab & Filter Switcher */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b-2 border-slate-200 dark:border-slate-800">
+            <div className="grid grid-cols-2 sm:flex gap-1.5 sm:gap-2 w-full sm:w-auto">
               {[
-                { id: 'expenses', label: 'Submitted Bills & Expenses', count: expenses.length },
-                { id: 'allocations', label: 'Received Allocations History', count: allocations.length || 1 }
+                { id: 'expenses', shortLabel: 'Expenses', fullLabel: 'Submitted Bills & Expenses', count: expenses.length },
+                { id: 'allocations', shortLabel: 'Allocations', fullLabel: 'Received Allocations History', count: allocations.length || 1 }
               ].map(tab => (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`px-5 py-3 rounded-2xl font-black text-xs sm:text-sm transition-all flex items-center gap-2 border-2 ${
+                  className={`w-full sm:w-auto px-3 sm:px-5 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl font-black text-xs sm:text-sm transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 border-2 text-center ${
                     activeTab === tab.id
                       ? 'border-orange-600 bg-orange-600 text-white shadow-md shadow-orange-500/20'
                       : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:border-slate-300'
                   }`}
                 >
-                  <span>{tab.label}</span>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] ${
+                  <span className="hidden sm:inline">{tab.fullLabel}</span>
+                  <span className="sm:hidden">{tab.shortLabel}</span>
+                  <span className={`px-1.5 py-0.5 rounded-full text-[10px] shrink-0 ${
                     activeTab === tab.id
                       ? 'bg-white/20 text-white'
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold'
@@ -1497,13 +1498,13 @@ export default function PettyCash() {
             </div>
 
             {activeTab === 'expenses' && (
-              <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950">
+              <div className="flex items-center gap-1 sm:gap-1.5 p-1 rounded-xl sm:rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 overflow-x-auto w-full sm:w-auto shrink-0 scrollbar-none">
                 {['all', 'submitted', 'approved', 'rejected', 'draft'].map(filter => (
                   <button
                     key={filter}
                     type="button"
                     onClick={() => setStatusFilter(filter)}
-                    className={`px-3 py-1.5 rounded-xl font-bold text-xs capitalize transition-colors ${
+                    className={`flex-1 sm:flex-none px-2.5 sm:px-3 py-1.5 rounded-lg sm:rounded-xl font-bold text-[11px] sm:text-xs capitalize transition-colors text-center whitespace-nowrap ${
                       statusFilter === filter
                         ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -1518,63 +1519,61 @@ export default function PettyCash() {
 
           {/* TAB CONTENT 1: EXPENSES LIST */}
           {activeTab === 'expenses' ? (
-            <div className="space-y-4">
+            <div className="space-y-3 sm:space-y-4">
               {loading ? (
                 <div className="space-y-3">
-                  {[1, 2, 3].map(i => <Skeleton key={i} className="h-24 w-full rounded-3xl" />)}
+                  {[1, 2, 3].map(i => <Skeleton key={i} className="h-20 sm:h-24 w-full rounded-2xl sm:rounded-3xl" />)}
                 </div>
               ) : filteredExpenses.length === 0 ? (
-                <div className="p-12 text-center rounded-3xl border-2 border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-                  <Receipt className="w-12 h-12 mx-auto text-slate-300 dark:text-slate-700 mb-3" />
-                  <h3 className="text-base font-black text-slate-800 dark:text-slate-200">No Expense Records Found</h3>
+                <div className="p-8 sm:p-12 text-center rounded-2xl sm:rounded-3xl border-2 border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                  <Receipt className="w-10 h-10 sm:w-12 sm:h-12 mx-auto text-slate-300 dark:text-slate-700 mb-2 sm:mb-3" />
+                  <h3 className="text-sm sm:text-base font-black text-slate-800 dark:text-slate-200">No Expense Records Found</h3>
                   <p className="text-xs font-semibold text-slate-400 max-w-sm mx-auto mt-1">
                     No bills matching this filter criteria for {selectedMonth}. Click 'Submit New Bill' to create an entry.
                   </p>
                 </div>
               ) : (
                 <>
-                  <div className="grid grid-cols-1 gap-3 sm:gap-4">
+                  <div className="grid grid-cols-1 gap-2.5 sm:gap-4">
                   {currentExpenses.map((exp) => (
                     <div
                       key={exp.id}
-                      className="relative p-5 sm:p-6 rounded-3xl border-2 border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm transition-all hover:border-orange-500/40 group flex flex-col gap-4"
+                      className="relative p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border-2 border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm transition-all hover:border-orange-500/40 group flex flex-col gap-2.5 sm:gap-4"
                     >
-                      {/* Header: Icon, Title, Status, Category, Amount */}
-                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                        <div className="flex items-start gap-4 flex-1">
-                          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-slate-50 dark:bg-slate-950 border-2 border-slate-200 dark:border-slate-800 flex items-center justify-center text-orange-600 shrink-0 font-bold text-lg group-hover:border-orange-200 group-hover:bg-orange-50 transition-colors">
+                      {/* Header: Icon, Title, Badges */}
+                      <div className="flex items-start justify-between gap-2.5 sm:gap-4 min-w-0">
+                        <div className="flex items-start gap-2.5 sm:gap-4 flex-1 min-w-0">
+                          <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-slate-50 dark:bg-slate-950 border-2 border-slate-200 dark:border-slate-800 flex items-center justify-center text-orange-600 shrink-0 font-bold text-base sm:text-lg group-hover:border-orange-200 group-hover:bg-orange-50 transition-colors">
                             {exp.bill_type === 'memo' ? <FileText className="w-4 h-4 sm:w-[22px] sm:h-[22px]" /> : <Receipt className="w-4 h-4 sm:w-[22px] sm:h-[22px]" />}
                           </div>
                           <div className="flex-1 min-w-0">
-                            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 mb-1.5 w-full">
-                              <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider px-2 py-1 sm:py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-center sm:text-left truncate">
+                            <div className="flex flex-wrap items-center gap-1.5 mb-1 text-[10px] sm:text-xs">
+                              <span className="font-black uppercase tracking-wider px-2 py-0.5 rounded-md sm:rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 truncate">
                                 {exp.category}
                               </span>
                               {exp.petty_cash_id && (
-                                <span className="text-[10px] sm:text-xs font-black tracking-wider px-2 py-1 sm:py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 text-center sm:text-left truncate">
+                                <span className="font-black tracking-wider px-2 py-0.5 rounded-md sm:rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 truncate">
                                   {exp.petty_cash_id}
                                 </span>
                               )}
-                              <div className="flex justify-center sm:justify-start">
-                                <StatusBadge status={exp.status} />
-                              </div>
+                              <StatusBadge status={exp.status} />
                             </div>
-                            <h4 className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight">
+                            <h4 className="text-sm sm:text-lg font-black text-slate-900 dark:text-white leading-snug line-clamp-2">
                               {exp.description}
                             </h4>
                           </div>
                         </div>
 
-                        {/* Top Right Action Buttons */}
-                        <div className="shrink-0 flex items-center gap-2 justify-end">
+                        {/* Top Right Quick Action Buttons */}
+                        <div className="shrink-0 flex items-center gap-1.5 sm:gap-2 justify-end">
                           {exp.bill_type === 'memo' && exp.memo_items && (
                             <button
                               type="button"
                               onClick={() => openMemoViewer(exp)}
-                              className="px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200 font-bold text-[11px] sm:text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                              className="px-2.5 sm:px-4 py-1.5 sm:py-2.5 rounded-lg sm:rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200 font-bold text-[10px] sm:text-xs flex items-center gap-1 transition-colors shadow-sm"
                               title="View Cash Voucher"
                             >
-                              <Receipt size={14} />
+                              <Receipt size={12} className="sm:w-[14px] sm:h-[14px]" />
                               <span>Voucher</span>
                             </button>
                           )}
@@ -1585,60 +1584,57 @@ export default function PettyCash() {
                                 setEditingExpense(exp);
                                 setExpenseModalOpen(true);
                               }}
-                              className="p-2 sm:p-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200 transition-colors shadow-sm"
+                              className="p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200 transition-colors shadow-sm"
                               title="Edit Record"
                             >
-                              <Edit3 size={16} />
+                              <Edit3 size={14} className="sm:w-[16px] sm:h-[16px]" />
                             </button>
                           )}
                         </div>
                       </div>
 
-
-                      {/* Footer: Metadata & Actions */}
-                      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mt-2 sm:ml-16 border-t-2 border-dashed border-slate-100 dark:border-slate-800 pt-4">
-                        <div className="flex flex-col gap-2">
-                          <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400">
-                            <Calendar size={14} className="text-blue-500" />
-                            <span>Expense Date: <span className="text-blue-600 dark:text-blue-400 font-bold">{exp.expense_date}</span></span>
+                      {/* Footer: Metadata & Amount */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mt-1 border-t border-dashed border-slate-100 dark:border-slate-800/80 pt-2.5">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400">
+                          <div className="flex items-center gap-1">
+                            <Calendar size={12} className="text-blue-500 sm:w-[14px] sm:h-[14px]" />
+                            <span>Date: <span className="text-blue-600 dark:text-blue-400 font-bold">{exp.expense_date}</span></span>
                           </div>
                           {(exp.submitted_at || exp.created_at) && (
-                            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400">
-                              <Clock size={14} className="text-teal-500" />
-                              <span>Submitted On: <span className="text-teal-600 dark:text-teal-400 font-bold">{new Date(exp.submitted_at || exp.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span></span>
+                            <div className="flex items-center gap-1">
+                              <Clock size={12} className="text-teal-500 sm:w-[14px] sm:h-[14px]" />
+                              <span>Submitted: <span className="text-teal-600 dark:text-teal-400 font-bold">{new Date(exp.submitted_at || exp.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}</span></span>
+                            </div>
+                          )}
+                          {exp.submitted_by_name && (
+                            <div className="flex items-center gap-1">
+                              <span className="text-purple-500 uppercase font-black">By</span>
+                              <span className="text-purple-700 dark:text-purple-400 font-bold">{exp.submitted_by_name}</span>
                             </div>
                           )}
                         </div>
 
-                        <div className="flex flex-row items-end justify-between lg:justify-end gap-4 sm:gap-6 w-full lg:w-auto">
-                          <div className="flex flex-wrap items-center gap-2 justify-start">
-                            {((exp.bill_urls && exp.bill_urls.length > 0) || exp.bill_url) && (
-                              <button
-                                type="button"
-                                onClick={() => openBillViewer(exp)}
-                                className="px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl border-2 border-orange-200 dark:border-orange-900/60 bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 hover:bg-orange-100 dark:hover:bg-orange-900/60 font-bold text-[11px] sm:text-xs flex items-center gap-1.5 transition-colors"
-                                title="View Attachments"
-                              >
-                                <Paperclip size={14} />
-                                <span>Attachments</span>
-                                {(exp.bill_urls?.length > 1) && (
-                                  <span className="bg-orange-600 text-white px-1.5 py-0.5 rounded-md text-[9px] font-black leading-none">
-                                    {exp.bill_urls.length}
-                                  </span>
-                                )}
-                              </button>
-                            )}
-                            {exp.submitted_by_name && (
-                              <div className="ml-0 sm:ml-2 flex items-center gap-1.5">
-                                <span className="text-[10px] text-purple-500 uppercase font-black tracking-wider">By</span>
-                                <span className="text-xs text-purple-700 dark:text-purple-400 font-bold">{exp.submitted_by_name}</span>
-                              </div>
-                            )}
-                          </div>
+                        <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
+                          {((exp.bill_urls && exp.bill_urls.length > 0) || exp.bill_url) && (
+                            <button
+                              type="button"
+                              onClick={() => openBillViewer(exp)}
+                              className="px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border-2 border-orange-200 dark:border-orange-900/60 bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 hover:bg-orange-100 dark:hover:bg-orange-900/60 font-bold text-[10px] sm:text-xs flex items-center gap-1 transition-colors"
+                              title="View Attachments"
+                            >
+                              <Paperclip size={12} className="sm:w-[14px] sm:h-[14px]" />
+                              <span>Attachments</span>
+                              {(exp.bill_urls?.length > 1) && (
+                                <span className="bg-orange-600 text-white px-1 py-0.5 rounded-md text-[9px] font-black leading-none">
+                                  {exp.bill_urls.length}
+                                </span>
+                              )}
+                            </button>
+                          )}
 
-                          <div className="text-right shrink-0">
-                            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-0.5">Total Amount</div>
-                            <div className="text-2xl sm:text-3xl font-black text-orange-600 dark:text-orange-500">{formatINR(exp.amount)}</div>
+                          <div className="text-right shrink-0 ml-auto sm:ml-0">
+                            <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">Total Amount</div>
+                            <div className="text-lg sm:text-2xl font-black text-orange-600 dark:text-orange-500">{formatINR(exp.amount)}</div>
                           </div>
                         </div>
                       </div>
@@ -1684,45 +1680,45 @@ export default function PettyCash() {
           ) : (
             /* TAB CONTENT 2: ALLOCATIONS LIST */
             <div className="space-y-4">
-              <div className="rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm">
-                <div className="p-5 border-b-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between">
-                  <h3 className="text-sm font-black text-slate-900 dark:text-white">Admin Budget Top-Ups History</h3>
-                  <span className="text-xs font-bold text-slate-500">Hostel: {activeHostelName}</span>
+              <div className="rounded-2xl sm:rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm">
+                <div className="p-3.5 sm:p-5 border-b-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4">
+                  <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">Admin Budget Top-Ups History</h3>
+                  <span className="text-[11px] sm:text-xs font-bold text-slate-500 truncate">Hostel: {activeHostelName}</span>
                 </div>
 
-                <div className="p-6">
+                <div className="p-3.5 sm:p-6">
                   {allocations.length === 0 ? (
-                    <div className="p-6 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between">
-                      <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center font-bold">
-                          <IndianRupee size={20} />
+                    <div className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center font-bold shrink-0">
+                          <IndianRupee size={18} />
                         </div>
                         <div>
-                          <div className="text-sm font-black text-slate-900 dark:text-white">Monthly Base Budget Top-Up</div>
-                          <div className="text-xs font-semibold text-slate-400">Assigned for period {selectedMonth}</div>
+                          <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-tight">Monthly Base Budget Top-Up</div>
+                          <div className="text-[10px] sm:text-xs font-semibold text-slate-400 mt-0.5">Assigned for period {selectedMonth}</div>
                         </div>
                       </div>
-                      <div className="text-right">
-                        <div className="text-lg font-black text-emerald-600">{formatINR(totalAllocated)}</div>
-                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Verified</span>
+                      <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start w-full sm:w-auto border-t sm:border-t-0 border-slate-200/60 dark:border-slate-800 pt-2.5 sm:pt-0">
+                        <div className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400">{formatINR(totalAllocated)}</div>
+                        <span className="text-[9px] sm:text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50">Verified</span>
                       </div>
                     </div>
                   ) : (
-                    <div className="space-y-3">
+                    <div className="space-y-2.5 sm:space-y-3">
                       {allocations.map((a) => (
-                        <div key={a.id} className="p-4 rounded-2xl border-2 border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                        <div key={a.id} className="p-3.5 sm:p-4 rounded-xl sm:rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
-                              <CheckCircle2 size={20} />
+                            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-bold shrink-0">
+                              <CheckCircle2 size={18} />
                             </div>
                             <div>
-                              <div className="text-sm font-black text-slate-900 dark:text-white">Admin Fund Transfer</div>
-                              <div className="text-xs font-semibold text-slate-400">{new Date(a.created_at || Date.now()).toLocaleDateString('en-IN')}</div>
+                              <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-tight">Admin Fund Transfer</div>
+                              <div className="text-[10px] sm:text-xs font-semibold text-slate-400 mt-0.5">{new Date(a.created_at || Date.now()).toLocaleDateString('en-IN')}</div>
                             </div>
                           </div>
-                          <div className="text-right">
-                            <div className="text-lg font-black text-slate-900 dark:text-white">{formatINR(a.amount || a.allocated_amount)}</div>
-                            <span className="text-xs font-bold text-emerald-600">Allocated</span>
+                          <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start w-full sm:w-auto border-t sm:border-t-0 border-slate-200/60 dark:border-slate-800 pt-2 sm:pt-0">
+                            <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white">{formatINR(a.amount || a.allocated_amount)}</div>
+                            <span className="text-[10px] sm:text-xs font-bold text-emerald-600 dark:text-emerald-400">Allocated</span>
                           </div>
                         </div>
                       ))}

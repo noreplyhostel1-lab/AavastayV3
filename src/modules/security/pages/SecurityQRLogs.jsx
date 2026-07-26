@@ -25,7 +25,7 @@ export default function SecurityQRLogs() {
     const {
         hostelsList,
         selectedHostel,
-        setSelectedHostel,
+        setSelectedHostel, 
         qrLogs: logs,
         loading: hookLoading,
         searchQuery: searchTerm,

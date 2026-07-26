@@ -1,56 +1,20 @@
-import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React from 'react';
 import { Loader2, Wind, Snowflake, MapPin, Building2, Grid2X2, ChevronDown } from 'lucide-react';
-import { useWardenAuth } from '../../../context/WardenAuthContext';
-import { supabase } from '@/services/supabase';
+import { useWardenHostelDetails } from '../hooks/useWardenHostelDetails';
 
 export default function WardenHostelDetails() {
-    const { id } = useParams();
-    const navigate = useNavigate();
-
-    const { wardenData } = useWardenAuth();
-    const hostels = wardenData?.hostels || [];
-
-    const [hostel, setHostel] = useState(null);
-    const [loading, setLoading] = useState(true);
-    const [isFetching, setIsFetching] = useState(false);
-
-    useEffect(() => {
-        const fetchHostelData = async () => {
-            try {
-                setIsFetching(true);
-
-                if (id) {
-                    const { data, error } = await supabase.rpc('rpc_get_hostel_details', { p_hostel_id: id });
-
-                    if (!error && data) {
-                        const sortedFloors = (data.floors || [])
-                            .sort((a, b) => a.name.localeCompare(b.name))
-                            .map(floor => {
-                                const sortedRooms = (floor.rooms || []).sort((a, b) => {
-                                    const numA = parseInt(a.room_number.replace(/\D/g, ''), 10) || 0;
-                                    const numB = parseInt(b.room_number.replace(/\D/g, ''), 10) || 0;
-                                    return numA - numB;
-                                });
-                                return { ...floor, rooms: sortedRooms };
-                            });
-                        data.floors = sortedFloors;
-                        setHostel(data);
-                    } else {
-                        throw new Error('Hostel data not found or unauthorized');
-                    }
-                } else {
-                    setHostel(null);
-                }
-            } catch (err) {
-                console.error("Error fetching hostel:", id ? err : null);
-            } finally {
-                setLoading(false);
-                setIsFetching(false);
-            }
-        };
-        fetchHostelData();
-    }, [id]);
+    const {
+        id,
+        hostels,
+        hostel,
+        loading,
+        isFetching,
+        handleHostelChange,
+        totalCapacity,
+        totalPrebooked,
+        totalOccupied,
+        totalAvailable,
+    } = useWardenHostelDetails();
 
     if (loading) {
         return (
@@ -59,21 +23,6 @@ export default function WardenHostelDetails() {
             </div>
         );
     }
-
-    const handleHostelChange = (e) => {
-        const selectedId = e.target.value;
-        if (selectedId) {
-            navigate(`/warden/hostel/${selectedId}`);
-        } else {
-            navigate('/warden/hostels');
-        }
-    };
-
-    // Calculations
-    const totalCapacity = hostel?.floors?.reduce((acc, f) => acc + (f.rooms?.reduce((roomAcc, r) => roomAcc + (r.capacity || 0), 0) || 0), 0) || 0;
-    const totalPrebooked = hostel?.floors?.reduce((acc, f) => acc + (f.rooms?.reduce((roomAcc, r) => roomAcc + (r.pre_booked_seats || 0), 0) || 0), 0) || 0;
-    const totalOccupied = hostel?.floors?.reduce((acc, f) => acc + (f.rooms?.reduce((roomAcc, r) => roomAcc + (r.active_occupied_seats || 0), 0) || 0), 0) || 0;
-    const totalAvailable = hostel?.floors?.reduce((acc, f) => acc + (f.rooms?.reduce((roomAcc, r) => roomAcc + (r.available_seats || 0), 0) || 0), 0) || 0;
 
     return (
         <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090b] pb-24 md:pb-12 text-slate-800 dark:text-zinc-100 transition-colors duration-200">
