@@ -10,16 +10,7 @@ const TermsAndConditions = () => {
         window.scrollTo(0, 0);
     }, []);
 
-    return (
-        <>
-            <Seo
-                title="Terms & Conditions | AavaStay - AI Student Hostel Management Software"
-                description="Read AavaStay's terms and conditions for using our AI-powered student hostel management software and verified PG finder platform."
-                keywords="terms and conditions, AavaStay, hostel software terms, PG accommodation rules, student hostel agreement"
-                canonicalPath="/terms-and-conditions"
-            />
-            <div className="min-h-screen bg-slate-50 font-body selection:bg-orange-100 selection:text-orange-600 flex flex-col">
-                <Navbar />
+const sections = [
         {
             icon: <Home className="w-5 h-5 sm:w-6 sm:h-6" />,
             title: "Who We Are and What We Do",
@@ -68,8 +59,15 @@ const TermsAndConditions = () => {
     ];
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-orange-50 via-white to-amber-50">
-            <Navbar />
+        <>
+            <Seo
+                title="Terms & Conditions | AavaStay - AI Student Hostel Management Software"
+                description="Read AavaStay's terms and conditions for using our AI-powered student hostel management software and verified PG finder platform."
+                keywords="terms and conditions, AavaStay, hostel software terms, PG accommodation rules, student hostel agreement"
+                canonicalPath="/terms-and-conditions"
+            />
+            <div className="min-h-screen bg-slate-50 font-body selection:bg-orange-100 selection:text-orange-600 flex flex-col">
+                <Navbar />
 
             {/* Hero Section */}
             <div className="bg-[#EA580C] text-white py-12 sm:py-16 md:py-20 pt-16 sm:pt-20 md:pt-24">
@@ -318,6 +316,7 @@ const TermsAndConditions = () => {
 
             <Footer />
         </div>
+        </>
     );
 };
 
