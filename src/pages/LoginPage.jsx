@@ -16,6 +16,28 @@ export default function LoginPage({ loginType: propLoginType }) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [checkingSession, setCheckingSession] = useState(true);
+    const [failedAttempts, setFailedAttempts] = useState(0);
+    const [lockoutUntil, setLockoutUntil] = useState(null);
+    const [lockoutTimeRemaining, setLockoutTimeRemaining] = useState(0);
+
+    useEffect(() => {
+        if (!lockoutUntil) {
+            setLockoutTimeRemaining(0);
+            return;
+        }
+        const interval = setInterval(() => {
+            const diff = Math.ceil((lockoutUntil - Date.now()) / 1000);
+            if (diff <= 0) {
+                setLockoutUntil(null);
+                setFailedAttempts(0);
+                setLockoutTimeRemaining(0);
+                clearInterval(interval);
+            } else {
+                setLockoutTimeRemaining(diff);
+            }
+        }, 1000);
+        return () => clearInterval(interval);
+    }, [lockoutUntil]);
 
     const currentPath = location.pathname;
     const isTenantLogin = propLoginType === 'tenant' || currentPath === '/tenant-login';
@@ -72,19 +94,19 @@ export default function LoginPage({ loginType: propLoginType }) {
             try {
                 if (!currentSession) return;
 
-                // Pre-flight check: Is this user actually registered in our core database?
-                const { data: isRegistered, error: regCheckErr } = await supabase.rpc('rpc_is_fully_registered');
+                // Parallel pre-flight registration check & role fetch
+                const [{ data: isRegistered, error: regCheckErr }, { data: role }] = await Promise.all([
+                    supabase.rpc('rpc_is_fully_registered'),
+                    supabase.rpc('get_my_role')
+                ]);
 
-                if (regCheckErr) {
-                    console.error('Registration check failed:', regCheckErr);
-                } else if (isRegistered === false) {
+                if (!regCheckErr && isRegistered === false) {
                     await supabase.auth.signOut();
                     setError('The user does not exist in the database. Please register first.');
                     setCheckingSession(false);
                     return;
                 }
 
-                const { data: role } = await supabase.rpc('get_my_role');
                 if (role === 'admin' || role === 'master_admin') {
                     navigate('/admin', { replace: true });
                     return;
@@ -101,7 +123,7 @@ export default function LoginPage({ loginType: propLoginType }) {
                 navigate('/', { replace: true });
                 return;
             } catch (err) {
-                console.error('Session check failed:', err);
+                // Ignore session check failures gracefully
             }
             setCheckingSession(false);
         };
@@ -147,6 +169,12 @@ export default function LoginPage({ loginType: propLoginType }) {
 
     const handleLogin = async (e) => {
         e.preventDefault();
+
+        if (lockoutTimeRemaining > 0) {
+            setError(`Too many failed login attempts. Please wait ${lockoutTimeRemaining} seconds.`);
+            return;
+        }
+
         setLoading(true);
         setError(null);
 
@@ -162,9 +190,11 @@ export default function LoginPage({ loginType: propLoginType }) {
             // Clear any previous temporary password reminder dismissal so modal pops up immediately on login if temp password
             localStorage.removeItem('temp_password_reminder_dismissed_at');
 
-
-            // Step 2: Ensure user is fully registered across our system tables
-            const { data: isRegistered, error: regError } = await supabase.rpc('rpc_is_fully_registered');
+            // Step 2 & 3: Ensure user is fully registered & fetch role in parallel
+            const [{ data: isRegistered, error: regError }, { data: role, error: roleError }] = await Promise.all([
+                supabase.rpc('rpc_is_fully_registered'),
+                supabase.rpc('get_my_role')
+            ]);
 
             if (regError) {
                 await supabase.auth.signOut();
@@ -177,9 +207,6 @@ export default function LoginPage({ loginType: propLoginType }) {
                 throw new Error('The user does not exist in the database. Please register first.');
             }
 
-            // Step 3: Fetch the user's role via secure RPC
-            const { data: role, error: roleError } = await supabase.rpc('get_my_role');
-
             if (roleError) {
                 await supabase.auth.signOut();
                 throw new Error('Failed to verify account role. Please try again.');
@@ -190,9 +217,12 @@ export default function LoginPage({ loginType: propLoginType }) {
                 throw new Error('No profile found for this account. Please contact support.');
             }
 
+            // Reset rate limiter on successful authentication
+            setFailedAttempts(0);
+            setLockoutUntil(null);
+
             // Step 4: Route based on role
             const safeRole = role.toLowerCase();
-            console.log('Login successful. Fetched user role:', safeRole);
             if (safeRole === 'admin' || safeRole === 'master_admin') {
                 navigate('/admin', { replace: true });
             } else if (safeRole === 'tenant') {
@@ -206,7 +236,15 @@ export default function LoginPage({ loginType: propLoginType }) {
             }
 
         } catch (err) {
-            setError(err.message || 'An error occurred during login.');
+            const newCount = failedAttempts + 1;
+            setFailedAttempts(newCount);
+            if (newCount >= 5) {
+                const until = Date.now() + 30000;
+                setLockoutUntil(until);
+                setError('Too many failed login attempts. Please wait 30 seconds.');
+            } else {
+                setError(err.message || 'An error occurred during login.');
+            }
         } finally {
             setLoading(false);
         }

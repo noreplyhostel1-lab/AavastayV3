@@ -35,7 +35,7 @@ function StudentSignatureImage({ signatureUrl }) {
         <img 
             src={imgSrc} 
             alt="Student Signature" 
-            className="max-h-full w-auto object-contain mix-blend-multiply origin-bottom-left scale-125 sm:scale-150"
+            className="max-h-[150%] max-w-[90%] object-contain object-left mix-blend-multiply transform scale-110 sm:scale-125 origin-left"
         />
     );
 }
@@ -264,11 +264,11 @@ export default function AgreementPreviewModal({
                                     
                                     {/* Admin Signature Image */}
                                     {(selectedPreviewAgreement?.custom_snapshot?.config?.signature_url || currentConfig?.signature_url) && (
-                                        <div className="h-16 sm:h-20 mt-6 mb-1 flex items-end overflow-hidden">
+                                        <div className="h-16 sm:h-20 mt-4 mb-2 flex items-center justify-start">
                                             <img 
                                                 src={selectedPreviewAgreement?.custom_snapshot?.config?.signature_url || currentConfig?.signature_url} 
                                                 alt="Signature" 
-                                                className="max-h-full w-auto object-contain mix-blend-multiply origin-bottom-left scale-125 sm:scale-150"
+                                                className="max-h-[150%] max-w-[90%] object-contain object-left mix-blend-multiply transform scale-110 sm:scale-125 origin-left"
                                             />
                                         </div>
                                     )}
@@ -286,7 +286,7 @@ export default function AgreementPreviewModal({
                                         <>
                                             {/* Student Signature Image */}
                                             {selectedPreviewAgreement?.signature_url && (
-                                                <div className="h-16 sm:h-20 mt-1 mb-1 flex items-end overflow-hidden">
+                                                <div className="h-16 sm:h-20 mt-2 mb-2 flex items-center justify-start">
                                                     <StudentSignatureImage signatureUrl={selectedPreviewAgreement.signature_url} />
                                                 </div>
                                             )}

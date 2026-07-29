@@ -22,7 +22,6 @@ export const SecurityAuthProvider = ({ children }) => {
                 // 1. Auth Session Check
                 const { data: { session }, error: sessionError } = await supabase.auth.getSession();
                 if (sessionError) {
-                    console.error("Session Error:", sessionError);
                     if (isSecurityRoute) navigate('/login', { replace: true });
                     if (mounted) setLoading(false);
                     return;
@@ -123,13 +122,11 @@ export const SecurityAuthProvider = ({ children }) => {
                             hostels: rpcData.hostels || []
                         };
                         setSecurityData(mergedData);
-                    } else {
-                        console.error("[Security Auth Guard] Profile Fetch Error:", rpcError || rpcData?.error);
                     }
                 }
 
             } catch (error) {
-                console.error("[Security Auth Guard] Unexpected Error:", error);
+                // Ignore unexpected auth errors
             } finally {
                 if (mounted) setLoading(false);
             }

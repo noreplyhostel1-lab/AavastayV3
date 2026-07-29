@@ -147,11 +147,8 @@ export default function AdminRentAgreement() {
                     if (data && data.floors) {
                         const fls = data.floors.map(f => ({ id: f.id, name: f.name }));
                         setAllocFloors(fls);
-                        if (fls.length > 0) {
-                            setAllocFloorId(fls[0].id);
-                        } else {
-                            setAllocFloorId('');
-                        }
+                        // Per user request, do not auto-select any floor or room
+                        setAllocFloorId('');
 
                         let rms = [];
                         data.floors.forEach(f => {
@@ -263,16 +260,11 @@ export default function AdminRentAgreement() {
 
     const enabledHostels = hostels?.filter(h => hostelSettingsMap[h.id] === true) || [];
 
-    // Set initial selected hostel (from properties enabled via Admin Settings)
+    // Do not auto-select hostel initially as requested by user
+    // Require admin to manually select a hostel first before proceeding
     useEffect(() => {
-        if (settingsLoaded && enabledHostels.length > 0) {
-            if (!selectedHostelId || !enabledHostels.some(h => h.id === selectedHostelId)) {
-                setSelectedHostelId(enabledHostels[0].id);
-            }
-        } else if (!selectedHostelId && hostels && hostels.length > 0) {
-            setSelectedHostelId(hostels[0].id);
-        }
-    }, [hostels, selectedHostelId, hostelSettingsMap, settingsLoaded]);
+        // We removed the auto-selection logic to enforce manual selection
+    }, [hostels, hostelSettingsMap, settingsLoaded]);
 
     // Fetch hostel agreement data (RPC + clean fallbacks)
     const fetchHostelAgreementData = useCallback(async () => {
@@ -481,6 +473,11 @@ export default function AdminRentAgreement() {
     const handleSearchStudent = async (e) => {
         if (e) e.preventDefault();
         const searchInput = searchAavaId.trim();
+        if (!selectedHostelId) {
+            showToast('Please select a property (hostel) first before searching for a student.', 'warning');
+            return;
+        }
+
         if (!searchInput) {
             showToast('Please enter a valid Student Aava ID, Name, Mobile or Prebooking Reference', 'warning');
             return;
@@ -489,7 +486,8 @@ export default function AdminRentAgreement() {
         setFoundStudent(null);
 
         const queryTerm = searchInput.toUpperCase();
-        const adminHostelIds = hostels?.map(h => h.id) || [];
+        // Restrict search to only the manually selected hostel
+        const adminHostelIds = selectedHostelId ? [selectedHostelId] : [];
 
         try {
             let studentObj = null;
@@ -645,6 +643,7 @@ export default function AdminRentAgreement() {
                 valid_until: formatDateDisplay(finalEndDate),
                 validity_months: currentConfig?.validity_months || '11 Months',
                 status: 'Pending Signature',
+                booking_source: foundStudent.active_pre_booking ? 'Prebooking' : 'Direct Entry',
                 hostel_id: finalHostelId
             };
 
@@ -1182,9 +1181,16 @@ export default function AdminRentAgreement() {
                                     <div className="relative w-full">
                                         <select
                                             value={selectedHostelId || ''}
-                                            onChange={(e) => setSelectedHostelId(e.target.value)}
+                                            onChange={(e) => {
+                                                setSelectedHostelId(e.target.value);
+                                                setFoundStudent(null);
+                                                setSearchAavaId('');
+                                            }}
                                             className="w-full bg-slate-50/80 hover:bg-slate-100/80 border border-slate-200 rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 font-[1000] text-slate-900 text-xs sm:text-sm cursor-pointer focus:outline-none focus:border-orange-500 transition-all truncate"
                                         >
+                                            <option value="" disabled className="font-bold text-slate-500 py-1">
+                                                Select Property (Hostel)...
+                                            </option>
                                             {settingsLoaded ? (
                                                 enabledHostels.length > 0 ? (
                                                     enabledHostels.map((hostel) => (
@@ -1670,19 +1676,17 @@ export default function AdminRentAgreement() {
                                                 <div>
                                                     <label className="block text-slate-500 font-bold mb-1 text-[11px] sm:text-xs flex flex-wrap items-center justify-between gap-1">
                                                         <span>Select Property (Hostel):</span>
-                                                        {foundStudent?.active_pre_booking && (
-                                                            <span className="text-[10px] text-amber-700 font-bold flex items-center gap-1">
-                                                                <Lock size={10} className="text-amber-600 shrink-0" /> Locked
-                                                            </span>
-                                                        )}
+                                                        <span className="text-[10px] text-amber-700 font-bold flex items-center gap-1">
+                                                            <Lock size={10} className="text-amber-600 shrink-0" /> Locked to Selection
+                                                        </span>
                                                     </label>
                                                     <select
                                                         value={allocHostelId}
                                                         onChange={(e) => setAllocHostelId(e.target.value)}
-                                                        disabled={!!foundStudent?.active_pre_booking}
+                                                        disabled={true}
                                                         className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs focus:outline-none focus:border-orange-500 bg-white cursor-pointer shadow-2xs disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed transition-all truncate"
                                                     >
-                                                        {hostels?.map((h) => (
+                                                        {hostels?.filter(h => hostelSettingsMap[h.id] || h.id === allocHostelId).map((h) => (
                                                             <option key={h.id} value={h.id}>
                                                                 {h.name}
                                                             </option>
@@ -1693,11 +1697,6 @@ export default function AdminRentAgreement() {
                                                 <div>
                                                     <label className="block text-slate-500 font-bold mb-1 text-[11px] sm:text-xs flex flex-wrap items-center justify-between gap-1">
                                                         <span>Select Floor:</span>
-                                                        {foundStudent?.active_pre_booking && (
-                                                            <span className="text-[10px] text-amber-700 font-bold flex items-center gap-1">
-                                                                <Lock size={10} className="text-amber-600 shrink-0" /> Locked
-                                                            </span>
-                                                        )}
                                                     </label>
                                                     <select
                                                         value={allocFloorId}
@@ -1705,7 +1704,7 @@ export default function AdminRentAgreement() {
                                                             setAllocFloorId(e.target.value);
                                                             setAllocRoomId('');
                                                         }}
-                                                        disabled={!!foundStudent?.active_pre_booking || !allocHostelId || allocFloors.length === 0}
+                                                        disabled={!allocHostelId || allocFloors.length === 0}
                                                         className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs focus:outline-none focus:border-orange-500 bg-white cursor-pointer disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed shadow-2xs transition-all truncate"
                                                     >
                                                         <option value="">Choose Floor...</option>
@@ -1720,16 +1719,11 @@ export default function AdminRentAgreement() {
                                                 <div>
                                                     <label className="block text-slate-500 font-bold mb-1 text-[11px] sm:text-xs flex flex-wrap items-center justify-between gap-1">
                                                         <span>Select Room:</span>
-                                                        {foundStudent?.active_pre_booking && (
-                                                            <span className="text-[10px] text-amber-700 font-bold flex items-center gap-1">
-                                                                <Lock size={10} className="text-amber-600 shrink-0" /> Locked
-                                                            </span>
-                                                        )}
                                                     </label>
                                                     <select
                                                         value={allocRoomId}
                                                         onChange={(e) => handleRoomSelect(e.target.value)}
-                                                        disabled={!!foundStudent?.active_pre_booking || !allocFloorId}
+                                                        disabled={!allocFloorId}
                                                         className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs focus:outline-none focus:border-orange-500 bg-white cursor-pointer disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed shadow-2xs transition-all truncate"
                                                     >
                                                         <option value="">Choose Room (Or Keep current: {foundStudent.room_number || 'Unassigned'})...</option>
@@ -1907,9 +1901,20 @@ export default function AdminRentAgreement() {
                                                         <tr key={item.id} className="hover:bg-slate-50/80 transition-colors group">
                                                             <td className="py-4 pl-3">
                                                                 <div className="font-[1000] text-slate-900 text-sm">{item.full_name}</div>
-                                                                <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-[1000] text-[10px] mt-1">
-                                                                    {item.aava_id}
-                                                                </span>
+                                                                <div className="flex items-center gap-1.5 mt-1">
+                                                                    <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-[1000] text-[10px]">
+                                                                        {item.aava_id}
+                                                                    </span>
+                                                                    {item.booking_source === 'Prebooking' || item.prebooking_id ? (
+                                                                        <span className="inline-block px-2 py-0.5 rounded-md bg-purple-100 text-purple-700 font-extrabold text-[9px] border border-purple-200">
+                                                                            Prebooking
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 font-extrabold text-[9px] border border-emerald-200">
+                                                                            Direct Entry
+                                                                        </span>
+                                                                    )}
+                                                                </div>
                                                             </td>
                                                             <td className="py-4 font-[1000] text-slate-800 text-sm">{item.room_number}</td>
                                                             <td className="py-4 font-[1000] text-orange-600 text-sm">
@@ -2025,9 +2030,20 @@ export default function AdminRentAgreement() {
                                                     <div className="flex items-start justify-between gap-3 border-b border-slate-200/60 pb-3">
                                                         <div>
                                                             <h4 className="font-[1000] text-slate-900 text-base">{item.full_name}</h4>
-                                                            <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-200/80 text-slate-800 font-[1000] text-[10px] mt-1">
-                                                                {item.aava_id}
-                                                            </span>
+                                                            <div className="flex items-center gap-1.5 mt-1">
+                                                                <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-200/80 text-slate-800 font-[1000] text-[10px]">
+                                                                    {item.aava_id}
+                                                                </span>
+                                                                {item.booking_source === 'Prebooking' || item.prebooking_id ? (
+                                                                    <span className="inline-block px-2 py-0.5 rounded-md bg-purple-100 text-purple-700 font-extrabold text-[9px] border border-purple-200">
+                                                                        Prebooking
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 font-extrabold text-[9px] border border-emerald-200">
+                                                                        Direct Entry
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                         </div>
                                                         <div className="flex flex-col items-end gap-1.5 shrink-0">
                                                             {item.status === 'Signed & Verified' ? (
@@ -2306,8 +2322,8 @@ export default function AdminRentAgreement() {
                         }}
                         selectedPreviewAgreement={selectedPreviewAgreement}
                         currentHostel={currentHostel}
-                        hostelConfigs={hostelConfigs}
-                        hostelAgreements={hostelAgreements}
+                        currentConfig={currentConfig}
+                        currentClauses={currentClauses}
                     />
 
                     {/* AI Aadhaar & ID Verification Audit Modal */}

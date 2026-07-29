@@ -29,7 +29,6 @@ export default function ResetPassword() {
                     navigate('/login', { replace: true });
                 }
             } catch (err) {
-                console.error("Session check error:", err);
                 navigate('/login', { replace: true });
             } finally {
                 setCheckingSession(false);
@@ -90,7 +89,6 @@ export default function ResetPassword() {
             }, 3500);
 
         } catch (err) {
-            console.error("Update password error:", err);
             setError(err.message || "Failed to update password. Your reset link may have expired.");
         } finally {
             setLoading(false);

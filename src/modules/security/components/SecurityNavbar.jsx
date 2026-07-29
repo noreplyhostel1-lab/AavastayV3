@@ -24,12 +24,21 @@ export default function SecurityNavbar({ setSidebarOpen }) {
     const toggleTheme = () => {
         const nextDark = !isDark;
         setIsDark(nextDark);
-        if (nextDark) {
-            document.documentElement.classList.add('dark');
-            localStorage.setItem('theme', 'dark');
+
+        const applyTheme = () => {
+            if (nextDark) {
+                document.documentElement.classList.add('dark');
+                localStorage.setItem('theme', 'dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+                localStorage.setItem('theme', 'light');
+            }
+        };
+
+        if (document.startViewTransition) {
+            document.startViewTransition(applyTheme);
         } else {
-            document.documentElement.classList.remove('dark');
-            localStorage.setItem('theme', 'light');
+            applyTheme();
         }
     };
 

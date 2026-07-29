@@ -23,7 +23,6 @@ export const WardenAuthProvider = ({ children }) => {
                 // 1. Auth Session Check
                 const { data: { session }, error: sessionError } = await supabase.auth.getSession();
                 if (sessionError) {
-                    console.error("Session Error:", sessionError);
                     if (isWardenRoute) navigate('/login', { replace: true });
                     if (mounted) setLoading(false);
                     return;
@@ -68,13 +67,11 @@ export const WardenAuthProvider = ({ children }) => {
                             hostels: rpcData.hostels || []
                         };
                         setWardenData(mergedWardenData);
-                    } else {
-                        console.error("[Warden Auth Guard] Profile Fetch Error:", rpcError || rpcData?.error);
                     }
                 }
 
             } catch (error) {
-                console.error("[Warden Auth Guard] Unexpected Error:", error);
+                // Ignore unexpected auth errors
             } finally {
                 if (mounted) setLoading(false);
             }

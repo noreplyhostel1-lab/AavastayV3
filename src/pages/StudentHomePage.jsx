@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, useScroll, useSpring } from 'framer-motion'
 import {
   Wallet,
   ShieldCheck,
@@ -17,9 +17,111 @@ import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import WardenOpsMockup from '../components/WardenOpsMockup'
+import MobileAppleStyleScroll from '../components/MobileAppleStyleScroll'
 import Seo from '../seo/Seo'
 
+function ScrollAnimatedSectionConnector({ targetRef }) {
+  const { scrollYProgress } = useScroll({
+    target: targetRef,
+    offset: ['start 80%', 'end end']
+  });
 
+  const smoothPathLength = useSpring(scrollYProgress, {
+    stiffness: 80,
+    damping: 35,
+    restDelta: 0.001
+  });
+
+  // 7 evenly spaced node positions as percentages (matching each feature row center)
+  const nodePercentages = [10, 23, 37, 51, 65, 79, 92];
+
+  // Build a smooth S-curve path using percentage values mapped to a 100x100 viewBox
+  const pathD = `M 50,0 
+    C 50,5 53,7 53,${nodePercentages[0]} 
+    C 53,${nodePercentages[0] + 5} 47,${nodePercentages[1] - 5} 47,${nodePercentages[1]} 
+    C 47,${nodePercentages[1] + 5} 53,${nodePercentages[2] - 5} 53,${nodePercentages[2]} 
+    C 53,${nodePercentages[2] + 5} 47,${nodePercentages[3] - 5} 47,${nodePercentages[3]} 
+    C 47,${nodePercentages[3] + 5} 53,${nodePercentages[4] - 5} 53,${nodePercentages[4]} 
+    C 53,${nodePercentages[4] + 5} 47,${nodePercentages[5] - 5} 47,${nodePercentages[5]} 
+    C 47,${nodePercentages[5] + 5} 53,${nodePercentages[6] - 5} 53,${nodePercentages[6]} 
+    C 53,${nodePercentages[6] + 3} 50,96 50,100`;
+
+  return (
+    <div className="hidden lg:block absolute inset-0 pointer-events-none z-0">
+      {/* SVG Path — uses xMidYMid slice so proportions stay correct */}
+      <svg
+        className="w-full h-full"
+        viewBox="0 0 100 100"
+        fill="none"
+        preserveAspectRatio="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <defs>
+          <linearGradient id="orangeGlowGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#f97316" stopOpacity="0.9" />
+            <stop offset="50%" stopColor="#ff6b00" stopOpacity="1" />
+            <stop offset="100%" stopColor="#ea580c" stopOpacity="0.9" />
+          </linearGradient>
+          <filter id="glowF" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="0.4" result="b" />
+            <feComposite in="SourceGraphic" in2="b" operator="over" />
+          </filter>
+        </defs>
+
+        {/* Background track */}
+        <path
+          d={pathD}
+          stroke="#fed7aa"
+          strokeWidth="0.35"
+          strokeDasharray="0.8 0.8"
+          strokeLinecap="round"
+          className="opacity-40"
+        />
+
+        {/* Animated foreground path */}
+        <motion.path
+          d={pathD}
+          stroke="url(#orangeGlowGrad)"
+          strokeWidth="0.4"
+          strokeDasharray="1 0.8"
+          strokeLinecap="round"
+          filter="url(#glowF)"
+          style={{ pathLength: smoothPathLength }}
+        />
+      </svg>
+
+      {/* Milestone dots — positioned via percentage top, perfectly aligned to curve inflection points */}
+      {nodePercentages.map((pct, i) => (
+        <div
+          key={i}
+          style={{ top: `${pct}%`, left: i % 2 === 0 ? '53%' : '47%' }}
+          className="absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center"
+        >
+          <div className="absolute w-7 h-7 rounded-full bg-orange-500/20 animate-ping" />
+          <div className="absolute w-5 h-5 rounded-full bg-orange-400/25 blur-sm" />
+          <div className="w-3.5 h-3.5 rounded-full bg-white border-[2px] border-orange-500 shadow-[0_0_8px_rgba(249,115,22,0.8)] flex items-center justify-center relative z-10">
+            <div className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+          </div>
+        </div>
+      ))}
+
+      {/* Boy Image at the end of the path */}
+      <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-[20%] flex items-end justify-center z-10 pointer-events-none">
+        <motion.img 
+          src="/assets/svgpathboy.png" 
+          alt="Aavastay Student" 
+          className="w-32 sm:w-40 lg:w-48 h-auto drop-shadow-[0_15px_30px_rgba(249,115,22,0.3)] relative z-20"
+          initial={{ opacity: 0, y: 30 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-100px" }}
+          transition={{ duration: 0.7, delay: 0.2 }}
+        />
+        {/* Glow effect behind the boy */}
+        <div className="absolute bottom-[20%] left-1/2 -translate-x-1/2 w-24 h-24 bg-orange-500/30 blur-[40px] rounded-full z-10" />
+      </div>
+    </div>
+  );
+}
 
 function matchesAbbreviationFast(text, query) {
   const queryWords = query.split(/\s+/)
@@ -46,6 +148,7 @@ function matchesAbbreviationFast(text, query) {
 }
 
 export default function StudentHomePage() {
+  const tourSectionRef = useRef(null)
   const [hostels, setHostels] = useState([])
   const [displayImagesByHostelId, setDisplayImagesByHostelId] = useState({})
   const [loading, setLoading] = useState(false) // Start with false for instant UI
@@ -143,9 +246,9 @@ export default function StudentHomePage() {
         searchResults={searchOnlyResults}
       />
 
-      <main className="relative overflow-hidden min-h-[50vh]">
+      <main className="relative overflow-clip min-h-[50vh]">
         {/* INTERACTIVE HERO SECTION */}
-        <section className="relative pt-32 pb-24 lg:pt-40 lg:pb-32 bg-slate-50 overflow-hidden">
+        <section className="relative pt-32 pb-16 lg:pt-40 lg:pb-20 bg-slate-50 overflow-clip">
           <div className="absolute inset-0 z-0">
             <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2e8f0_1px,transparent_1px),linear-gradient(to_bottom,#e2e8f0_1px,transparent_1px)] bg-[size:32px_32px] opacity-40" />
             <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-3xl h-[500px] bg-orange-500/5 blur-[100px] rounded-full pointer-events-none" />
@@ -197,10 +300,10 @@ export default function StudentHomePage() {
               transition={{ duration: 0.6, delay: 0.3 }}
               className="flex-1 w-full max-w-lg lg:max-w-none relative"
             >
-              <div className="bg-white rounded-[2rem] p-6 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.05)] border border-slate-100">
+              <div className="bg-white rounded-2xl sm:rounded-[2rem] p-4 sm:p-6 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.05)] border border-slate-100">
 
                 {/* Tabs */}
-                <div className="flex p-1 bg-slate-50 rounded-xl mb-8 border border-slate-100 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                <div className="flex p-1 bg-slate-50 rounded-xl mb-6 sm:mb-8 border border-slate-100 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
                   {[
                     { id: 'finance', label: 'Finance', icon: Wallet },
                     { id: 'security', label: 'Security', icon: ShieldCheck },
@@ -209,7 +312,7 @@ export default function StudentHomePage() {
                     <button
                       key={tab.id}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`flex-1 min-w-[110px] flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-3 sm:px-4 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-300 ${activeTab === tab.id ? 'bg-white text-orange-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-700'}`}
+                      className={`flex-1 min-w-[90px] sm:min-w-[110px] flex items-center justify-center gap-1.5 sm:gap-2 py-2 sm:py-2.5 px-2 sm:px-4 rounded-lg text-[11px] sm:text-sm font-semibold transition-all duration-300 ${activeTab === tab.id ? 'bg-white text-orange-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-700'}`}
                     >
                       <tab.icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                       {tab.label}
@@ -218,7 +321,7 @@ export default function StudentHomePage() {
                 </div>
 
                 {/* Interactive Display Area */}
-                <div className="relative h-[280px] w-full bg-slate-50 rounded-2xl overflow-hidden border border-slate-100 p-6 flex flex-col justify-center">
+                <div className="relative h-[240px] sm:h-[280px] w-full bg-slate-50 rounded-2xl overflow-hidden border border-slate-100 p-4 sm:p-6 flex flex-col justify-center">
                   <AnimatePresence mode="wait">
                     {activeTab === 'finance' && (
                       <motion.div
@@ -227,21 +330,21 @@ export default function StudentHomePage() {
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -10 }}
                         transition={{ duration: 0.3 }}
-                        className="space-y-4 w-full max-w-xs mx-auto"
+                        className="space-y-4 w-full max-w-xs mx-auto transform scale-90 sm:scale-100 origin-center"
                       >
-                        <div className="text-center mb-6">
-                          <div className="text-sm font-medium text-slate-500 mb-1">Incoming Rent</div>
-                          <div className="text-4xl font-bold text-slate-900">₹45,000</div>
+                        <div className="text-center mb-4 sm:mb-6">
+                          <div className="text-xs sm:text-sm font-medium text-slate-500 mb-1">Incoming Rent</div>
+                          <div className="text-3xl sm:text-4xl font-bold text-slate-900">₹45,000</div>
                         </div>
-                        <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600">✓</div>
+                        <div className="bg-white p-3 sm:p-4 rounded-xl shadow-sm border border-slate-100 flex items-center justify-between">
+                          <div className="flex items-center gap-2 sm:gap-3">
+                            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 text-sm sm:text-base">✓</div>
                             <div>
-                              <div className="font-semibold text-slate-900 text-sm">Room 204 Paid</div>
-                              <div className="text-xs text-slate-500">Just now</div>
+                              <div className="font-semibold text-slate-900 text-xs sm:text-sm">Room 204 Paid</div>
+                              <div className="text-[10px] sm:text-xs text-slate-500">Just now</div>
                             </div>
                           </div>
-                          <div className="font-bold text-slate-900">+₹15k</div>
+                          <div className="font-bold text-slate-900 text-sm sm:text-base">+₹15k</div>
                         </div>
                       </motion.div>
                     )}
@@ -253,7 +356,7 @@ export default function StudentHomePage() {
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -10 }}
                         transition={{ duration: 0.3 }}
-                        className="flex flex-col items-center justify-center w-full"
+                        className="flex flex-col items-center justify-center w-full transform scale-90 sm:scale-100 origin-center"
                       >
                         <div className="w-24 h-24 bg-white rounded-2xl shadow-sm border border-slate-200 p-2 mb-6 relative overflow-hidden">
                           <motion.div
@@ -277,7 +380,7 @@ export default function StudentHomePage() {
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -10 }}
                         transition={{ duration: 0.3 }}
-                        className="space-y-4 w-full max-w-sm mx-auto"
+                        className="space-y-4 w-full max-w-sm mx-auto transform scale-90 sm:scale-100 origin-center"
                       >
                         <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 relative overflow-hidden">
                           <motion.div
@@ -308,9 +411,12 @@ export default function StudentHomePage() {
           </div>
         </section>
 
-        {/* LINE BY LINE WALKTHROUGH */}
-        <section id="tour" className="py-24 bg-white">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-32">
+        {/* LINE BY LINE WALKTHROUGH WITH SCROLL-ANIMATED CONNECTING SVG PATH */}
+        <section id="tour" ref={tourSectionRef} className="relative pt-12 pb-24 lg:pt-16 lg:pb-32 bg-white overflow-clip">
+          {/* Scroll-Driven Connectors (SVG for Desktop, Vertical Timeline for Mobile) */}
+          <ScrollAnimatedSectionConnector targetRef={tourSectionRef} />
+          
+          <div className="hidden lg:block max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-32 relative z-10">
 
             {/* Row 1: Financials */}
             <motion.div
@@ -318,9 +424,9 @@ export default function StudentHomePage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-100px" }}
               transition={{ duration: 0.7 }}
-              className="flex flex-col lg:flex-row items-center gap-16 lg:gap-24"
+              className="sticky top-[2vh] lg:static z-[11] lg:z-auto flex flex-col lg:flex-row lg:items-center gap-8 sm:gap-10 lg:gap-48 xl:gap-64 bg-slate-50 lg:bg-transparent p-6 sm:p-8 lg:p-0 rounded-[2rem] lg:rounded-none shadow-[0_-10px_40px_rgba(0,0,0,0.08)] lg:shadow-none border border-slate-200 lg:border-none relative"
             >
-              <div className="flex-1 space-y-6">
+              <div className="flex-1 space-y-5 lg:space-y-6">
                 <div className="w-12 h-12 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center">
                   <Wallet className="w-6 h-6" />
                 </div>
@@ -335,7 +441,7 @@ export default function StudentHomePage() {
                 </ul>
               </div>
               <div className="flex-1 w-full relative">
-                <div className="relative min-h-[480px] sm:min-h-[480px] md:aspect-[4/3] bg-slate-50 rounded-3xl overflow-hidden flex items-center justify-center p-8">
+                <div className="relative min-h-[280px] sm:min-h-[320px] lg:min-h-[360px] bg-slate-50 lg:bg-slate-50 rounded-2xl sm:rounded-3xl overflow-hidden flex items-center justify-center p-4 sm:p-6 border border-slate-100 lg:border-slate-100 bg-white">
                   <div className="w-full max-w-sm space-y-4">
                     <div className="bg-white p-5 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex justify-between items-center">
                       <div>
@@ -372,9 +478,9 @@ export default function StudentHomePage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-100px" }}
               transition={{ duration: 0.7 }}
-              className="flex flex-col lg:flex-row-reverse items-center gap-16 lg:gap-24"
+              className="sticky top-[2vh] lg:static z-[12] lg:z-auto flex flex-col lg:flex-row-reverse lg:items-center gap-8 sm:gap-10 lg:gap-48 xl:gap-64 bg-white lg:bg-transparent p-6 sm:p-8 lg:p-0 rounded-[2rem] lg:rounded-none shadow-[0_-10px_40px_rgba(0,0,0,0.08)] lg:shadow-none border border-slate-200 lg:border-none relative"
             >
-              <div className="flex-1 space-y-6">
+              <div className="flex-1 space-y-5 lg:space-y-6">
                 <div className="w-12 h-12 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center">
                   <ShieldCheck className="w-6 h-6" />
                 </div>
@@ -389,8 +495,8 @@ export default function StudentHomePage() {
                 </ul>
               </div>
               <div className="flex-1 w-full relative">
-                <div className="relative min-h-[480px] sm:aspect-square md:aspect-[4/3] bg-orange-50/50 rounded-3xl overflow-hidden flex items-center justify-center p-4 sm:p-8">
-                  <div className="w-64 h-[420px] shrink-0 scale-[0.85] sm:scale-100 origin-center bg-white rounded-[2.5rem] shadow-[0_20px_50px_rgb(0,0,0,0.1)] border-[8px] border-slate-900 p-6 relative overflow-hidden flex flex-col items-center justify-between">
+                <div className="relative min-h-[280px] sm:min-h-[320px] lg:min-h-[360px] bg-orange-50/50 rounded-2xl sm:rounded-3xl overflow-hidden flex items-center justify-center p-3 sm:p-6 border border-orange-100/50">
+                  <div className="w-48 h-[280px] sm:w-56 sm:h-[330px] shrink-0 origin-center bg-white rounded-[1.5rem] sm:rounded-[2rem] shadow-[0_15px_40px_rgb(0,0,0,0.08)] border-[5px] sm:border-[6px] border-slate-900 p-4 sm:p-5 relative overflow-hidden flex flex-col items-center justify-between">
                     {/* Phone Speaker Notch */}
                     <div className="w-16 h-1.5 bg-slate-200 rounded-full absolute top-3 left-1/2 -translate-x-1/2" />
 
@@ -433,9 +539,9 @@ export default function StudentHomePage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-100px" }}
               transition={{ duration: 0.7 }}
-              className="flex flex-col lg:flex-row items-center gap-16 lg:gap-24"
+              className="sticky top-[2vh] lg:static z-[13] lg:z-auto flex flex-col lg:flex-row lg:items-center gap-8 sm:gap-10 lg:gap-48 xl:gap-64 bg-slate-50 lg:bg-transparent p-6 sm:p-8 lg:p-0 rounded-[2rem] lg:rounded-none shadow-[0_-10px_40px_rgba(0,0,0,0.08)] lg:shadow-none border border-slate-200 lg:border-none relative"
             >
-              <div className="flex-1 space-y-6">
+              <div className="flex-1 space-y-5 lg:space-y-6">
                 <div className="w-12 h-12 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center">
                   <BedDouble className="w-6 h-6" />
                 </div>
@@ -450,7 +556,7 @@ export default function StudentHomePage() {
                 </ul>
               </div>
               <div className="flex-1 w-full relative">
-                <div className="relative min-h-[480px] sm:aspect-square md:aspect-[4/3] bg-slate-50 rounded-3xl overflow-hidden flex items-center justify-center p-4 sm:p-8 border border-slate-100">
+                <div className="relative min-h-[280px] sm:min-h-[320px] lg:min-h-[360px] bg-slate-50 rounded-2xl sm:rounded-3xl overflow-hidden flex items-center justify-center p-3 sm:p-6 border border-slate-100">
                   <div className="w-full max-w-sm space-y-4">
                     {/* Room Card Mockup */}
                     <div className="bg-white p-5 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.08)] relative overflow-hidden">
@@ -508,9 +614,9 @@ export default function StudentHomePage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-100px" }}
               transition={{ duration: 0.7 }}
-              className="flex flex-col lg:flex-row-reverse items-center gap-16 lg:gap-24"
+              className="sticky top-[2vh] lg:static z-[14] lg:z-auto flex flex-col lg:flex-row-reverse lg:items-center gap-8 sm:gap-10 lg:gap-48 xl:gap-64 bg-white lg:bg-transparent p-6 sm:p-8 lg:p-0 rounded-[2rem] lg:rounded-none shadow-[0_-10px_40px_rgba(0,0,0,0.08)] lg:shadow-none border border-slate-200 lg:border-none relative"
             >
-              <div className="flex-1 space-y-6">
+              <div className="flex-1 space-y-5 lg:space-y-6">
                 <div className="w-12 h-12 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center">
                   <ClipboardList className="w-6 h-6" />
                 </div>
@@ -525,7 +631,7 @@ export default function StudentHomePage() {
                 </ul>
               </div>
               <div className="flex-1 w-full relative">
-                <div className="relative min-h-[480px] sm:aspect-square md:aspect-[4/3] bg-slate-50 rounded-3xl overflow-hidden flex items-center justify-center p-4 sm:p-8 border border-slate-100">
+                <div className="relative min-h-[280px] sm:min-h-[320px] lg:min-h-[360px] bg-slate-50 rounded-2xl sm:rounded-3xl overflow-hidden flex items-center justify-center p-3 sm:p-6 border border-slate-100">
                   <WardenOpsMockup />
                 </div>
               </div>
@@ -537,9 +643,9 @@ export default function StudentHomePage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-100px" }}
               transition={{ duration: 0.7 }}
-              className="flex flex-col lg:flex-row items-center gap-16 lg:gap-24"
+              className="sticky top-[2vh] lg:static z-[15] lg:z-auto flex flex-col lg:flex-row lg:items-center gap-8 sm:gap-10 lg:gap-48 xl:gap-64 bg-slate-50 lg:bg-transparent p-6 sm:p-8 lg:p-0 rounded-[2rem] lg:rounded-none shadow-[0_-10px_40px_rgba(0,0,0,0.08)] lg:shadow-none border border-slate-200 lg:border-none relative"
             >
-              <div className="flex-1 space-y-6">
+              <div className="flex-1 space-y-5 lg:space-y-6">
                 <div className="w-12 h-12 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center">
                   <Smartphone className="w-6 h-6" />
                 </div>
@@ -554,8 +660,8 @@ export default function StudentHomePage() {
                 </ul>
               </div>
               <div className="flex-1 w-full relative">
-                <div className="relative min-h-[480px] sm:aspect-square md:aspect-[4/3] bg-orange-50/50 rounded-3xl overflow-hidden flex items-center justify-center p-4 sm:p-8">
-                  <div className="w-64 h-[400px] shrink-0 scale-[0.85] sm:scale-100 origin-center bg-white rounded-[2rem] shadow-[0_20px_50px_rgb(0,0,0,0.06)] border-[6px] border-slate-900 p-5 flex flex-col relative overflow-hidden">
+                <div className="relative min-h-[280px] sm:min-h-[320px] lg:min-h-[360px] bg-orange-50/50 rounded-2xl sm:rounded-3xl overflow-hidden flex items-center justify-center p-3 sm:p-6 border border-orange-100/50">
+                  <div className="w-48 h-[270px] sm:w-56 sm:h-[320px] shrink-0 origin-center bg-white rounded-[1.5rem] sm:rounded-[1.8rem] shadow-[0_15px_40px_rgb(0,0,0,0.06)] border-[4px] sm:border-[5px] border-slate-900 p-3 sm:p-4 flex flex-col relative overflow-hidden">
                     <div className="text-center font-bold text-slate-900 mb-5 pb-3 border-b border-slate-100">Confessions</div>
                     <div className="space-y-5 flex-1">
                       <div className="bg-slate-100 p-3.5 rounded-2xl rounded-tl-none">
@@ -581,9 +687,9 @@ export default function StudentHomePage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-100px" }}
               transition={{ duration: 0.7 }}
-              className="flex flex-col lg:flex-row-reverse items-center gap-16 lg:gap-24"
+              className="sticky top-[2vh] lg:static z-[16] lg:z-auto flex flex-col lg:flex-row-reverse lg:items-center gap-8 sm:gap-10 lg:gap-48 xl:gap-64 bg-white lg:bg-transparent p-6 sm:p-8 lg:p-0 rounded-[2rem] lg:rounded-none shadow-[0_-10px_40px_rgba(0,0,0,0.08)] lg:shadow-none border border-slate-200 lg:border-none relative"
             >
-              <div className="flex-1 space-y-6">
+              <div className="flex-1 space-y-5 lg:space-y-6">
                 <div className="w-12 h-12 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center">
                   <FileText className="w-6 h-6" />
                 </div>
@@ -598,7 +704,7 @@ export default function StudentHomePage() {
                 </ul>
               </div>
               <div className="flex-1 w-full relative">
-                <div className="relative min-h-[480px] sm:aspect-square md:aspect-[4/3] bg-slate-50 rounded-3xl overflow-hidden flex items-center justify-center p-4 sm:p-8 border border-slate-100">
+                <div className="relative min-h-[280px] sm:min-h-[320px] lg:min-h-[360px] bg-slate-50 rounded-2xl sm:rounded-3xl overflow-hidden flex items-center justify-center p-3 sm:p-6 border border-slate-100">
                   <div className="w-full max-w-sm">
                     <div className="bg-white p-6 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] relative overflow-hidden">
                       {/* Document Header */}
@@ -637,9 +743,9 @@ export default function StudentHomePage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-100px" }}
               transition={{ duration: 0.7 }}
-              className="flex flex-col lg:flex-row items-center gap-16 lg:gap-24"
+              className="sticky top-[2vh] lg:static z-[17] lg:z-auto flex flex-col lg:flex-row lg:items-center gap-8 sm:gap-10 lg:gap-48 xl:gap-64 bg-slate-50 lg:bg-transparent p-6 sm:p-8 lg:p-0 rounded-[2rem] lg:rounded-none shadow-[0_-10px_40px_rgba(0,0,0,0.08)] lg:shadow-none border border-slate-200 lg:border-none relative"
             >
-              <div className="flex-1 space-y-6">
+              <div className="flex-1 space-y-5 lg:space-y-6">
                 <div className="w-12 h-12 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center">
                   <Megaphone className="w-6 h-6" />
                 </div>
@@ -654,7 +760,7 @@ export default function StudentHomePage() {
                 </ul>
               </div>
               <div className="flex-1 w-full relative">
-                <div className="relative min-h-[480px] sm:aspect-square md:aspect-[4/3] bg-orange-50/50 rounded-3xl overflow-hidden flex items-center justify-center p-4 sm:p-8 border border-slate-100">
+                <div className="relative min-h-[280px] sm:min-h-[320px] lg:min-h-[360px] bg-orange-50/50 rounded-2xl sm:rounded-3xl overflow-hidden flex items-center justify-center p-3 sm:p-6 border border-orange-100/50">
                   <div className="w-full max-w-sm space-y-4">
                     {/* Announcement Card */}
                     <div className="bg-white p-5 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] relative overflow-hidden border-l-4 border-orange-500">
@@ -702,6 +808,9 @@ export default function StudentHomePage() {
             </motion.div>
 
           </div>
+
+          {/* MOBILE ONLY APPLE-STYLE DYNAMIC SCROLL */}
+          <MobileAppleStyleScroll />
         </section>
 
         {/* CLEAN CTA */}

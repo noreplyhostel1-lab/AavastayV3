@@ -43,9 +43,15 @@ export default function TenantRegistration() {
     const handleRegisterStart = async (e) => {
         e.preventDefault();
 
+        const hasMinLength = formData.password.length >= 8;
+        const hasNumber = /\d/.test(formData.password);
+        const hasSpecialChar = /[!@#$%^&*(),.?":{}|<>]/.test(formData.password);
+
         if (formData.name.trim().length < 3) return setUiState(prev => ({ ...prev, error: 'Name must be at least 3 characters long.' }));
         if (formData.mobile.length !== 10) return setUiState(prev => ({ ...prev, error: 'Please enter a valid 10-digit mobile number.' }));
-        if (formData.password.length < 6) return setUiState(prev => ({ ...prev, error: 'Password must be at least 6 characters long.' }));
+        if (!hasMinLength) return setUiState(prev => ({ ...prev, error: 'Password must be at least 8 characters long.' }));
+        if (!hasNumber) return setUiState(prev => ({ ...prev, error: 'Password must contain at least one number.' }));
+        if (!hasSpecialChar) return setUiState(prev => ({ ...prev, error: 'Password must contain at least one special character.' }));
         if (formData.password !== formData.confirmPassword) return setUiState(prev => ({ ...prev, error: 'Passwords do not match.' }));
 
         setUiState({ isLoading: true, error: null, success: false });

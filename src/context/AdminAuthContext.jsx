@@ -65,12 +65,10 @@ export const AdminAuthProvider = ({ children }) => {
                             setGlobalGracePeriodDays(settingsData?.globalGracePeriodDays || 0);
                         }
                     } catch (rpcError) {
-                        console.error("[Admin Auth Guard] RPC Error:", rpcError);
                         // Optional fallback or logout if severe RLS failure
                     }
                 }
             } catch (error) {
-                console.error("[Admin Auth Guard] Initialization Error:", error);
                 if (isAdminRoute) navigate('/login', { replace: true });
             } finally {
                 if (mounted) setLoading(false);
@@ -119,7 +117,7 @@ export const AdminAuthProvider = ({ children }) => {
                 setGlobalGracePeriodDays(settingsData.globalGracePeriodDays || 0);
             }
         } catch (error) {
-            console.error("Failed to refresh admin data", error);
+            // Ignore refresh error
         }
     };
 

@@ -16,7 +16,7 @@ export default function SecurityQRLogs() {
 
     // Filters
     const [selectedDate, setSelectedDate] = useState('');
-    const [activeTab, setActiveTab] = useState('live_logs'); // 'live_logs' | 'current_missing'
+    const [activeTab, setActiveTab] = useState('live_logs'); // 'live_logs' | 
 
     // Debounced Search State
     const [searchInput, setSearchInput] = useState('');

@@ -18,7 +18,7 @@ body {
   color: #0f172a;
   /* Prevent layout shifts */
   min-height: 100vh;
-  overflow-x: hidden;
+  overflow-x: clip;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
@@ -163,3 +163,37 @@ html.dark * {
 .dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: #3f3f46;
 }
+
+/* View Transitions for Dark Mode Toggle */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+.dark::view-transition-old(root) {
+  z-index: 1;
+}
+
+.dark::view-transition-new(root) {
+  z-index: 2;
+  animation: wipe-out 0.8s cubic-bezier(0.87, 0, 0.13, 1) forwards;
+}
+
+::view-transition-old(root) {
+  z-index: 2;
+  animation: wipe-out 0.8s cubic-bezier(0.87, 0, 0.13, 1) reverse forwards;
+}
+
+::view-transition-new(root) {
+  z-index: 1;
+}
+
+@keyframes wipe-out {
+  from {
+    clip-path: circle(0% at top left);
+  }
+  to {
+    clip-path: circle(150% at top left);
+  }
+}

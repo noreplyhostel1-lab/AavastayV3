@@ -67,7 +67,6 @@ export default function PropertyRegistration() {
             });
 
             if (duplicateError) {
-                console.error('Error checking duplicates:', duplicateError);
                 throw new Error("Unable to verify user registration status.");
             }
 
@@ -90,7 +89,6 @@ export default function PropertyRegistration() {
 
             setUiState({ ...uiState, isLoading: false, showOtpModal: true });
         } catch (error) {
-            console.error('Error requesting OTP:', error);
             setUiState({
                 ...uiState,
                 isLoading: false,
@@ -114,7 +112,6 @@ export default function PropertyRegistration() {
             // Success
             setUiState({ ...uiState, isLoading: false, showOtpModal: false, isSuccess: true });
         } catch (error) {
-            console.error('Error verifying OTP:', error);
             setUiState({
                 ...uiState,
                 isLoading: false,

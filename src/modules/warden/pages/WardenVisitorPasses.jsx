@@ -79,7 +79,7 @@ export default function WardenVisitorPasses() {
     } = useWardenVisitorPasses();
 
     return (
-        <div className="w-full animate-in fade-in duration-500 pb-12 mx-auto px-4 md:px-8 mt-4 sm:mt-6 text-slate-800 dark:text-slate-100">
+        <div className="w-full max-w-7xl animate-in fade-in duration-500 pb-12 mx-auto px-4 md:px-8 mt-4 sm:mt-6 text-slate-800 dark:text-slate-100">
             <div className="space-y-5 sm:space-y-6">
 
                 {/* Header Section - Mobile version (Text only + Toggle Buttons) */}

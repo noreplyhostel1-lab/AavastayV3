@@ -63,9 +63,9 @@ export default function WardenLayout() {
                             >
                                 <button
                                     onClick={() => setSidebarOpen(false)}
-                                    className="absolute top-3.5 sm:top-5 right-3 sm:right-4 p-1 sm:p-1.5 text-slate-400 dark:text-zinc-400 hover:text-slate-600 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors rounded-lg z-50 cursor-pointer"
+                                    className="absolute top-3.5 right-3.5 p-1 sm:p-1.5 text-slate-400 dark:text-zinc-400 hover:text-slate-600 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors rounded-lg z-50 cursor-pointer"
                                 >
-                                    <X size={18} className="sm:w-[22px] sm:h-[22px]" />
+                                    <X size={18} className="sm:w-5 sm:h-5" />
                                 </button>
                                 <div className="w-full h-full relative overflow-y-auto">
                                     <WardenSidebar className="flex" />

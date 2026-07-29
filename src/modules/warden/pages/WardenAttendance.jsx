@@ -187,7 +187,7 @@ export default function WardenAttendance() {
     return (
         <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 pb-24 md:pb-12 text-slate-800 dark:text-slate-100 transition-colors duration-200">
             {/* FULL WIDTH MAIN CONTENT */}
-            <main className="w-full px-4 sm:px-10 py-5 sm:py-8 space-y-4 sm:space-y-6">
+            <main className="w-full max-w-7xl mx-auto px-4 sm:px-10 py-5 sm:py-8 space-y-4 sm:space-y-6">
 
                 {/* Control Panel */}
                 <div className="bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-xl sm:rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row gap-3 sm:gap-4 items-center w-full transition-colors">

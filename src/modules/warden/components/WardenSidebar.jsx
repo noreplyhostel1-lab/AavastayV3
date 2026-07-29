@@ -58,41 +58,41 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                 </div>
                 <div className="flex flex-col">
                     <h1 className="text-base sm:text-lg font-[1000] text-slate-900 dark:text-zinc-100 tracking-tight leading-none">Aavastay</h1>
-                    <span className="text-[8px] sm:text-[9px] font-black text-orange-500 uppercase tracking-[0.2em] mt-0.5 sm:mt-1">Warden Portal</span>
+                    <span className="text-[8px] sm:text-[9px] font-black text-orange-500 uppercase tracking-[0.16em] sm:tracking-[0.2em] mt-0.5 sm:mt-1">Warden Portal</span>
                 </div>
             </Link>
 
-            <div className="flex-1 overflow-y-auto px-3 sm:px-4 py-4 sm:py-6 space-y-1 bg-gradient-to-b from-white to-slate-50/50 dark:from-[#09090b] dark:to-[#121215] scrollbar-hide">
+            <div className="flex-1 overflow-y-auto px-4 py-6 space-y-1 bg-gradient-to-b from-white to-slate-50/50 dark:from-[#09090b] dark:to-[#121215] scrollbar-hide">
                 <Link
                     to="/warden"
-                    className={`flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl transition-all duration-300 ${isDashboard
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isDashboard
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
                         : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
-                    <LayoutDashboard size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                    <LayoutDashboard size={18} />
                     <span>Dashboard</span>
                 </Link>
 
                 <Link
                     to="/warden/hostels"
-                    className={`flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl transition-all duration-300 ${isHostels
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isHostels
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
                         : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
-                    <Building2 size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                    <Building2 size={18} />
                     <span>Property Details</span>
                 </Link>
 
                 <Link
                     to="/warden/pre-booking"
-                    className={`flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl transition-all duration-300 ${isPrebooking
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isPrebooking
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
                         : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
-                    <CalendarPlus size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                    <CalendarPlus size={18} />
                     <span className="relative">
                         Pre-Booking
                         {moduleBadges?.prebookings > 0 && (
@@ -105,12 +105,12 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
 
                 <Link
                     to="/warden/enquiries"
-                    className={`flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl transition-all duration-300 ${isEnquiries
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isEnquiries
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
                         : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
-                    <Users size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                    <Users size={18} />
                     <span className="relative">
                         Enquiries
                         {moduleBadges?.enquiries > 0 && (
@@ -123,23 +123,23 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
 
                 <Link
                     to="/warden/students"
-                    className={`flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl transition-all duration-300 ${isStudents
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isStudents
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
                         : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
-                    <Users size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                    <Users size={18} />
                     <span>Students</span>
                 </Link>
 
                 <Link
                     to="/warden/overdue"
-                    className={`flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl transition-all duration-300 ${isOverdue
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isOverdue
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
                         : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
-                    <AlertTriangle size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                    <AlertTriangle size={18} />
                     <span className="relative">
                         Overdue Tracker
                         {moduleBadges?.overdue > 0 && (
@@ -153,46 +153,46 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                 {hasCashAccess && (
                     <Link
                         to="/warden/cash-collection"
-                        className={`flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl transition-all duration-300 ${isCash
+                        className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isCash
                             ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
                             : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                             }`}
                     >
-                        <IndianRupee size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                        <IndianRupee size={18} />
                         <span>Cash Collection</span>
                     </Link>
                 )}
 
                 <Link
                     to="/warden/petty-cash"
-                    className={`flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl transition-all duration-300 ${isPettyCash
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isPettyCash
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
                         : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
-                    <Receipt size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                    <Receipt size={18} />
                     <span>Petty Cash</span>
                 </Link>
 
                 <Link
                     to="/warden/penalties"
-                    className={`flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl transition-all duration-300 ${isPenalties
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isPenalties
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
                         : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
-                    <ShieldAlert size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                    <ShieldAlert size={18} />
                     <span>Penalties</span>
                 </Link>
 
                 <Link
                     to="/warden/complaints"
-                    className={`flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl transition-all duration-300 ${isComplaints
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isComplaints
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
                         : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
-                    <ShieldCheck size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                    <ShieldCheck size={18} />
                     <span className="relative">
                         Complaints
                         {moduleBadges?.complaints > 0 && (
@@ -205,12 +205,12 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
 
                 <Link
                     to="/warden/visitor-passes"
-                    className={`flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl transition-all duration-300 ${isVisitorPasses
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isVisitorPasses
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
                         : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
-                    <UserCheck size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                    <UserCheck size={18} />
                     <span className="relative">
                         Visitor Passes
                         {moduleBadges?.visitors > 0 && (
@@ -223,12 +223,12 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
 
                 <Link
                     to="/warden/leaves"
-                    className={`flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl transition-all duration-300 ${isLeaves
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isLeaves
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
                         : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
-                    <Users size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                    <Users size={18} />
                     <span className="relative">
                         Leave Requests
                         {moduleBadges?.leaves > 0 && (
@@ -241,34 +241,34 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
 
                 <Link
                     to="/warden/attendance"
-                    className={`flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl transition-all duration-300 ${isAttendance
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isAttendance
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
                         : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
-                    <CheckSquare size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                    <CheckSquare size={18} />
                     <span>Attendance Log</span>
                 </Link>
 
                 <Link
                     to="/warden/qr-logs"
-                    className={`flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl transition-all duration-300 ${isQRLogs
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isQRLogs
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
                         : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
-                    <ScanFace size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                    <ScanFace size={18} />
                     <span>QR Logs</span>
                 </Link>
 
                 <Link
                     to="/warden/announcements"
-                    className={`flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl transition-all duration-300 ${isAnnouncements
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isAnnouncements
                         ? 'bg-orange-500 text-white font-bold shadow-md shadow-orange-500/20'
                         : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
-                    <Megaphone size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                    <Megaphone size={18} />
                     <span className="relative">
                         Announcements
                         {moduleBadges?.announcements > 0 && (
@@ -279,28 +279,28 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                     </span>
                 </Link>
 
-                <div className="pt-4 sm:pt-5 pb-1.5 sm:pb-2 px-2">
-                    <span className="text-[10px] sm:text-[11px] font-[1000] tracking-widest text-slate-400 uppercase">My Account</span>
+                <div className="pt-5 pb-2 px-2">
+                    <span className="text-[11px] font-[1000] tracking-widest text-slate-400 uppercase">My Account</span>
                 </div>
 
                 <Link
                     to="/warden/profile"
-                    className={`flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl transition-all duration-300 ${isProfile
+                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isProfile
                         ? 'bg-orange-50 text-orange-600 font-bold'
                         : 'text-slate-500 dark:text-zinc-400 font-semibold hover:bg-slate-50 dark:hover:bg-[#18181b] hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                 >
-                    <User size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                    <User size={18} />
                     <span>My Profile</span>
                 </Link>
             </div>
 
-            <div className="p-3.5 sm:p-4 border-t border-slate-100 dark:border-[#27272a]">
+            <div className="p-4 border-t border-slate-100 dark:border-[#27272a]">
                 <button
                     onClick={() => setShowLogoutModal(true)}
-                    className="flex w-full items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 font-bold transition-colors cursor-pointer"
+                    className="flex w-full items-center gap-3 px-4 py-2.5 text-sm rounded-xl text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 font-bold transition-colors cursor-pointer"
                 >
-                    <LogOut size={16} className="sm:w-[18px] sm:h-[18px] shrink-0" />
+                    <LogOut size={18} />
                     Logout
                 </button>
             </div>

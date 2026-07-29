@@ -5,6 +5,34 @@ import { Loader2 } from 'lucide-react';
 
 const StudentAuthContext = createContext({});
 
+const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+
+const setTTLCache = (key, value) => {
+    try {
+        const item = { value, timestamp: Date.now() };
+        localStorage.setItem(key, JSON.stringify(item));
+    } catch (e) {}
+};
+
+const getTTLCache = (key) => {
+    try {
+        const itemStr = localStorage.getItem(key);
+        if (!itemStr || itemStr === 'undefined') return null;
+        const item = JSON.parse(itemStr);
+        if (!item || typeof item !== 'object' || !item.timestamp) {
+            return item; // Fallback for unwrapped legacy cache
+        }
+        if (Date.now() - item.timestamp > CACHE_TTL_MS) {
+            localStorage.removeItem(key);
+            return null;
+        }
+        return item.value;
+    } catch (e) {
+        localStorage.removeItem(key);
+        return null;
+    }
+};
+
 export const StudentAuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [tenantData, setTenantData] = useState(null);
@@ -22,22 +50,21 @@ export const StudentAuthProvider = ({ children }) => {
 
         const initializeAuth = async () => {
             try {
-                // 1. INSTANT RENDER (Cache First) safely
-                const cachedProfile = localStorage.getItem('tenantProfile');
-                const cachedStay = localStorage.getItem('activeStay');
+                // 1. INSTANT RENDER (Cache First with TTL) safely
+                const cachedProfile = getTTLCache('tenantProfile');
+                const cachedStay = getTTLCache('activeStay');
 
                 try {
-                    if (cachedProfile && cachedProfile !== 'undefined') {
-                        setTenantData(JSON.parse(cachedProfile));
+                    if (cachedProfile) {
+                        setTenantData(cachedProfile);
                     }
-                    if (cachedStay && cachedStay !== 'undefined') {
-                        setActiveStay(JSON.parse(cachedStay));
+                    if (cachedStay) {
+                        setActiveStay(cachedStay);
                     }
                     if (cachedProfile && mounted) {
                         setLoading(false);
                     }
                 } catch (e) {
-                    console.error("Cache parsing error, clearing cache", e);
                     localStorage.removeItem('tenantProfile');
                     localStorage.removeItem('activeStay');
                 }
@@ -45,7 +72,6 @@ export const StudentAuthProvider = ({ children }) => {
                 // 2. Auth Session Check
                 const { data: { session }, error: sessionError } = await supabase.auth.getSession();
                 if (sessionError) {
-                    console.error("Session Error:", sessionError);
                     if (isStudentRoute) navigate('/login', { replace: true });
                     if (mounted) setLoading(false);
                     return;
@@ -85,21 +111,20 @@ export const StudentAuthProvider = ({ children }) => {
                     if (!profileRes.error && mounted) {
                         setTenantData(profileRes.data);
                         if (profileRes.data) {
-                            localStorage.setItem('tenantProfile', JSON.stringify(profileRes.data));
+                            setTTLCache('tenantProfile', profileRes.data);
                         }
                     }
 
-                    const freshStay = (!stayRes.error && stayRes.data) ? stayRes.data : null;
+                    const freshStay = (stayRes && !stayRes.error && stayRes.data) ? stayRes.data : null;
                     if (mounted) setActiveStay(freshStay);
 
                     if (freshStay) {
-                        localStorage.setItem('activeStay', JSON.stringify(freshStay));
+                        setTTLCache('activeStay', freshStay);
                     } else {
                         localStorage.removeItem('activeStay');
                     }
 
                     // 4. REALTIME LISTENER FOR ACTIVE STAY
-                    // Use a unique channel name string to avoid React StrictMode conflicts
                     const channelName = `tenant_stays_${session.user.id}_${Date.now()}`;
                     subscription = supabase
                         .channel(channelName)
@@ -107,7 +132,6 @@ export const StudentAuthProvider = ({ children }) => {
                             'postgres_changes',
                             { event: '*', schema: 'public', table: 'tenant_stays', filter: `tenant_id=eq.${session.user.id}` },
                             async (payload) => {
-                                console.log("Realtime Stay Update:", payload);
                                 const { data: updatedStay, error: rpErr } = await supabase.rpc('get_my_active_stay');
                                 if (rpErr) return;
 
@@ -115,7 +139,7 @@ export const StudentAuthProvider = ({ children }) => {
                                 if (mounted) setActiveStay(stayData);
 
                                 if (stayData) {
-                                    localStorage.setItem('activeStay', JSON.stringify(stayData));
+                                    setTTLCache('activeStay', stayData);
                                 } else {
                                     localStorage.removeItem('activeStay');
                                 }
@@ -125,7 +149,6 @@ export const StudentAuthProvider = ({ children }) => {
                 }
 
             } catch (error) {
-                console.error("[Student Auth Guard] Unexpected Error:", error);
                 // Do NOT redirect to login here to prevent infinite loops if DB fails.
                 // The session still exists, we just failed to fetch data.
             } finally {

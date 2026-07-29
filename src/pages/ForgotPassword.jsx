@@ -12,8 +12,37 @@ export default function ForgotPassword() {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState(null);
 
+    const [requestCount, setRequestCount] = useState(0);
+    const [lockoutUntil, setLockoutUntil] = useState(null);
+    const [lockoutTimer, setLockoutTimer] = useState(0);
+
+    React.useEffect(() => {
+        if (!lockoutUntil) {
+            setLockoutTimer(0);
+            return;
+        }
+        const interval = setInterval(() => {
+            const diff = Math.ceil((lockoutUntil - Date.now()) / 1000);
+            if (diff <= 0) {
+                setLockoutUntil(null);
+                setRequestCount(0);
+                setLockoutTimer(0);
+                clearInterval(interval);
+            } else {
+                setLockoutTimer(diff);
+            }
+        }, 1000);
+        return () => clearInterval(interval);
+    }, [lockoutUntil]);
+
     const handleRequestReset = async (e) => {
         e.preventDefault();
+
+        if (lockoutTimer > 0) {
+            setError(`Too many password reset requests. Please wait ${lockoutTimer} seconds.`);
+            return;
+        }
+
         setError(null);
         setIsLoading(true);
 
@@ -26,7 +55,6 @@ export default function ForgotPassword() {
             });
 
             if (rpcError) {
-                console.error("RPC Error:", rpcError);
                 throw new Error("Unable to verify account details at this time.");
             }
 
@@ -44,10 +72,18 @@ export default function ForgotPassword() {
             }
 
             // Success: Switch UI to confirmation
+            setRequestCount(0);
             setMode('sent');
         } catch (err) {
-            console.error("Forgot password error:", err);
-            setError(err.message || "An error occurred while requesting the password reset.");
+            const newCount = requestCount + 1;
+            setRequestCount(newCount);
+            if (newCount >= 3) {
+                const until = Date.now() + 60000;
+                setLockoutUntil(until);
+                setError("Too many password reset requests. Please wait 60 seconds.");
+            } else {
+                setError(err.message || "An error occurred while requesting the password reset.");
+            }
         } finally {
             setIsLoading(false);
         }
