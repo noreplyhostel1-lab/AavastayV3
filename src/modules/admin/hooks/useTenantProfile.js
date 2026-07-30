@@ -139,13 +139,39 @@ export function useTenantProfile() {
         }
     };
 
-    const handleCheckout = async () => {
+    // State for Early Checkout Flow
+    const [earlyCheckoutData, setEarlyCheckoutData] = useState(null);
+    const [isEarlyCheckoutModalOpen, setIsEarlyCheckoutModalOpen] = useState(false);
+
+    const handlePreCheckout = async () => {
+        if (!profileData?.stay_data?.id) return;
+        setIsCheckingOut(true);
+        try {
+            const data = await tenantService.checkEarlyCheckoutStatus(profileData.stay_data.id);
+            if (data?.is_early) {
+                setEarlyCheckoutData(data);
+                setIsEarlyCheckoutModalOpen(true);
+            } else {
+                // Not early or no agreement, just standard checkout
+                setIsCheckoutModalOpen(true);
+            }
+        } catch (err) {
+            console.error(err);
+            setToastConfig({ message: 'Failed to check agreement status.', type: 'error' });
+        } finally {
+            setIsCheckingOut(false);
+        }
+    };
+
+    const handleCheckout = async (penaltyAmount = 0, penaltyNote = '') => {
         if (!profileData?.stay_data?.id) return;
         setIsCheckingOut(true);
         try {
             const data = await tenantService.checkoutTenant(
                 profileData.stay_data.id,
-                user?.id
+                user?.id,
+                penaltyAmount,
+                penaltyNote
             );
             if (!data.success) {
                 setToastConfig({ message: data.error, type: 'error' });
@@ -155,6 +181,7 @@ export function useTenantProfile() {
             setToastConfig({ message: 'Tenant checkout successful.', type: 'success' });
             // Re-fetch to update status
             setIsCheckoutModalOpen(false);
+            setIsEarlyCheckoutModalOpen(false);
             setProfileData(null);
             handleSearch({ preventDefault: () => { } });
         } catch (err) {
@@ -175,6 +202,9 @@ export function useTenantProfile() {
         isCheckingOut,
         handleDownloadPDF,
         handleSearch,
-        handleCheckout
+        handlePreCheckout,
+        handleCheckout,
+        earlyCheckoutData,
+        isEarlyCheckoutModalOpen, setIsEarlyCheckoutModalOpen
     };
 }

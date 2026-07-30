@@ -1,5 +1,7 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
-import { motion, AnimatePresence, useScroll, useSpring } from 'framer-motion'
+import { motion, AnimatePresence, useScroll, useSpring, useTransform } from 'framer-motion'
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import {
   Wallet,
   ShieldCheck,
@@ -18,6 +20,7 @@ import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import WardenOpsMockup from '../components/WardenOpsMockup'
 import MobileAppleStyleScroll from '../components/MobileAppleStyleScroll'
+import TabletStackedCards from '../components/TabletStackedCards'
 import Seo from '../seo/Seo'
 
 function ScrollAnimatedSectionConnector({ targetRef }) {
@@ -32,23 +35,20 @@ function ScrollAnimatedSectionConnector({ targetRef }) {
     restDelta: 0.001
   });
 
-  // 7 evenly spaced node positions as percentages (matching each feature row center)
   const nodePercentages = [10, 23, 37, 51, 65, 79, 92];
 
-  // Build a smooth S-curve path using percentage values mapped to a 100x100 viewBox
-  const pathD = `M 50,0 
-    C 50,5 53,7 53,${nodePercentages[0]} 
-    C 53,${nodePercentages[0] + 5} 47,${nodePercentages[1] - 5} 47,${nodePercentages[1]} 
-    C 47,${nodePercentages[1] + 5} 53,${nodePercentages[2] - 5} 53,${nodePercentages[2]} 
-    C 53,${nodePercentages[2] + 5} 47,${nodePercentages[3] - 5} 47,${nodePercentages[3]} 
-    C 47,${nodePercentages[3] + 5} 53,${nodePercentages[4] - 5} 53,${nodePercentages[4]} 
-    C 53,${nodePercentages[4] + 5} 47,${nodePercentages[5] - 5} 47,${nodePercentages[5]} 
-    C 47,${nodePercentages[5] + 5} 53,${nodePercentages[6] - 5} 53,${nodePercentages[6]} 
+  const pathD = `M 50,0
+    C 50,5 53,7 53,${nodePercentages[0]}
+    C 53,${nodePercentages[0] + 5} 47,${nodePercentages[1] - 5} 47,${nodePercentages[1]}
+    C 47,${nodePercentages[1] + 5} 53,${nodePercentages[2] - 5} 53,${nodePercentages[2]}
+    C 53,${nodePercentages[2] + 5} 47,${nodePercentages[3] - 5} 47,${nodePercentages[3]}
+    C 47,${nodePercentages[3] + 5} 53,${nodePercentages[4] - 5} 53,${nodePercentages[4]}
+    C 53,${nodePercentages[4] + 5} 47,${nodePercentages[5] - 5} 47,${nodePercentages[5]}
+    C 47,${nodePercentages[5] + 5} 53,${nodePercentages[6] - 5} 53,${nodePercentages[6]}
     C 53,${nodePercentages[6] + 3} 50,96 50,100`;
 
   return (
     <div className="hidden lg:block absolute inset-0 pointer-events-none z-0">
-      {/* SVG Path — uses xMidYMid slice so proportions stay correct */}
       <svg
         className="w-full h-full"
         viewBox="0 0 100 100"
@@ -68,7 +68,6 @@ function ScrollAnimatedSectionConnector({ targetRef }) {
           </filter>
         </defs>
 
-        {/* Background track */}
         <path
           d={pathD}
           stroke="#fed7aa"
@@ -78,7 +77,6 @@ function ScrollAnimatedSectionConnector({ targetRef }) {
           className="opacity-40"
         />
 
-        {/* Animated foreground path */}
         <motion.path
           d={pathD}
           stroke="url(#orangeGlowGrad)"
@@ -90,7 +88,6 @@ function ScrollAnimatedSectionConnector({ targetRef }) {
         />
       </svg>
 
-      {/* Milestone dots — positioned via percentage top, perfectly aligned to curve inflection points */}
       {nodePercentages.map((pct, i) => (
         <div
           key={i}
@@ -105,18 +102,16 @@ function ScrollAnimatedSectionConnector({ targetRef }) {
         </div>
       ))}
 
-      {/* Boy Image at the end of the path */}
       <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-[20%] flex items-end justify-center z-10 pointer-events-none">
-        <motion.img 
-          src="/assets/svgpathboy.png" 
-          alt="Aavastay Student" 
+        <motion.img
+          src="/assets/svgpathboy.png"
+          alt="Aavastay Student"
           className="w-32 sm:w-40 lg:w-48 h-auto drop-shadow-[0_15px_30px_rgba(249,115,22,0.3)] relative z-20"
           initial={{ opacity: 0, y: 30 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: "-100px" }}
           transition={{ duration: 0.7, delay: 0.2 }}
         />
-        {/* Glow effect behind the boy */}
         <div className="absolute bottom-[20%] left-1/2 -translate-x-1/2 w-24 h-24 bg-orange-500/30 blur-[40px] rounded-full z-10" />
       </div>
     </div>
@@ -147,28 +142,198 @@ function matchesAbbreviationFast(text, query) {
   return false
 }
 
-export default function StudentHomePage() {
-  const tourSectionRef = useRef(null)
-  const [hostels, setHostels] = useState([])
-  const [displayImagesByHostelId, setDisplayImagesByHostelId] = useState({})
-  const [loading, setLoading] = useState(false) // Start with false for instant UI
+// Scroll-stopping 3D Hostel Building component loading user GLB
+const ScrollStopping3DBuilding = () => {
+  const containerRef = useRef(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const [verifiedHostelIds, setVerifiedHostelIds] = useState([])
-  const [activeTab, setActiveTab] = useState('finance')
-  // Navigation
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    const width = containerRef.current.clientWidth || 600;
+    const height = containerRef.current.clientHeight || 600;
+
+    // Three.js Scene Setup
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+
+    renderer.setSize(width, height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    containerRef.current.innerHTML = '';
+    containerRef.current.appendChild(renderer.domElement);
+
+    // Group for building assembly
+    const buildingGroup = new THREE.Group();
+    scene.add(buildingGroup);
+
+    // Soft shadow plane to blend with the 2D background image floor
+    const shadowGeo = new THREE.PlaneGeometry(12, 12);
+    const shadowMat = new THREE.ShadowMaterial({
+      opacity: 0.15,
+      transparent: true,
+    });
+    const shadowPlane = new THREE.Mesh(shadowGeo, shadowMat);
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = -1.5;
+    shadowPlane.receiveShadow = true;
+    buildingGroup.add(shadowPlane);
+
+    // Lighting Setup - Tuned for a bright, light theme
+    const ambientLight = new THREE.AmbientLight(0xffffff, 2.5);
+    scene.add(ambientLight);
+
+    const dirLight1 = new THREE.DirectionalLight(0xffffff, 2.8);
+    dirLight1.position.set(7, 12, 7);
+    dirLight1.castShadow = true;
+    scene.add(dirLight1);
+
+    const dirLight2 = new THREE.DirectionalLight(0xe0f2fe, 1.8);
+    dirLight2.position.set(-7, 5, -5);
+    scene.add(dirLight2);
+
+    const subtleOrangeLight = new THREE.PointLight(0xff6b00, 1.5, 12);
+    subtleOrangeLight.position.set(0, -0.5, 3.5);
+    scene.add(subtleOrangeLight);
+
+    camera.position.set(5.2, 3.3, 7.4);
+    camera.lookAt(0, 0.1, 0);
+
+    // Load custom GLB model
+    const loader = new GLTFLoader();
+    loader.load(
+      '/sample_2026-07-30T155332.238.glb',
+      (gltf) => {
+        setIsLoading(false);
+        const model = gltf.scene;
+
+        // Auto-center and auto-scale model to fit container prominently
+        const box = new THREE.Box3().setFromObject(model);
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+
+        model.position.x -= center.x;
+        model.position.y -= center.y;
+        model.position.z -= center.z;
+
+        const maxDim = Math.max(size.x, size.y, size.z);
+        const isMobile = window.innerWidth < 768;
+        const baseScale = isMobile ? 3.6 : 3.7; // Prominent, larger 3D model size on mobile
+        const scale = baseScale / (maxDim || 1);
+        model.scale.set(scale, scale, scale);
+
+        model.traverse((child) => {
+          if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+            
+            // Lighten the material finishes
+            if (child.material) {
+              if (child.material.color) {
+                // Blend original color with white to make it lighter
+                child.material.color.lerp(new THREE.Color(0xffffff), 0.35);
+              }
+              // Reduce metalness to prevent dark reflections in bright light
+              if (child.material.metalness !== undefined) {
+                child.material.metalness = Math.min(child.material.metalness, 0.3);
+              }
+            }
+          }
+        });
+
+        buildingGroup.add(model);
+      },
+      undefined,
+      (error) => {
+        console.error('GLB model load error:', error);
+        setIsLoading(false);
+      }
+    );
+
+    // Animation Loop
+    let animId;
+    let clock = new THREE.Clock();
+
+    // Front view orientation
+    buildingGroup.rotation.y = 0;
+
+    const animate = () => {
+      animId = requestAnimationFrame(animate);
+      const elapsedTime = clock.getElapsedTime();
+
+      // Very subtle, slow 3D rotation & floating lift
+      buildingGroup.rotation.y = elapsedTime * 0.08;
+      buildingGroup.position.y = Math.sin(elapsedTime * 1.5) * 0.08;
+
+      renderer.render(scene, camera);
+    };
+
+    animate();
+
+    const handleResize = () => {
+      if (!containerRef.current) return;
+      const w = containerRef.current.clientWidth;
+      const h = containerRef.current.clientHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    };
+
+    window.addEventListener('resize', handleResize);
+
+    return () => {
+      cancelAnimationFrame(animId);
+      window.removeEventListener('resize', handleResize);
+      renderer.dispose();
+    };
+  }, []);
+
+  return (
+    <div className="relative w-full h-[420px] sm:h-[440px] md:h-[450px] lg:h-[660px] flex items-center justify-center">
+      {/* Loading overlay spinner */}
+      {isLoading && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/60 backdrop-blur-md rounded-3xl z-20 space-y-3">
+          <div className="w-12 h-12 border-4 border-orange-500 border-t-transparent rounded-full animate-spin" />
+          <span className="text-xs font-bold text-orange-200 tracking-wider uppercase">Loading 3D Campus...</span>
+        </div>
+      )}
+
+      {/* ThreeJS WebGL Canvas Container */}
+      <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing relative z-10" />
+
+    </div>
+  );
+};
+
+export default function StudentHomePage() {
+  const heroSectionRef = useRef(null)
+  const tourSectionRef = useRef(null)
   const navigate = useNavigate()
 
+  // Ultra-smooth Hero Scroll Parallax Animations
+  const { scrollYProgress: heroScrollProgress } = useScroll({
+    target: heroSectionRef,
+    offset: ['start start', 'end start']
+  })
 
-
+  const heroTextY = useTransform(heroScrollProgress, [0, 1], [0, -80])
+  const heroTextOpacity = useTransform(heroScrollProgress, [0, 0.7], [1, 0])
+  const hero3DScale = useTransform(heroScrollProgress, [0, 1], [1, 0.88])
+  const hero3DY = useTransform(heroScrollProgress, [0, 1], [0, 60])
+  const bgScale = useTransform(heroScrollProgress, [0, 1], [1, 1.08])
+  const [hostels, setHostels] = useState([])
+  const [displayImagesByHostelId, setDisplayImagesByHostelId] = useState({})
+  const [loading, setLoading] = useState(false)
+  const [verifiedHostelIds, setVerifiedHostelIds] = useState([])
+  const [activeTab, setActiveTab] = useState('finance')
   const [globalSearchQuery, setGlobalSearchQuery] = useState('')
   const [serverSearchResults, setServerSearchResults] = useState([])
   const [isNearMeLoading, setIsNearMeLoading] = useState(false)
   const latestSearchRequestRef = useRef(0)
   const serverSearchCacheRef = useRef(new Map())
-
-
-
-
 
   const handleGlobalSearch = useCallback((query) => {
     const normalized = String(query || '').trimStart()
@@ -182,26 +347,20 @@ export default function StudentHomePage() {
 
   useEffect(() => {
     loadHostels()
-
-    // Polling: Refresh hostels every 12 seconds
     const poller = setInterval(() => {
       if (document.visibilityState === 'visible') {
         loadHostels()
       }
-    }, 12000) // 12 seconds
-
+    }, 12000)
     return () => {
       clearInterval(poller)
     }
   }, [loadHostels])
 
-
-
   const normalizedGlobalQuery = useMemo(() => globalSearchQuery.trim().toLowerCase(), [globalSearchQuery])
 
   const globalSearchMatches = useMemo(() => {
     if (!normalizedGlobalQuery) return []
-
     return hostels.filter((hostel) => {
       const name = String(hostel.name || '').toLowerCase()
       const address = String(hostel.address || '').toLowerCase()
@@ -219,8 +378,6 @@ export default function StudentHomePage() {
     setServerSearchResults(globalSearchMatches)
   }, [normalizedGlobalQuery, globalSearchMatches])
 
-
-
   const searchOnlyResults = useMemo(() => {
     if (!normalizedGlobalQuery) return []
     return serverSearchResults.length > 0 ? serverSearchResults : globalSearchMatches
@@ -236,8 +393,8 @@ export default function StudentHomePage() {
       />
 
       <Navbar
-        onNearMe={() => { }}
-        onClearNearMe={() => { }}
+        onNearMe={() => {}}
+        onClearNearMe={() => {}}
         isNearMeActive={false}
         isNearMeLoading={false}
         locationName={null}
@@ -247,177 +404,95 @@ export default function StudentHomePage() {
       />
 
       <main className="relative overflow-clip min-h-[50vh]">
-        {/* INTERACTIVE HERO SECTION */}
-        <section className="relative pt-32 pb-16 lg:pt-40 lg:pb-20 bg-slate-50 overflow-clip">
-          <div className="absolute inset-0 z-0">
-            <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2e8f0_1px,transparent_1px),linear-gradient(to_bottom,#e2e8f0_1px,transparent_1px)] bg-[size:32px_32px] opacity-40" />
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-3xl h-[500px] bg-orange-500/5 blur-[100px] rounded-full pointer-events-none" />
-          </div>
+        {/* ULTRA-PREMIUM SLEEK HERO SECTION CENTERED ON 3D MODEL */}
+        <section ref={heroSectionRef} className="relative pt-20 pb-6 md:pt-20 md:pb-6 lg:pt-28 lg:pb-16 overflow-clip bg-white min-h-[50vh] md:min-h-[45vh] lg:min-h-[75vh] flex items-center justify-center">
+          {/* Responsive Background Images with Parallax Scale */}
+          <motion.picture style={{ scale: bgScale }} className="absolute inset-0 z-0 pointer-events-none origin-center">
+            <source media="(min-width: 1024px)" srcSet="/assets/desktophero.webp" />
+            <source media="(min-width: 768px)" srcSet="/assets/tablethero.webp" />
+            <img 
+              src="/assets/mobilehero.webp" 
+              alt="Aavastay Background" 
+              className="w-full h-full object-cover object-center md:object-[center_35%]" 
+              loading="lazy" 
+            />
+          </motion.picture>
 
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 flex flex-col lg:flex-row items-center gap-12 lg:gap-16">
-
-            {/* Left Copy */}
-            <div className="flex-1 text-center lg:text-left">
-              <motion.h1
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5 }}
-                className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-slate-900 mb-6 leading-[1.1]"
-              >
-                AI-Powered Private Student Hostel <br className="hidden lg:block" />
-                <span className="text-orange-600">Accommodation Software.</span>
-              </motion.h1>
-
-              <motion.p
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: 0.1 }}
-                className="mt-6 text-lg sm:text-xl text-slate-600 max-w-2xl mx-auto lg:mx-0 font-normal leading-relaxed"
-              >
-                AavaStay helps students find verified PGs and hostels easily. Featuring an AI hostel booking system, automated rent billing, digital QR security check-in, and real-time student hostel management software tools.
-              </motion.p>
-
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: 0.2 }}
-                className="mt-10 flex flex-col sm:flex-row gap-4 justify-center lg:justify-start"
-              >
-
-                <button
-                  onClick={() => document.getElementById('tour')?.scrollIntoView({ behavior: 'smooth' })}
-                  className="inline-flex items-center justify-center gap-2 px-8 py-4 rounded-full bg-white text-slate-700 font-medium hover:bg-slate-50 transition-colors duration-200 border border-slate-200"
-                >
-                  See how it works
-                </button>
-              </motion.div>
-            </div>
-
-            {/* Right Interactive Widget */}
+          {/* 2-Column Split Hero Container */}
+          <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 relative z-10 grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-6 lg:gap-12 items-center min-h-[45vh] lg:min-h-[70vh] py-4 md:py-4 lg:py-12">
+            
+            {/* Left Column: Headline & Action Content */}
             <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.6, delay: 0.3 }}
-              className="flex-1 w-full max-w-lg lg:max-w-none relative"
+              initial={{ opacity: 0, x: -30 }}
+              animate={{ opacity: 1, x: 0 }}
+              style={{ y: heroTextY, opacity: heroTextOpacity }}
+              transition={{ duration: 0.8, ease: "easeOut" }}
+              className="flex flex-col items-start text-left space-y-6 max-w-xl mx-auto md:mx-0 z-20 order-2 md:order-1"
             >
-              <div className="bg-white rounded-2xl sm:rounded-[2rem] p-4 sm:p-6 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.05)] border border-slate-100">
+              {/* Title - Enterprise Hierarchy with Massive Keyword Emphasis */}
+              <h1 className="font-[1000] text-slate-900 tracking-tight leading-[0.98] uppercase">
+                <span className="text-xs sm:text-sm font-black tracking-[0.25em] text-orange-600 block mb-2">
+                  NEXT-GEN ACCOMMODATION OS
+                </span>
+                <span className="text-2xl sm:text-3xl lg:text-4xl text-slate-800 block font-extrabold mb-1">
+                  INTELLIGENT
+                </span>
+                <span className="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl text-orange-600 block font-[1000] tracking-tighter leading-[0.92] mt-1">
+                  HOSTEL MANAGEMENT
+                </span>
+                <span className="text-xl sm:text-2xl lg:text-3xl text-slate-900 block font-black tracking-wide mt-2">
+                  SOFTWARE & RESIDENCES
+                </span>
+              </h1>
 
-                {/* Tabs */}
-                <div className="flex p-1 bg-slate-50 rounded-xl mb-6 sm:mb-8 border border-slate-100 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-                  {[
-                    { id: 'finance', label: 'Finance', icon: Wallet },
-                    { id: 'security', label: 'Security', icon: ShieldCheck },
-                    { id: 'ops', label: 'Operations', icon: ClipboardList }
-                  ].map((tab) => (
-                    <button
-                      key={tab.id}
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`flex-1 min-w-[90px] sm:min-w-[110px] flex items-center justify-center gap-1.5 sm:gap-2 py-2 sm:py-2.5 px-2 sm:px-4 rounded-lg text-[11px] sm:text-sm font-semibold transition-all duration-300 ${activeTab === tab.id ? 'bg-white text-orange-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-700'}`}
-                    >
-                      <tab.icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                      {tab.label}
-                    </button>
-                  ))}
+              {/* Description - Software Focus */}
+              <p className="text-sm sm:text-base lg:text-lg text-slate-600 font-semibold leading-relaxed max-w-lg">
+                Automate monthly rent collection, digital QR gate security, room allocations, and student experience with India’s most powerful hostel operating system.
+              </p>
+
+              {/* Single Primary CTA Button */}
+              <div className="pt-2">
+                <button 
+                  onClick={() => document.getElementById('tour')?.scrollIntoView({ behavior: 'smooth' })}
+                  className="px-8 py-4 rounded-2xl bg-orange-600 hover:bg-slate-900 text-white font-black text-xs sm:text-sm uppercase tracking-widest transition-all duration-300 shadow-xl shadow-orange-600/30 active:scale-95 flex items-center gap-3 cursor-pointer group"
+                >
+                  <span>EXPLORE PLATFORM DEMO</span>
+                  <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
+                </button>
+              </div>
+
+              {/* Enterprise Trust Highlights */}
+              <div className="pt-6 border-t border-slate-200/80 w-full flex flex-wrap items-center gap-6 text-xs font-black uppercase tracking-wider text-slate-500">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck size={16} className="text-orange-600" />
+                  <span>AUTOMATED RENT BILLING</span>
                 </div>
-
-                {/* Interactive Display Area */}
-                <div className="relative h-[240px] sm:h-[280px] w-full bg-slate-50 rounded-2xl overflow-hidden border border-slate-100 p-4 sm:p-6 flex flex-col justify-center">
-                  <AnimatePresence mode="wait">
-                    {activeTab === 'finance' && (
-                      <motion.div
-                        key="finance"
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -10 }}
-                        transition={{ duration: 0.3 }}
-                        className="space-y-4 w-full max-w-xs mx-auto transform scale-90 sm:scale-100 origin-center"
-                      >
-                        <div className="text-center mb-4 sm:mb-6">
-                          <div className="text-xs sm:text-sm font-medium text-slate-500 mb-1">Incoming Rent</div>
-                          <div className="text-3xl sm:text-4xl font-bold text-slate-900">₹45,000</div>
-                        </div>
-                        <div className="bg-white p-3 sm:p-4 rounded-xl shadow-sm border border-slate-100 flex items-center justify-between">
-                          <div className="flex items-center gap-2 sm:gap-3">
-                            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 text-sm sm:text-base">✓</div>
-                            <div>
-                              <div className="font-semibold text-slate-900 text-xs sm:text-sm">Room 204 Paid</div>
-                              <div className="text-[10px] sm:text-xs text-slate-500">Just now</div>
-                            </div>
-                          </div>
-                          <div className="font-bold text-slate-900 text-sm sm:text-base">+₹15k</div>
-                        </div>
-                      </motion.div>
-                    )}
-
-                    {activeTab === 'security' && (
-                      <motion.div
-                        key="security"
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -10 }}
-                        transition={{ duration: 0.3 }}
-                        className="flex flex-col items-center justify-center w-full transform scale-90 sm:scale-100 origin-center"
-                      >
-                        <div className="w-24 h-24 bg-white rounded-2xl shadow-sm border border-slate-200 p-2 mb-6 relative overflow-hidden">
-                          <motion.div
-                            animate={{ y: [0, 80, 0] }}
-                            transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-                            className="absolute top-0 left-0 w-full h-1 bg-orange-500/50 shadow-[0_0_10px_rgba(249,115,22,0.8)]"
-                          />
-                          <div className="w-full h-full border-4 border-slate-800 rounded-lg" />
-                        </div>
-                        <div className="bg-white px-6 py-3 rounded-full shadow-sm border border-slate-100 flex items-center gap-3">
-                          <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                          <span className="font-semibold text-slate-900 text-sm">Entry Logged: Amit K.</span>
-                        </div>
-                      </motion.div>
-                    )}
-
-                    {activeTab === 'ops' && (
-                      <motion.div
-                        key="ops"
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -10 }}
-                        transition={{ duration: 0.3 }}
-                        className="space-y-4 w-full max-w-sm mx-auto transform scale-90 sm:scale-100 origin-center"
-                      >
-                        <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 relative overflow-hidden">
-                          <motion.div
-                            initial={{ width: 0 }}
-                            animate={{ width: "100%" }}
-                            transition={{ duration: 1.5, repeat: Infinity, repeatDelay: 2 }}
-                            className="absolute bottom-0 left-0 h-1 bg-orange-500"
-                          />
-                          <div className="flex justify-between items-start mb-2">
-                            <span className="font-semibold text-slate-900 text-sm">AC Maintenance</span>
-                            <span className="px-2 py-0.5 bg-amber-100 text-amber-700 rounded text-xs font-bold">In Progress</span>
-                          </div>
-                          <div className="text-xs text-slate-500">Assigned to Technician #4</div>
-                        </div>
-                        <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 opacity-60">
-                          <div className="flex justify-between items-start mb-2">
-                            <span className="font-semibold text-slate-900 text-sm">Late Pass Approval</span>
-                            <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded text-xs font-bold">Approved</span>
-                          </div>
-                          <div className="text-xs text-slate-500">Room 102</div>
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                <div className="flex items-center gap-2">
+                  <Building2 size={16} className="text-orange-600" />
+                  <span>QR GATE SECURITY</span>
                 </div>
               </div>
             </motion.div>
+
+            {/* Right Column: 3D Building Showcase */}
+            <motion.div
+              initial={{ opacity: 0, x: 30, scale: 0.95 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              style={{ scale: hero3DScale, y: hero3DY }}
+              transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay: 0.2 }}
+              className="w-full relative flex items-center justify-center order-1 md:order-2"
+            >
+              <ScrollStopping3DBuilding />
+            </motion.div>
           </div>
+
         </section>
 
         {/* LINE BY LINE WALKTHROUGH WITH SCROLL-ANIMATED CONNECTING SVG PATH */}
-        <section id="tour" ref={tourSectionRef} className="relative pt-12 pb-24 lg:pt-16 lg:pb-32 bg-white overflow-clip">
-          {/* Scroll-Driven Connectors (SVG for Desktop, Vertical Timeline for Mobile) */}
+        <section id="tour" ref={tourSectionRef} className="relative pt-12 pb-24 lg:pt-16 lg:pt-32 bg-white overflow-clip">
           <ScrollAnimatedSectionConnector targetRef={tourSectionRef} />
-          
-          <div className="hidden lg:block max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-32 relative z-10">
 
+          <div className="hidden lg:block max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-32 relative z-10">
             {/* Row 1: Financials */}
             <motion.div
               initial={{ opacity: 0, y: 50 }}
@@ -445,8 +520,8 @@ export default function StudentHomePage() {
                   <div className="w-full max-w-sm space-y-4">
                     <div className="bg-white p-5 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex justify-between items-center">
                       <div>
-                        <div className="text-sm font-medium text-slate-500">Total Revenue</div>
-                        <div className="text-2xl font-bold text-slate-900">₹4,52,000</div>
+                        <div className="text-sm font-medium text-slate-500 mb-1">Total Revenue</div>
+                        <div className="text-3xl font-bold text-slate-900">₹4,52,000</div>
                       </div>
                       <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">+12%</div>
                     </div>
@@ -472,7 +547,7 @@ export default function StudentHomePage() {
               </div>
             </motion.div>
 
-            {/* Row 2: Security (Image Left, Text Right) */}
+            {/* Row 2: Security */}
             <motion.div
               initial={{ opacity: 0, y: 50 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -497,9 +572,7 @@ export default function StudentHomePage() {
               <div className="flex-1 w-full relative">
                 <div className="relative min-h-[280px] sm:min-h-[320px] lg:min-h-[360px] bg-orange-50/50 rounded-2xl sm:rounded-3xl overflow-hidden flex items-center justify-center p-3 sm:p-6 border border-orange-100/50">
                   <div className="w-48 h-[280px] sm:w-56 sm:h-[330px] shrink-0 origin-center bg-white rounded-[1.5rem] sm:rounded-[2rem] shadow-[0_15px_40px_rgb(0,0,0,0.08)] border-[5px] sm:border-[6px] border-slate-900 p-4 sm:p-5 relative overflow-hidden flex flex-col items-center justify-between">
-                    {/* Phone Speaker Notch */}
                     <div className="w-16 h-1.5 bg-slate-200 rounded-full absolute top-3 left-1/2 -translate-x-1/2" />
-
                     <div className="mt-8 text-center w-full">
                       <div className="w-12 h-12 bg-orange-100 text-orange-600 rounded-full flex items-center justify-center mx-auto mb-3">
                         <ShieldCheck className="w-6 h-6" />
@@ -507,16 +580,13 @@ export default function StudentHomePage() {
                       <div className="text-lg font-bold text-slate-900">Student Access</div>
                       <div className="text-xs font-medium text-slate-500 mt-1">Valid for 30s</div>
                     </div>
-
                     <div className="w-40 h-40 bg-white border-2 border-dashed border-slate-300 rounded-2xl relative flex items-center justify-center p-2 mt-2 mb-4">
-                      {/* QR Code pattern */}
                       <div className="w-full h-full bg-slate-900 rounded-xl relative overflow-hidden flex items-center justify-center">
                         <div className="absolute inset-0 grid grid-cols-5 grid-rows-5 gap-1 p-2.5">
                           {[...Array(25)].map((_, i) => (
                             <div key={i} className={`bg-white rounded-sm ${[0, 4, 20, 24].includes(i) ? 'opacity-100 scale-[1.3]' : (i % 2 === 0 || i % 7 === 0 ? 'opacity-90' : 'opacity-0')}`} />
                           ))}
                         </div>
-                        {/* Scanning laser */}
                         <motion.div
                           animate={{ y: [-60, 60, -60] }}
                           transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
@@ -524,7 +594,6 @@ export default function StudentHomePage() {
                         />
                       </div>
                     </div>
-
                     <div className="w-full py-3 bg-slate-50 rounded-xl text-center">
                       <div className="text-xs font-bold text-slate-900 tracking-widest uppercase">ID: 8492-AV</div>
                     </div>
@@ -533,7 +602,7 @@ export default function StudentHomePage() {
               </div>
             </motion.div>
 
-            {/* Row 3: Intelligent Inventory (Image Right, Text Left) */}
+            {/* Row 3: Capacity Tracking */}
             <motion.div
               initial={{ opacity: 0, y: 50 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -558,7 +627,6 @@ export default function StudentHomePage() {
               <div className="flex-1 w-full relative">
                 <div className="relative min-h-[280px] sm:min-h-[320px] lg:min-h-[360px] bg-slate-50 rounded-2xl sm:rounded-3xl overflow-hidden flex items-center justify-center p-3 sm:p-6 border border-slate-100">
                   <div className="w-full max-w-sm space-y-4">
-                    {/* Room Card Mockup */}
                     <div className="bg-white p-5 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.08)] relative overflow-hidden">
                       <div className="flex justify-between items-start mb-4">
                         <div>
@@ -567,7 +635,6 @@ export default function StudentHomePage() {
                         </div>
                         <div className="px-2.5 py-1 bg-emerald-100 text-emerald-700 text-xs font-bold rounded-md">1 Bed Left</div>
                       </div>
-
                       <div className="grid grid-cols-3 gap-3 mb-5">
                         <div className="bg-slate-50 rounded-xl p-3 flex flex-col items-center justify-center border-2 border-slate-100">
                           <div className="w-8 h-8 bg-slate-200 rounded-md mb-2" />
@@ -583,14 +650,11 @@ export default function StudentHomePage() {
                           <div className="text-[10px] font-bold text-orange-600 uppercase tracking-wide">Available</div>
                         </div>
                       </div>
-
                       <div className="flex gap-2">
                         <div className="px-2 py-1 bg-slate-50 text-slate-500 text-[10px] font-bold uppercase tracking-wider rounded">AC Included</div>
                         <div className="px-2 py-1 bg-slate-50 text-slate-500 text-[10px] font-bold uppercase tracking-wider rounded">Attached Bath</div>
                       </div>
                     </div>
-
-                    {/* Mini Stats Card */}
                     <div className="bg-white p-4 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex justify-between items-center opacity-70">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-600">
@@ -608,7 +672,7 @@ export default function StudentHomePage() {
               </div>
             </motion.div>
 
-            {/* Row 4: Warden Operations (Image Left, Text Right) */}
+            {/* Row 4: Warden Operations */}
             <motion.div
               initial={{ opacity: 0, y: 50 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -637,7 +701,7 @@ export default function StudentHomePage() {
               </div>
             </motion.div>
 
-            {/* Row 5: Student Experience (Image Right, Text Left) */}
+            {/* Row 5: Student Community */}
             <motion.div
               initial={{ opacity: 0, y: 50 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -681,7 +745,7 @@ export default function StudentHomePage() {
               </div>
             </motion.div>
 
-            {/* Row 6: Paperless Onboarding (Image Left, Text Right) */}
+            {/* Row 6: Digital Rent Agreements */}
             <motion.div
               initial={{ opacity: 0, y: 50 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -707,7 +771,6 @@ export default function StudentHomePage() {
                 <div className="relative min-h-[280px] sm:min-h-[320px] lg:min-h-[360px] bg-slate-50 rounded-2xl sm:rounded-3xl overflow-hidden flex items-center justify-center p-3 sm:p-6 border border-slate-100">
                   <div className="w-full max-w-sm">
                     <div className="bg-white p-6 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] relative overflow-hidden">
-                      {/* Document Header */}
                       <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center">
@@ -717,7 +780,6 @@ export default function StudentHomePage() {
                         </div>
                         <div className="px-2.5 py-1 bg-emerald-50 text-emerald-600 text-[10px] font-bold uppercase tracking-wider rounded-md">Signed</div>
                       </div>
-                      {/* Document Body */}
                       <div className="space-y-3 mb-6">
                         <div className="w-full h-2 bg-slate-100 rounded-full" />
                         <div className="w-5/6 h-2 bg-slate-100 rounded-full" />
@@ -725,7 +787,6 @@ export default function StudentHomePage() {
                         <div className="w-full h-2 bg-slate-100 rounded-full mt-4" />
                         <div className="w-3/4 h-2 bg-slate-100 rounded-full" />
                       </div>
-                      {/* E-Signature */}
                       <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 border-dashed">
                         <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Student Signature</div>
                         <div className="font-[Caveat,cursive] text-2xl text-slate-800 -rotate-2">Rahul Sharma</div>
@@ -737,7 +798,7 @@ export default function StudentHomePage() {
               </div>
             </motion.div>
 
-            {/* Row 7: Mess Menus & Announcements (Image Right, Text Left) */}
+            {/* Row 7: Mess & Announcements */}
             <motion.div
               initial={{ opacity: 0, y: 50 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -762,7 +823,6 @@ export default function StudentHomePage() {
               <div className="flex-1 w-full relative">
                 <div className="relative min-h-[280px] sm:min-h-[320px] lg:min-h-[360px] bg-orange-50/50 rounded-2xl sm:rounded-3xl overflow-hidden flex items-center justify-center p-3 sm:p-6 border border-orange-100/50">
                   <div className="w-full max-w-sm space-y-4">
-                    {/* Announcement Card */}
                     <div className="bg-white p-5 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] relative overflow-hidden border-l-4 border-orange-500">
                       <div className="flex gap-4">
                         <div className="mt-1">
@@ -777,8 +837,6 @@ export default function StudentHomePage() {
                         </div>
                       </div>
                     </div>
-
-                    {/* Mess Menu Card */}
                     <div className="bg-white p-5 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.06)]">
                       <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
                         <div className="flex items-center gap-2">
@@ -806,11 +864,9 @@ export default function StudentHomePage() {
                 </div>
               </div>
             </motion.div>
-
           </div>
 
-          {/* MOBILE ONLY APPLE-STYLE DYNAMIC SCROLL */}
-          <MobileAppleStyleScroll />
+          <TabletStackedCards />
         </section>
 
         {/* CLEAN CTA */}
@@ -823,7 +879,7 @@ export default function StudentHomePage() {
               Join hundreds of property owners who have modernized their operations and improved their students' living experience.
             </p>
             <button
-              onClick={() => { }}
+              onClick={() => {}}
               className="inline-flex items-center justify-center px-10 py-5 rounded-full bg-slate-900 text-white font-medium hover:bg-slate-800 transition-colors duration-200 shadow-[0_8px_30px_rgb(0,0,0,0.12)]"
             >
               Get Started for Free
@@ -832,10 +888,7 @@ export default function StudentHomePage() {
         </section>
       </main>
 
-
-
-
       <Footer />
-    </div >
+    </div>
   )
 }

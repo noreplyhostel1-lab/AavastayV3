@@ -49,9 +49,20 @@ export const tenantService = {
     },
 
     /**
+     * Check Early Checkout Status
+     */
+    checkEarlyCheckoutStatus: async (stayId) => {
+        const { data, error } = await supabase.rpc('rpc_check_early_checkout_status', {
+            p_stay_id: stayId
+        });
+        if (error) throw error;
+        return data;
+    },
+
+    /**
      * Checkout a tenant (mark stay as Left)
      */
-    checkoutTenant: async (stayId, adminId) => {
+    checkoutTenant: async (stayId, adminId, penaltyAmount = 0, penaltyNote = '') => {
         let finalAdminId = adminId;
         if (!finalAdminId) {
             const { data: { user } } = await supabase.auth.getUser();
@@ -60,7 +71,9 @@ export const tenantService = {
         const { data, error } = await supabase.rpc('rpc_checkout_tenant_stay', {
             p_stay_id: stayId,
             p_admin_id: finalAdminId,
-            p_action: 'Left'
+            p_action: 'Left',
+            p_penalty_amount: penaltyAmount,
+            p_penalty_note: penaltyNote
         });
         if (error) throw error;
         return data;

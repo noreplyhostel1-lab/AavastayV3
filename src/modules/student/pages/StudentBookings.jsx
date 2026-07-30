@@ -401,6 +401,7 @@ export default function StudentBookings() {
                             const isRejected = agreement.status === 'Rejected';
                             const isPendingSignature = agreement.status === 'Pending Signature' || agreement.status === 'Pending';
                             const isExpired = agreement.status === 'Expired' || agreement.status === 'Terminated' || Boolean(agreement.early_checkout_reason);
+                            const isSuperseded = agreement.status === 'Superseded';
 
                             let badgeStyle = 'bg-emerald-100 text-emerald-800 border-emerald-300';
                             let icon = <ShieldCheck size={14} className="text-emerald-600" />;
@@ -414,7 +415,7 @@ export default function StudentBookings() {
                                 badgeStyle = 'bg-rose-100 text-rose-800 border-rose-300';
                                 icon = <XCircle size={14} className="text-rose-600" />;
                                 cardBorder = 'border-rose-200 bg-rose-50/20';
-                            } else if (isExpired) {
+                            } else if (isExpired || isSuperseded) {
                                 badgeStyle = 'bg-slate-100 text-slate-700 border-slate-300';
                                 icon = <AlertTriangle size={14} className="text-slate-500" />;
                                 cardBorder = 'border-slate-200 bg-slate-50/40 opacity-85';
@@ -458,10 +459,17 @@ export default function StudentBookings() {
                                                         ? 'Pending Verification' 
                                                         : isRejected 
                                                         ? 'Rejected' 
+                                                        : isSuperseded
+                                                        ? 'Superseded (Replaced)'
                                                         : isExpired 
                                                         ? (agreement.early_checkout_reason ? 'Expired (Left Early)' : 'Expired')
                                                         : 'Pending Signature'}
                                                 </span>
+                                                {agreement.is_amendment && (
+                                                    <span className="px-3 py-1 font-bold text-[10px] sm:text-[11px] uppercase tracking-wider rounded-full border border-purple-300 bg-purple-100 text-purple-800 flex items-center gap-1.5">
+                                                        <ArrowRightLeft size={14} className="text-purple-600" /> Amended
+                                                    </span>
+                                                )}
                                                 <span className="text-[10px] sm:text-xs font-bold text-slate-400">
                                                     {agreement.validity_months} Tenure
                                                 </span>

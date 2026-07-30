@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import ConfirmationModal from '../../../components/ConfirmationModal';
+import EarlyCheckoutModal from '../components/EarlyCheckoutModal';
 import { useTenantProfile } from '../hooks/useTenantProfile';
 import { BoxDetail, InfoRow } from '../utils/tenantProfileComponents';
 
@@ -27,7 +28,10 @@ export default function TenantProfile() {
         isCheckingOut,
         handleDownloadPDF,
         handleSearch,
-        handleCheckout
+        handlePreCheckout,
+        handleCheckout,
+        earlyCheckoutData,
+        isEarlyCheckoutModalOpen, setIsEarlyCheckoutModalOpen
     } = useTenantProfile();
 
     return (
@@ -324,7 +328,7 @@ export default function TenantProfile() {
                                                         </button>
 
                                                         <button
-                                                            onClick={() => setIsCheckoutModalOpen(true)}
+                                                            onClick={handlePreCheckout}
                                                             className="col-span-2 md:col-span-1 flex items-center justify-center gap-2 px-5 py-3.5 bg-red-500 hover:bg-red-600 text-white rounded-xl sm:rounded-2xl font-black transition-all shadow-md active:scale-95 border border-red-500"
                                                         >
                                                             <LogOut size={18} />
@@ -348,12 +352,20 @@ export default function TenantProfile() {
             <ConfirmationModal
                 isOpen={isCheckoutModalOpen}
                 onClose={() => setIsCheckoutModalOpen(false)}
-                onConfirm={handleCheckout}
+                onConfirm={() => handleCheckout(0, '')}
                 title="Checkout Tenant?"
                 message="Are you sure you want to checkout this tenant? This will mark their stay as 'Left' and immediately change room occupancy. This cannot be undone."
                 confirmText="Checkout Tenant"
                 isLoading={isCheckingOut}
                 isDestructive={true}
+            />
+
+            <EarlyCheckoutModal
+                isOpen={isEarlyCheckoutModalOpen}
+                onClose={() => setIsEarlyCheckoutModalOpen(false)}
+                checkoutData={earlyCheckoutData}
+                isLoading={isCheckingOut}
+                onConfirm={({ penaltyAmount, penaltyNote }) => handleCheckout(penaltyAmount, penaltyNote)}
             />
         </div>
     );

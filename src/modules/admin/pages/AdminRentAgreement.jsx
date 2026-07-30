@@ -83,6 +83,12 @@ export default function AdminRentAgreement() {
     const [foundStudent, setFoundStudent] = useState(null);
     const [assignedAgreements, setAssignedAgreements] = useState({});
     const [isAssigning, setIsAssigning] = useState(false);
+    
+    // Edge case overlap states
+    const [sameHostelOverlap, setSameHostelOverlap] = useState(null);
+    const [externalHostelOverlap, setExternalHostelOverlap] = useState(null);
+    const [isSameHostelAck, setIsSameHostelAck] = useState(false);
+    const [isExternalHostelAck, setIsExternalHostelAck] = useState(false);
 
     // Derived helpers
     const currentConfig = (selectedHostelId && hostelConfigs[selectedHostelId]) || DEFAULT_PREDEFINED_CONFIG;
@@ -338,6 +344,8 @@ export default function AdminRentAgreement() {
                             valid_until: a.valid_until ? formatDateDisplay(a.valid_until) : '',
                             validity_months: a.validity_months || '11 Months',
                             status: a.status || 'Pending Signature',
+                            booking_source: a.booking_source,
+                            prebooking_id: a.prebooking_id,
                             signed_at: a.signed_at,
                             signature_url: a.signature_url,
                             id_proof_url: a.id_proof_url || null,
@@ -415,6 +423,8 @@ export default function AdminRentAgreement() {
                         valid_until: a.valid_until || '',
                         validity_months: a.validity_months || '11 Months',
                         status: a.status || 'Pending Signature',
+                        booking_source: a.booking_source,
+                        prebooking_id: a.prebooking_id,
                         signed_at: a.signed_at,
                         signature_url: a.signature_url,
                         id_proof_url: a.id_proof_url,
@@ -484,6 +494,13 @@ export default function AdminRentAgreement() {
         }
         setIsSearchingStudent(true);
         setFoundStudent(null);
+        setSameHostelOverlap(null);
+        setExternalHostelOverlap(null);
+        setIsSameHostelAck(false);
+        setIsExternalHostelAck(false);
+        setAllocFloorId('');
+        setAllocRoomId('');
+        setAllocRoomNumber('');
 
         const queryTerm = searchInput.toUpperCase();
         // Restrict search to only the manually selected hostel
@@ -600,6 +617,26 @@ export default function AdminRentAgreement() {
                     // Verified tenant without prebooking - default hostel selection to currently active hostel
                     if (selectedHostelId) setAllocHostelId(selectedHostelId);
                 }
+                if (selectedHostelId) {
+                    // Check for same hostel overlap (Amendment Case)
+                    const { data: sameData } = await supabase.rpc('rpc_check_same_hostel_active_agreement', {
+                        p_aava_id: studentObj.aava_id,
+                        p_hostel_id: selectedHostelId
+                    });
+                    if (sameData?.has_active) {
+                        setSameHostelOverlap(sameData);
+                    }
+
+                    // Check for external hostel overlap (Inter-hostel transfer case)
+                    const { data: extData } = await supabase.rpc('rpc_check_external_active_agreement', {
+                        p_aava_id: studentObj.aava_id,
+                        p_current_hostel_id: selectedHostelId
+                    });
+                    if (extData?.has_external) {
+                        setExternalHostelOverlap(extData);
+                    }
+                }
+
                 setFoundStudent(studentObj);
             } else {
                 showToast('Student Not Found! No prebooked or registered student matches this search.', 'warning');
@@ -617,6 +654,17 @@ export default function AdminRentAgreement() {
     // Assign / Link Agreement to Student via RPC
     const handleAssignAgreement = async () => {
         if (!foundStudent) return;
+
+        // Validation for overlap acks
+        if (sameHostelOverlap && !isSameHostelAck) {
+            showToast('Please acknowledge the active rent agreement in this hostel to proceed with the amendment.', 'warning');
+            return;
+        }
+        if (externalHostelOverlap && !isExternalHostelAck) {
+            showToast('Please acknowledge that the student has an active agreement in another hostel before proceeding.', 'warning');
+            return;
+        }
+
         setIsAssigning(true);
         try {
             const finalStartDate = assignStartDate || new Date().toISOString().split('T')[0];
@@ -651,22 +699,42 @@ export default function AdminRentAgreement() {
             // Call RPC rpc_assign_rent_agreement_to_student if hostelId is valid UUID
             if (isValidUUID(finalHostelId)) {
                 try {
-                    const { data, error } = await supabase.rpc('rpc_assign_rent_agreement_to_student', {
-                        p_hostel_id: finalHostelId,
-                        p_tenant_id: isValidUUID(foundStudent.id) ? foundStudent.id : null,
-                        p_aava_id: foundStudent.aava_id,
-                        p_full_name: foundStudent.full_name,
-                        p_room_number: finalRoomNumber,
-                        p_phone: foundStudent.phone,
-                        p_monthly_rent: assignRentAmount ? Number(assignRentAmount) : null,
-                        p_validity_months: currentConfig?.validity_months || '11 Months',
-                        p_start_date: finalStartDate,
-                        p_valid_until: new Date(finalEndDate).toISOString()
-                    });
+                    if (sameHostelOverlap) {
+                        // Call amendment RPC
+                        const { data, error } = await supabase.rpc('rpc_amend_rent_agreement', {
+                            p_parent_agreement_id: sameHostelOverlap.id,
+                            p_hostel_id: finalHostelId,
+                            p_aava_id: foundStudent.aava_id,
+                            p_new_room_number: finalRoomNumber,
+                            p_new_monthly_rent: assignRentAmount ? Number(assignRentAmount) : null,
+                            p_amendment_reason: 'Room Transfer'
+                        });
+                        
+                        if (!error && data && data.success && data.amendment) {
+                            newAssignment.id = data.amendment.id;
+                            rpcSuccess = true;
+                        } else {
+                            console.error('Amendment failed:', error || data?.error);
+                        }
+                    } else {
+                        const { data: assignRes, error: assignErr } = await supabase.rpc('rpc_assign_rent_agreement_to_student', {
+                            p_hostel_id: finalHostelId,
+                            p_tenant_id: isValidUUID(foundStudent.id) ? foundStudent.id : null,
+                            p_aava_id: foundStudent.aava_id,
+                            p_full_name: foundStudent.full_name,
+                            p_room_number: finalRoomNumber,
+                            p_phone: foundStudent.phone,
+                            p_monthly_rent: assignRentAmount ? Number(assignRentAmount) : null,
+                            p_validity_months: currentConfig?.validity_months || '11 Months',
+                            p_start_date: finalStartDate,
+                            p_valid_until: new Date(finalEndDate).toISOString(),
+                            p_prebooking_id: foundStudent.active_pre_booking?.id || null
+                        });
 
-                    if (!error && data && data.assignment) {
-                        newAssignment.id = data.assignment.id;
-                        rpcSuccess = true;
+                        if (!assignErr && assignRes && assignRes.assignment) {
+                            newAssignment.id = assignRes.assignment.id;
+                            rpcSuccess = true;
+                        }
                     }
                 } catch (dbErr) {
                     // Table/RPC fallback
@@ -1015,7 +1083,8 @@ export default function AdminRentAgreement() {
                     p_validity_months: currentConfig.validity_months || '11 Months',
                     p_notice_period_days: currentConfig.notice_period_days || '30 Days prior written notice',
                     p_jurisdiction_city: currentConfig.jurisdiction_city || 'Local City Court Jurisdiction',
-                    p_signatory_name: currentConfig.signatory_name || `${currentHostel?.name || 'Property'} Manager`
+                    p_signatory_name: currentConfig.signatory_name || `${currentHostel?.name || 'Property'} Manager`,
+                    p_early_checkout_penalty_amount: currentConfig.early_checkout_penalty_amount || 0
                 });
 
                 if (!error && data && data.success) {
@@ -1299,6 +1368,21 @@ export default function AdminRentAgreement() {
 
                                 <div>
                                     <label className="block text-xs font-[1000] text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                        <Scale size={14} className="text-orange-500" /> Early Checkout Penalty (₹)
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        placeholder="e.g. 2500"
+                                        value={currentConfig.early_checkout_penalty_amount || ''}
+                                        onChange={(e) => handleConfigChange('early_checkout_penalty_amount', e.target.value)}
+                                        className="w-full px-4 py-3 rounded-2xl border border-slate-200 font-bold text-sm text-slate-900 bg-slate-50/60 hover:bg-slate-50 focus:outline-none focus:border-orange-500 focus:bg-white transition-all placeholder:text-slate-400 placeholder:font-medium"
+                                    />
+                                    <p className="text-[10px] text-slate-500 mt-1.5 leading-snug">Fixed amount deducted from security deposit if tenant leaves before agreement expiry.</p>
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-[1000] text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                                         <MapPin size={14} className="text-orange-500" /> Court Jurisdiction City
                                     </label>
                                     <input
@@ -1338,10 +1422,10 @@ export default function AdminRentAgreement() {
                         </div>
 
                         {/* SECTION 2: Numbered Rules & Clauses Manager */}
-                        <div className="bg-white rounded-3xl border border-slate-200/80 p-6 md:p-8 shadow-sm">
-                            <div className="border-b border-slate-100 pb-5 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="bg-white rounded-3xl border border-slate-200/80 p-4 sm:p-6 md:p-8 shadow-sm">
+                            <div className="border-b border-slate-100 pb-5 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
                                 <div>
-                                    <h3 className="font-[1000] text-slate-900 text-lg flex items-center gap-2">
+                                    <h3 className="font-[1000] text-slate-900 text-base sm:text-lg flex flex-wrap items-center gap-2">
                                         Numbered Rules & Conditions (<span className="text-orange-600">{currentClauses.filter(c => c.isActive !== false).length} Active / {currentClauses.length} Total</span>)
                                     </h3>
                                     <p className="text-xs text-slate-500 font-medium mt-1">
@@ -1350,7 +1434,7 @@ export default function AdminRentAgreement() {
                                 </div>
                                 <button
                                     onClick={() => setIsAddModalOpen(true)}
-                                    className="flex items-center justify-center gap-2.5 px-6 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-lg shadow-slate-900/15 transition-all shrink-0 cursor-pointer"
+                                    className="flex items-center justify-center gap-2.5 px-5 py-2.5 sm:px-6 sm:py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm shadow-lg shadow-slate-900/15 transition-all shrink-0 cursor-pointer w-full sm:w-auto"
                                 >
                                     <Plus size={18} />
                                     Add New Rule Point
@@ -1697,6 +1781,11 @@ export default function AdminRentAgreement() {
                                                 <div>
                                                     <label className="block text-slate-500 font-bold mb-1 text-[11px] sm:text-xs flex flex-wrap items-center justify-between gap-1">
                                                         <span>Select Floor:</span>
+                                                        {foundStudent?.active_pre_booking && (
+                                                            <span className="text-[10px] text-amber-700 font-bold flex items-center gap-1">
+                                                                <Lock size={10} className="text-amber-600 shrink-0" /> Locked to Selection
+                                                            </span>
+                                                        )}
                                                     </label>
                                                     <select
                                                         value={allocFloorId}
@@ -1704,7 +1793,7 @@ export default function AdminRentAgreement() {
                                                             setAllocFloorId(e.target.value);
                                                             setAllocRoomId('');
                                                         }}
-                                                        disabled={!allocHostelId || allocFloors.length === 0}
+                                                        disabled={!!foundStudent?.active_pre_booking || !allocHostelId || allocFloors.length === 0}
                                                         className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs focus:outline-none focus:border-orange-500 bg-white cursor-pointer disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed shadow-2xs transition-all truncate"
                                                     >
                                                         <option value="">Choose Floor...</option>
@@ -1719,11 +1808,16 @@ export default function AdminRentAgreement() {
                                                 <div>
                                                     <label className="block text-slate-500 font-bold mb-1 text-[11px] sm:text-xs flex flex-wrap items-center justify-between gap-1">
                                                         <span>Select Room:</span>
+                                                        {foundStudent?.active_pre_booking && (
+                                                            <span className="text-[10px] text-amber-700 font-bold flex items-center gap-1">
+                                                                <Lock size={10} className="text-amber-600 shrink-0" /> Locked to Selection
+                                                            </span>
+                                                        )}
                                                     </label>
                                                     <select
                                                         value={allocRoomId}
                                                         onChange={(e) => handleRoomSelect(e.target.value)}
-                                                        disabled={!allocFloorId}
+                                                        disabled={!!foundStudent?.active_pre_booking || !allocFloorId}
                                                         className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs focus:outline-none focus:border-orange-500 bg-white cursor-pointer disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed shadow-2xs transition-all truncate"
                                                     >
                                                         <option value="">Choose Room (Or Keep current: {foundStudent.room_number || 'Unassigned'})...</option>
@@ -1835,6 +1929,54 @@ export default function AdminRentAgreement() {
                                             </div>
                                         </div>
 
+                                        {/* Overlap Warnings & Acknowledgements */}
+                                        {(sameHostelOverlap || externalHostelOverlap) && (
+                                            <div className="bg-white p-3.5 sm:p-5 rounded-xl sm:rounded-2xl border border-red-200 shadow-2xs space-y-3 sm:space-y-4">
+                                                <h5 className="font-[1000] text-red-600 text-xs uppercase tracking-wider flex items-center gap-1.5 border-b border-red-100 pb-2">
+                                                    <AlertTriangle size={15} className="shrink-0" />
+                                                    <span>Action Required: Active Agreement Overlap Detected</span>
+                                                </h5>
+                                                
+                                                {sameHostelOverlap && (
+                                                    <div className="flex flex-col gap-2 p-3 bg-red-50 rounded-lg border border-red-100">
+                                                        <p className="text-xs font-bold text-red-900 leading-relaxed">
+                                                            <strong className="uppercase">Same Hostel Amendment:</strong> {foundStudent.full_name} already has an active rent agreement in this hostel. Creating a new agreement will <strong className="underline">supersede the existing one</strong> and carry forward the remaining tenure (valid until {formatDateDisplay(sameHostelOverlap.valid_until)}). This is treated as a room transfer/amendment.
+                                                        </p>
+                                                        <label className="flex items-start gap-2 mt-1 cursor-pointer">
+                                                            <input 
+                                                                type="checkbox" 
+                                                                checked={isSameHostelAck}
+                                                                onChange={(e) => setIsSameHostelAck(e.target.checked)}
+                                                                className="mt-0.5 rounded text-red-600 focus:ring-red-500 bg-white border-red-300 w-4 h-4"
+                                                            />
+                                                            <span className="text-xs font-bold text-red-800">
+                                                                I acknowledge that this action will replace the current active agreement and generate an amended digital contract.
+                                                            </span>
+                                                        </label>
+                                                    </div>
+                                                )}
+
+                                                {externalHostelOverlap && (
+                                                    <div className="flex flex-col gap-2 p-3 bg-amber-50 rounded-lg border border-amber-200">
+                                                        <p className="text-xs font-bold text-amber-900 leading-relaxed">
+                                                            <strong className="uppercase">Cross-Hostel Transfer:</strong> {foundStudent.full_name} already has an active agreement in <strong className="text-amber-700">{externalHostelOverlap.hostel_name}</strong>. Proceeding will create a new agreement here, but they must manually initiate a Checkout / Notice Period in the other hostel portal.
+                                                        </p>
+                                                        <label className="flex items-start gap-2 mt-1 cursor-pointer">
+                                                            <input 
+                                                                type="checkbox" 
+                                                                checked={isExternalHostelAck}
+                                                                onChange={(e) => setIsExternalHostelAck(e.target.checked)}
+                                                                className="mt-0.5 rounded text-amber-600 focus:ring-amber-500 bg-white border-amber-300 w-4 h-4"
+                                                            />
+                                                            <span className="text-xs font-bold text-amber-800">
+                                                                I acknowledge that this student has another active agreement and I still want to proceed with assigning this new agreement.
+                                                            </span>
+                                                        </label>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+
                                         {/* Action Bar (Solid Orange Button) */}
                                         <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-1">
                                             <button
@@ -1880,10 +2022,9 @@ export default function AdminRentAgreement() {
                                     </div>
                                 ) : (
                                     <>
-
-                                        {/* DESKTOP TABLE VIEW (md and up) */}
-                                        <div className="hidden md:block overflow-x-auto">
-                                            <table className="w-full text-left border-collapse">
+                                        {/* DESKTOP TABLE VIEW (lg and up) */}
+                                        <div className="hidden lg:block overflow-x-auto">
+                                            <table className="w-full text-left border-collapse min-w-[950px]">
                                                 <thead>
                                                     <tr className="border-b border-slate-200 text-[11px] font-[1000] uppercase text-slate-400 tracking-wider">
                                                         <th className="pb-4 pl-3">Student & Aava ID</th>
@@ -2023,69 +2164,77 @@ export default function AdminRentAgreement() {
                                             </table>
                                         </div>
 
-                                        {/* MOBILE & TABLET CARD VIEW (below md) */}
-                                        <div className="block md:hidden space-y-4">
+                                        {/* MOBILE & TABLET CARD VIEW (below lg) */}
+                                        <div className="block lg:hidden space-y-3.5">
                                             {paginatedAssigned.map((item) => (
-                                                <div key={item.id} className="bg-slate-50/90 rounded-2xl border border-slate-200/90 p-4 space-y-3.5 shadow-xs">
-                                                    <div className="flex items-start justify-between gap-3 border-b border-slate-200/60 pb-3">
-                                                        <div>
-                                                            <h4 className="font-[1000] text-slate-900 text-base">{item.full_name}</h4>
+                                                <div key={item.id} className="bg-white rounded-2xl border border-slate-200/90 p-3.5 space-y-3 shadow-xs">
+                                                    {/* Header: Student Name & ID Badges */}
+                                                    <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
+                                                        <div className="min-w-0">
+                                                            <h4 className="font-[1000] text-slate-900 text-sm sm:text-base truncate">{item.full_name}</h4>
                                                             <div className="flex items-center gap-1.5 mt-1">
-                                                                <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-200/80 text-slate-800 font-[1000] text-[10px]">
+                                                                <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-[1000] text-[10px]">
                                                                     {item.aava_id}
                                                                 </span>
-                                                                {item.booking_source === 'Prebooking' || item.prebooking_id ? (
-                                                                    <span className="inline-block px-2 py-0.5 rounded-md bg-purple-100 text-purple-700 font-extrabold text-[9px] border border-purple-200">
-                                                                        Prebooking
-                                                                    </span>
-                                                                ) : (
-                                                                    <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 font-extrabold text-[9px] border border-emerald-200">
-                                                                        Direct Entry
-                                                                    </span>
-                                                                )}
                                                             </div>
                                                         </div>
-                                                        <div className="flex flex-col items-end gap-1.5 shrink-0">
+
+                                                        {/* Main Status Badge & Source Badge below it */}
+                                                        <div className="shrink-0 flex flex-col items-end gap-1 text-right">
                                                             {item.status === 'Signed & Verified' ? (
-                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] border border-emerald-200">
-                                                                    <CheckCircle2 size={12} className="text-emerald-600" />
-                                                                    Signed & Verified
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px] border border-emerald-200">
+                                                                    <CheckCircle2 size={12} className="text-emerald-500" />
+                                                                    Signed
                                                                 </span>
                                                             ) : item.status === 'Pending Verification' ? (
-                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px] border border-amber-200">
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 font-bold text-[10px] border border-amber-200">
                                                                     <Clock size={12} className="text-amber-600" />
-                                                                    Pending Verification
+                                                                    Pending
                                                                 </span>
                                                             ) : item.status === 'Rejected' ? (
-                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px] border border-rose-200">
-                                                                    <ShieldAlert size={12} className="text-rose-600" />
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold text-[10px] border border-rose-200">
+                                                                    <ShieldAlert size={12} className="text-rose-500" />
                                                                     Rejected
                                                                 </span>
                                                             ) : item.status === 'Expired' || item.early_checkout_reason ? (
-                                                                <div className="text-right">
-                                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px] border border-rose-300">
-                                                                        <XCircle size={12} className="text-rose-600" />
-                                                                        Expired {item.early_checkout_reason ? '(Left Early)' : ''}
-                                                                    </span>
-                                                                    {item.early_checkout_reason && (
-                                                                        <span className="text-[9px] text-rose-600 font-extrabold block mt-0.5 max-w-[150px] leading-tight">
-                                                                            {item.early_checkout_reason}
-                                                                        </span>
-                                                                    )}
-                                                                </div>
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold text-[10px] border border-rose-200">
+                                                                    <XCircle size={12} className="text-rose-500" />
+                                                                    Expired
+                                                                </span>
                                                             ) : (
-                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold text-[10px] border border-slate-200">
-                                                                    <Clock size={12} className="text-slate-500" />
-                                                                    Pending Signature
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold text-[10px] border border-slate-200">
+                                                                    <Clock size={12} className="text-slate-400" />
+                                                                    Pending
                                                                 </span>
                                                             )}
 
-                                                            {/* AI ID Audit Pill in Mobile Header */}
+                                                            {/* Direct Entry / Prebooking Badge just below Status */}
+                                                            {item.booking_source === 'Prebooking' || item.prebooking_id ? (
+                                                                <span className="inline-block px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 font-extrabold text-[9px] border border-purple-200">
+                                                                    Prebooking
+                                                                </span>
+                                                            ) : (
+                                                                <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-extrabold text-[9px] border border-emerald-200">
+                                                                    Direct Entry
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Expired Reason & AI Audit Pills Row if available */}
+                                                    {(item.early_checkout_reason || item.id_proof_url || item.ai_verification_status) && (
+                                                        <div className="flex items-center justify-between gap-2 flex-wrap text-[10px] bg-slate-50 p-2 rounded-xl border border-slate-100">
+                                                            {item.early_checkout_reason ? (
+                                                                <span className="text-rose-600 font-bold leading-tight flex items-center gap-1">
+                                                                    <AlertCircle size={12} /> Left early ({item.early_checkout_reason})
+                                                                </span>
+                                                            ) : <span className="text-slate-400 font-medium">Identity & Audit Status</span>}
+
                                                             {item.ai_verification_status === 'APPROVED' ? (
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => setSelectedKycModal({ isOpen: true, item })}
-                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-extrabold text-[9px] border border-emerald-200 transition-colors cursor-pointer"
+                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[9px] border border-emerald-200 cursor-pointer ml-auto"
                                                                 >
                                                                     <ShieldCheck size={11} /> AI Approved ({item.ai_verification_score != null ? `${item.ai_verification_score}%` : 'Admin'})
                                                                 </button>
@@ -2093,7 +2242,7 @@ export default function AdminRentAgreement() {
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => setSelectedKycModal({ isOpen: true, item })}
-                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 font-extrabold text-[9px] border border-rose-200 transition-colors cursor-pointer"
+                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-extrabold text-[9px] border border-rose-200 cursor-pointer ml-auto"
                                                                 >
                                                                     <ShieldAlert size={11} /> AI Rejected ({item.ai_verification_score != null ? `${item.ai_verification_score}%` : '0%'})
                                                                 </button>
@@ -2101,65 +2250,66 @@ export default function AdminRentAgreement() {
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => setSelectedKycModal({ isOpen: true, item })}
-                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 font-extrabold text-[9px] border border-amber-200 transition-colors cursor-pointer"
+                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold text-[9px] border border-amber-200 cursor-pointer ml-auto"
                                                                 >
                                                                     <ShieldAlert size={11} /> Needs Review ({item.ai_verification_score != null ? `${item.ai_verification_score}%` : 'Pending'})
                                                                 </button>
                                                             ) : null}
                                                         </div>
-                                                    </div>
+                                                    )}
 
+                                                    {/* 2x2 Details Grid */}
                                                     <div className="grid grid-cols-2 gap-2 text-xs">
-                                                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/60">
-                                                            <span className="text-[10px] font-bold text-slate-400 block uppercase">Room</span>
-                                                            <span className="font-[1000] text-slate-900">{item.room_number}</span>
+                                                        <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-100">
+                                                            <span className="text-[9px] font-bold text-slate-400 block uppercase tracking-wider">Room</span>
+                                                            <span className="font-[1000] text-slate-900 text-xs">Room {item.room_number}</span>
                                                         </div>
-                                                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/60">
-                                                            <span className="text-[10px] font-bold text-slate-400 block uppercase">Agreed Rent</span>
-                                                            <span className="font-[1000] text-orange-600">
+                                                        <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-100">
+                                                            <span className="text-[9px] font-bold text-slate-400 block uppercase tracking-wider">Agreed Rent</span>
+                                                            <span className="font-[1000] text-orange-600 text-xs">
                                                                 {item.rent_amount && item.rent_amount !== 'N/A' 
                                                                     ? item.rent_amount 
                                                                     : (item.monthly_rent ? `₹${Number(item.monthly_rent).toLocaleString()}` : 'N/A')}
                                                             </span>
                                                         </div>
-                                                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/60">
-                                                            <span className="text-[10px] font-bold text-slate-400 block uppercase">Start Date</span>
-                                                            <span className="font-bold text-slate-900">{item.start_date || item.assigned_at}</span>
+                                                        <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-100">
+                                                            <span className="text-[9px] font-bold text-slate-400 block uppercase tracking-wider">Start Date</span>
+                                                            <span className="font-bold text-slate-800 text-[11px]">{item.start_date || item.assigned_at}</span>
                                                         </div>
-                                                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/60">
-                                                            <span className="text-[10px] font-bold text-slate-400 block uppercase">Valid Until</span>
-                                                            <span className="font-bold text-slate-900">{item.valid_until}</span>
+                                                        <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-100">
+                                                            <span className="text-[9px] font-bold text-slate-400 block uppercase tracking-wider">Valid Until</span>
+                                                            <span className="font-bold text-slate-800 text-[11px]">{item.valid_until}</span>
                                                         </div>
                                                     </div>
 
                                                     {/* Mobile Actions Toolbar */}
-                                                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/60">
+                                                    <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
                                                         <button
                                                             type="button"
                                                             onClick={() => {
                                                                 setSelectedPreviewAgreement(item);
                                                                 setIsPreviewModalOpen(true);
                                                             }}
-                                                            className="flex-1 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-98"
+                                                            className="flex-1 py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow-xs active:scale-95"
                                                         >
-                                                            <Eye size={14} /> View Copy
+                                                            <Eye size={14} /> <span>View Copy</span>
                                                         </button>
 
                                                         <button
                                                             type="button"
                                                             onClick={() => setSelectedKycModal({ isOpen: true, item })}
-                                                            className="flex-1 py-2.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-98"
+                                                            className="flex-1 py-2 px-3 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 font-bold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow-xs active:scale-95"
                                                         >
-                                                            <ShieldCheck size={14} /> AI Audit
+                                                            <ShieldCheck size={14} /> <span>AI Audit</span>
                                                         </button>
 
                                                         <button
                                                             type="button"
                                                             onClick={() => handleRevokeAssignment(item.id)}
-                                                            className="p-2.5 rounded-xl text-red-600 bg-red-50 hover:bg-red-100 transition-colors cursor-pointer border border-red-200/60"
+                                                            className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 shrink-0 cursor-pointer active:scale-95"
                                                             title="Revoke Link"
                                                         >
-                                                            <Trash2 size={16} />
+                                                            <Trash2 size={15} />
                                                         </button>
                                                     </div>
                                                 </div>
@@ -2333,31 +2483,31 @@ export default function AdminRentAgreement() {
                                 onClick={() => setSelectedKycModal({ isOpen: false, item: null })}
                                 className="fixed inset-0 top-0 left-0 right-0 bottom-0 w-screen h-screen bg-slate-900/80 backdrop-blur-sm animate-in fade-in duration-200 m-0 cursor-pointer"
                             />
-                            <div className="relative z-10 bg-white rounded-3xl p-6 max-w-2xl w-full shadow-2xl space-y-5 border border-slate-200 my-auto">
-                                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-10 h-10 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center">
-                                            <ShieldCheck size={20} />
+                            <div className="relative z-10 bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 max-w-2xl w-[94%] sm:w-full shadow-2xl space-y-3.5 sm:space-y-5 border border-slate-200 my-auto max-h-[90vh] overflow-y-auto custom-scrollbar">
+                                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 sm:pb-3">
+                                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center shrink-0">
+                                            <ShieldCheck size={18} className="sm:w-5 sm:h-5" />
                                         </div>
-                                        <div>
-                                            <h3 className="font-[1000] text-slate-900 text-base">Aadhaar & Identity Verification Audit</h3>
-                                            <p className="text-xs text-slate-500 font-medium">{selectedKycModal.item.full_name} ({selectedKycModal.item.aava_id})</p>
+                                        <div className="min-w-0">
+                                            <h3 className="font-[1000] text-slate-900 text-xs sm:text-base leading-snug truncate">Aadhaar & Identity Verification Audit</h3>
+                                            <p className="text-[10px] sm:text-xs text-slate-500 font-medium truncate">{selectedKycModal.item.full_name} ({selectedKycModal.item.aava_id})</p>
                                         </div>
                                     </div>
                                     <button
                                         onClick={() => setSelectedKycModal({ isOpen: false, item: null })}
-                                        className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+                                        className="p-1.5 sm:p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer shrink-0"
                                     >
-                                        <X size={18} />
+                                        <X size={16} className="sm:w-5 sm:h-5" />
                                     </button>
                                 </div>
 
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
                                     {/* Uploaded ID Proof Image with Spinner & Fullscreen Trigger */}
                                     <div className="space-y-2 bg-slate-50 p-3 rounded-2xl border border-slate-200 flex flex-col justify-between">
                                         <div>
                                             <div className="flex items-center justify-between mb-2">
-                                                <span className="text-xs font-black uppercase tracking-wider text-slate-600">Uploaded Aadhaar Document</span>
+                                                <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-slate-600">Uploaded Aadhaar Document</span>
                                                 {selectedKycModal.item.id_proof_url && (
                                                     <span className="text-[10px] font-bold text-orange-600 flex items-center gap-1">
                                                         <ZoomIn size={12} /> Expand
@@ -2368,7 +2518,7 @@ export default function AdminRentAgreement() {
                                             {selectedKycModal.item.id_proof_url ? (
                                                 <div 
                                                     onClick={() => setIsFullScreenImageOpen(true)}
-                                                    className="relative w-full h-52 rounded-xl overflow-hidden border border-slate-200 shadow-2xs group cursor-pointer bg-slate-100 flex items-center justify-center"
+                                                    className="relative w-full h-44 sm:h-52 rounded-xl overflow-hidden border border-slate-200 shadow-2xs group cursor-pointer bg-slate-100 flex items-center justify-center"
                                                 >
                                                     {/* Image Loading Spinner */}
                                                     {isKycImageLoading && (
@@ -2383,7 +2533,7 @@ export default function AdminRentAgreement() {
                                                         alt="Uploaded Aadhaar" 
                                                         onLoad={() => setIsKycImageLoading(false)}
                                                         onError={() => setIsKycImageLoading(false)}
-                                                        className={`w-full h-52 object-cover rounded-xl transition-all duration-300 group-hover:scale-105 ${isKycImageLoading ? 'opacity-0' : 'opacity-100'}`} 
+                                                        className={`w-full h-44 sm:h-52 object-cover rounded-xl transition-all duration-300 group-hover:scale-105 ${isKycImageLoading ? 'opacity-0' : 'opacity-100'}`} 
                                                     />
 
                                                     {/* Hover Overlay */}
@@ -2393,7 +2543,7 @@ export default function AdminRentAgreement() {
                                                     </div>
                                                 </div>
                                             ) : (
-                                                <div className="h-52 flex items-center justify-center bg-slate-100 rounded-xl text-slate-400 text-xs font-bold">
+                                                <div className="h-44 sm:h-52 flex items-center justify-center bg-slate-100 rounded-xl text-slate-400 text-xs font-bold">
                                                     No document image available
                                                 </div>
                                             )}
@@ -2404,9 +2554,9 @@ export default function AdminRentAgreement() {
                                     </div>
 
                                     {/* AI Audit & Mismatch Report */}
-                                    <div className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200 flex flex-col justify-between">
+                                    <div className="space-y-3 bg-slate-50 p-3.5 sm:p-4 rounded-2xl border border-slate-200 flex flex-col justify-between">
                                         <div className="space-y-2">
-                                            <span className="text-xs font-black uppercase tracking-wider text-slate-600 block">AI Match Report</span>
+                                            <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-slate-600 block">AI Match Report</span>
                                             
                                             <div className="flex items-center justify-between text-xs font-bold bg-white p-2.5 rounded-xl border border-slate-200">
                                                 <span className="text-slate-500">Confidence Score:</span>
@@ -2452,7 +2602,20 @@ export default function AdminRentAgreement() {
                                                 <>
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleOverrideKycStatus(selectedKycModal.item.id, 'APPROVED')}
+                                                        onClick={() => {
+                                                            setConfirmModalConfig({
+                                                                isOpen: true,
+                                                                title: "Approve Aadhaar Document?",
+                                                                message: `Are you sure you want to approve identity document for ${selectedKycModal.item.full_name}? Verification status will be updated to Signed & Verified.`,
+                                                                confirmText: "Approve ID",
+                                                                cancelText: "Cancel",
+                                                                isDestructive: false,
+                                                                onConfirm: () => {
+                                                                    setConfirmModalConfig(prev => ({ ...prev, isOpen: false }));
+                                                                    handleOverrideKycStatus(selectedKycModal.item.id, 'APPROVED');
+                                                                }
+                                                            });
+                                                        }}
                                                         disabled={updatingKycStatus}
                                                         className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
                                                     >
@@ -2461,7 +2624,20 @@ export default function AdminRentAgreement() {
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleOverrideKycStatus(selectedKycModal.item.id, 'REJECTED')}
+                                                        onClick={() => {
+                                                            setConfirmModalConfig({
+                                                                isOpen: true,
+                                                                title: "Reject Aadhaar Document?",
+                                                                message: `Are you sure you want to reject identity document for ${selectedKycModal.item.full_name}? The document will be marked as rejected.`,
+                                                                confirmText: "Reject ID",
+                                                                cancelText: "Cancel",
+                                                                isDestructive: true,
+                                                                onConfirm: () => {
+                                                                    setConfirmModalConfig(prev => ({ ...prev, isOpen: false }));
+                                                                    handleOverrideKycStatus(selectedKycModal.item.id, 'REJECTED');
+                                                                }
+                                                            });
+                                                        }}
                                                         disabled={updatingKycStatus}
                                                         className="flex-1 py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
                                                     >

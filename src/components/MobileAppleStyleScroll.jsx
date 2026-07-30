@@ -236,7 +236,7 @@ export default function MobileAppleStyleScroll() {
   ];
 
   return (
-    <div className="block lg:hidden relative pb-32">
+    <div className="block md:hidden relative pb-32">
       {/* 1) STICKY CENTER STAGE (MOCKUPS) */}
       <div className="sticky top-0 h-[100vh] w-full flex items-center justify-center overflow-hidden pointer-events-none z-0">
         <div className="relative w-full h-full flex items-center justify-center p-4">

@@ -16,7 +16,7 @@ export default function ConfirmationModal({
     return (
         <AnimatePresence>
             {isOpen && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+                <div className="fixed inset-0 z-[20000] flex items-center justify-center p-4">
                     {/* Darker premium backdrop */}
                     <motion.div
                         initial={{ opacity: 0 }}
@@ -33,34 +33,34 @@ export default function ConfirmationModal({
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.95, y: 10 }}
                         transition={{ type: "spring", duration: 0.5, bounce: 0.3 }}
-                        className="relative w-full max-w-[400px] bg-white rounded-3xl shadow-[0_20px_50px_-12px_rgba(0,0,0,0.2)] overflow-hidden flex flex-col"
+                        className="relative w-[92%] sm:w-full max-w-[400px] bg-white rounded-2xl sm:rounded-3xl shadow-[0_20px_50px_-12px_rgba(0,0,0,0.2)] overflow-hidden flex flex-col mx-auto"
                     >
                         {/* Content Section */}
-                        <div className="px-8 pt-10 pb-8 flex flex-col items-center text-center">
+                        <div className="px-5 pt-6 pb-5 sm:px-8 sm:pt-8 sm:pb-6 flex flex-col items-center text-center">
                             {/* Animated Icon Ring */}
-                            <div className="relative mb-6">
+                            <div className="relative mb-4 sm:mb-6">
                                 <div className="absolute inset-0 bg-orange-200 rounded-full animate-ping opacity-40"></div>
-                                <div className="relative flex items-center justify-center w-16 h-16 bg-orange-100 text-orange-600 rounded-full shadow-inner ring-8 ring-orange-50">
-                                    <AlertTriangle strokeWidth={2.5} size={30} />
+                                <div className="relative flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-orange-100 text-orange-600 rounded-full shadow-inner ring-4 sm:ring-8 ring-orange-50">
+                                    <AlertTriangle strokeWidth={2.5} className="w-6 h-6 sm:w-8 sm:h-8" />
                                 </div>
                             </div>
 
-                            <h3 className="text-[22px] font-bold text-slate-800 tracking-tight mb-3">
+                            <h3 className="text-base sm:text-[22px] font-bold text-slate-800 tracking-tight mb-1.5 sm:mb-3">
                                 {title}
                             </h3>
 
-                            <p className="text-[15px] text-slate-500 leading-relaxed px-2">
+                            <p className="text-xs sm:text-[15px] text-slate-500 leading-relaxed px-1 sm:px-2">
                                 {message}
                             </p>
                         </div>
 
-                        {/* Action Bar Section */}
-                        <div className="px-6 py-5 bg-slate-50 border-t border-slate-100 flex items-center gap-3">
+                        {/* Action Bar Section (Strict 2-Column Grid Layout) */}
+                        <div className="px-4 py-3.5 sm:px-6 sm:py-5 bg-slate-50 border-t border-slate-100 grid grid-cols-2 gap-2.5 sm:gap-3 items-center">
                             <button
                                 type="button"
                                 onClick={onClose}
                                 disabled={isLoading}
-                                className="flex-1 px-4 py-3 rounded-2xl font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 transition-all disabled:opacity-50"
+                                className="w-full px-2.5 py-2.5 sm:px-4 sm:py-3 rounded-xl sm:rounded-2xl font-bold text-xs sm:text-sm text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 transition-all disabled:opacity-50 flex items-center justify-center text-center cursor-pointer"
                             >
                                 {cancelText}
                             </button>
@@ -68,12 +68,12 @@ export default function ConfirmationModal({
                                 type="button"
                                 onClick={onConfirm}
                                 disabled={isLoading}
-                                className={`flex-1 px-4 py-3 rounded-2xl font-semibold text-white flex items-center justify-center gap-2 transition-all shadow-lg hover:-translate-y-0.5 disabled:transform-none disabled:opacity-50 ${isDestructive
+                                className={`w-full px-2.5 py-2.5 sm:px-4 sm:py-3 rounded-xl sm:rounded-2xl font-bold text-xs sm:text-sm text-white flex items-center justify-center text-center gap-1.5 sm:gap-2 transition-all shadow-md hover:-translate-y-0.5 disabled:transform-none disabled:opacity-50 cursor-pointer ${isDestructive
                                         ? 'bg-orange-500 hover:bg-orange-600 shadow-orange-500/25'
                                         : 'bg-slate-900 hover:bg-slate-800 shadow-slate-900/25'
                                     }`}
                             >
-                                {isLoading ? <Loader2 size={18} className="animate-spin" /> : confirmText}
+                                {isLoading ? <Loader2 size={16} className="animate-spin" /> : confirmText}
                             </button>
                         </div>
                     </motion.div>
