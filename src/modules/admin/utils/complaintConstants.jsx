@@ -13,26 +13,26 @@ export const ComplaintStatusBadge = ({ status }) => {
     switch (status) {
         case 'Open':
             return (
-                <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-rose-600 bg-rose-50 px-3 py-1.5 rounded-xl border border-rose-100">
-                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span> Open
+                <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-rose-600 bg-rose-50 px-2 py-0.5 rounded-lg border border-rose-100 whitespace-nowrap">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0"></span> Open
                 </span>
             );
         case 'In Progress':
             return (
-                <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-amber-600 bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-100">
-                    <Clock size={12} strokeWidth={3} /> In Progress
+                <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-amber-600 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-100 whitespace-nowrap">
+                    <Clock size={11} strokeWidth={3} className="shrink-0" /> In Progress
                 </span>
             );
         case 'Resolved':
             return (
-                <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-600 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-100">
-                    <CheckCircle2 size={12} strokeWidth={3} /> Resolved
+                <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-100 whitespace-nowrap">
+                    <CheckCircle2 size={11} strokeWidth={3} className="shrink-0" /> Resolved
                 </span>
             );
         case 'Cancelled':
             return (
-                <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-500 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200">
-                    <X size={12} strokeWidth={3} /> Cancelled
+                <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-500 bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200 whitespace-nowrap">
+                    <X size={11} strokeWidth={3} className="shrink-0" /> Cancelled
                 </span>
             );
         default:

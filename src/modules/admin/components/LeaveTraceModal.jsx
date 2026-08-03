@@ -1,42 +1,80 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, CheckCircle2, XCircle, Clock, MapPin, Plane, ShieldCheck, User, Calendar, Loader2 } from 'lucide-react';
+import { X, CheckCircle2, Clock, ShieldCheck, User, Calendar } from 'lucide-react';
 import { supabase } from '@/services/supabase';
 
 export default function LeaveTraceModal({ isOpen, onClose, leave }) {
-    const [admins, setAdmins] = useState({});
-    const [loadingAdmins, setLoadingAdmins] = useState(false);
+    const [reviewers, setReviewers] = useState({});
+    const [loadingReviewers, setLoadingReviewers] = useState(false);
 
     useEffect(() => {
         if (!isOpen || !leave) return;
 
-        const fetchAdmins = async () => {
-            const adminIds = [leave.approved_by, leave.rejected_by, leave.verified_by].filter(Boolean);
-            if (adminIds.length === 0) return;
+        const fetchReviewers = async () => {
+            const userIds = [leave.approved_by, leave.rejected_by, leave.verified_by].filter(Boolean);
+            if (userIds.length === 0) return;
 
-            setLoadingAdmins(true);
+            setLoadingReviewers(true);
             try {
-                const { data, error } = await supabase
-                    .from('admins')
-                    .select('id, name')
-                    .in('id', adminIds);
+                const uniqueIds = [...new Set(userIds)];
+                const map = {};
 
-                if (error) throw error;
-                if (data) {
-                    const adminMap = data.reduce((acc, curr) => {
-                        acc[curr.id] = curr;
-                        return acc;
-                    }, {});
-                    setAdmins(adminMap);
+                // 1. Try RPC first (SECURITY DEFINER, bypasses RLS)
+                const { data: rpcData, error: rpcError } = await supabase.rpc('rpc_get_reviewer_details', {
+                    p_user_ids: uniqueIds
+                });
+
+                if (!rpcError && rpcData && rpcData.length > 0) {
+                    rpcData.forEach(item => {
+                        map[item.user_id] = {
+                            name: item.full_name,
+                            role: item.role_name || 'Staff',
+                            staffId: item.staff_id || null
+                        };
+                    });
+                } else {
+                    // 2. Direct client fallback with correct column names (staff_role, full_name, local_staff_id, name)
+                    const idFilterStr = uniqueIds.join(',');
+                    const [staffRes, adminRes, profileRes] = await Promise.all([
+                        supabase.from('staff_records').select('id, user_id, full_name, local_staff_id, staff_role').or(`user_id.in.(${idFilterStr}),id.in.(${idFilterStr})`),
+                        supabase.from('admins').select('id, name').in('id', uniqueIds),
+                        supabase.from('profiles').select('id, name, role').in('id', uniqueIds)
+                    ]);
+
+                    if (staffRes.data) {
+                        staffRes.data.forEach(s => {
+                            const info = { name: s.full_name, role: s.staff_role || 'Warden', staffId: s.local_staff_id };
+                            if (s.user_id) map[s.user_id] = info;
+                            if (s.id) map[s.id] = info;
+                        });
+                    }
+
+                    if (adminRes.data) {
+                        adminRes.data.forEach(a => {
+                            if (!map[a.id]) {
+                                map[a.id] = { name: a.name, role: 'Admin', staffId: null };
+                            }
+                        });
+                    }
+
+                    if (profileRes.data) {
+                        profileRes.data.forEach(p => {
+                            if (!map[p.id]) {
+                                map[p.id] = { name: p.name, role: p.role ? String(p.role).toUpperCase() : 'STAFF', staffId: null };
+                            }
+                        });
+                    }
                 }
+
+                setReviewers(map);
             } catch (err) {
-                console.error("Error fetching trace admins:", err);
+                console.error("Error fetching trace reviewers:", err);
             } finally {
-                setLoadingAdmins(false);
+                setLoadingReviewers(false);
             }
         };
 
-        fetchAdmins();
+        fetchReviewers();
     }, [isOpen, leave]);
 
     if (!isOpen || !leave) return null;
@@ -58,11 +96,18 @@ export default function LeaveTraceModal({ isOpen, onClose, leave }) {
         }
     };
 
-    const getAdminText = (adminId) => {
-        if (!adminId) return null;
-        if (loadingAdmins) return 'Loading details...';
-        const admin = admins[adminId];
-        return admin ? admin.name : 'System / Unknown Admin';
+    const getReviewerInfo = (userId) => {
+        if (!userId) return null;
+        if (loadingReviewers) return { text: 'Loading details...', subtext: null };
+        const reviewer = reviewers[userId];
+        if (!reviewer) return { text: 'Management / System', subtext: null };
+
+        const text = reviewer.name || 'Management';
+        let subtext = reviewer.role || 'Staff';
+        if (reviewer.staffId) {
+            subtext = `${reviewer.role || 'Warden'} · ${reviewer.staffId}`;
+        }
+        return { text, subtext };
     };
 
     return (
@@ -156,15 +201,25 @@ export default function LeaveTraceModal({ isOpen, onClose, leave }) {
                                 ) : (
                                     <div className="mt-2.5 bg-slate-50/70 p-3 rounded-xl border border-slate-100 shadow-sm">
                                         <div className="flex flex-col gap-2">
-                                            <div className="flex items-start gap-2">
-                                                <div className="w-6 h-6 bg-slate-200 rounded-full flex shrink-0 items-center justify-center p-1">
-                                                    <User size={12} className="text-slate-500" />
-                                                </div>
-                                                <div>
-                                                    <span className="text-slate-400 uppercase tracking-widest text-[8px] font-black block mb-0.5">Reviewed By</span>
-                                                    <p className="text-[11px] font-bold text-slate-700">{getAdminText(leave.rejected_by || leave.approved_by)}</p>
-                                                </div>
-                                            </div>
+                                            {(() => {
+                                                const reviewer = getReviewerInfo(leave.rejected_by || leave.approved_by);
+                                                return reviewer ? (
+                                                    <div className="flex items-start gap-2">
+                                                        <div className="w-6 h-6 bg-indigo-50 rounded-full flex shrink-0 items-center justify-center p-1 border border-indigo-100">
+                                                            <User size={12} className="text-indigo-600" />
+                                                        </div>
+                                                        <div>
+                                                            <span className="text-slate-400 uppercase tracking-widest text-[8px] font-black block mb-0.5">Reviewed By</span>
+                                                            <p className="text-[11px] font-black text-slate-800 leading-none">{reviewer.text}</p>
+                                                            {reviewer.subtext && (
+                                                                <p className="text-[10px] font-extrabold text-indigo-600 font-mono tracking-wider mt-1">
+                                                                    {reviewer.subtext}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                ) : null;
+                                            })()}
 
                                             <div className="flex items-center gap-1.5 mt-0.5">
                                                 <Clock size={12} className="text-slate-400" />
@@ -195,15 +250,25 @@ export default function LeaveTraceModal({ isOpen, onClose, leave }) {
 
                                     {leave.status === 'Verified' ? (
                                         <div className="mt-2.5 bg-emerald-50/40 p-3 rounded-xl border border-emerald-100 shadow-sm flex flex-col gap-2">
-                                            <div className="flex items-start gap-2">
-                                                <div className="w-6 h-6 bg-emerald-100 rounded-full flex shrink-0 items-center justify-center p-1">
-                                                    <CheckCircle2 size={12} className="text-emerald-600" />
-                                                </div>
-                                                <div>
-                                                    <span className="text-emerald-500/80 uppercase tracking-widest text-[8px] font-black block mb-0.5">Scanned By</span>
-                                                    <p className="text-[11px] font-bold text-emerald-800">{getAdminText(leave.verified_by)}</p>
-                                                </div>
-                                            </div>
+                                            {(() => {
+                                                const scanner = getReviewerInfo(leave.verified_by);
+                                                return scanner ? (
+                                                    <div className="flex items-start gap-2">
+                                                        <div className="w-6 h-6 bg-emerald-100 rounded-full flex shrink-0 items-center justify-center p-1">
+                                                            <CheckCircle2 size={12} className="text-emerald-600" />
+                                                        </div>
+                                                        <div>
+                                                            <span className="text-emerald-600/80 uppercase tracking-widest text-[8px] font-black block mb-0.5">Scanned By</span>
+                                                            <p className="text-[11px] font-black text-emerald-900 leading-none">{scanner.text}</p>
+                                                            {scanner.subtext && (
+                                                                <p className="text-[10px] font-extrabold text-emerald-700 font-mono tracking-wider mt-1">
+                                                                    {scanner.subtext}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                ) : null;
+                                            })()}
                                             <div className="flex items-center gap-1.5 mt-0.5">
                                                 <Clock size={12} className="text-emerald-500/70" />
                                                 <span className="text-[11px] font-semibold text-emerald-700">{formatDate(leave.verified_at)}</span>

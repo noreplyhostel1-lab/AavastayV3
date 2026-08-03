@@ -598,7 +598,9 @@ export default function StaffSalary() {
                                             )}
                                             {selectedSlip.previous_arrears > 0 && (
                                                 <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-0.5 sm:gap-2 text-xs sm:text-sm">
-                                                    <span className="font-semibold text-slate-600 leading-tight">Arrears</span>
+                                                    <span className="font-semibold text-slate-600 leading-tight">
+                                                        Arrears {selectedSlip.arrears_months && <span className="text-[10px] text-slate-400 block font-normal leading-tight mt-0.5">{selectedSlip.arrears_months}</span>}
+                                                    </span>
                                                     <span className="font-bold text-slate-900">{formatINR(selectedSlip.previous_arrears)}</span>
                                                 </div>
                                             )}

@@ -1,10 +1,10 @@
 import React from 'react';
-import { Search, X, CheckCircle2, CheckSquare } from 'lucide-react';
+import { Search, X, CheckCircle2, CheckSquare, AlertTriangle } from 'lucide-react';
 
 export default function AttendanceActionStrip({
     searchTerm, setSearchTerm,
     totalActive, studentsLength,
-    isSubmitting,
+    isSubmitting, hasUnsavedChanges,
     setIsMarkAllModalOpen,
     handleSaveAttendance
 }) {
@@ -27,6 +27,12 @@ export default function AttendanceActionStrip({
             </div>
 
             <div className="flex items-center gap-3">
+                {hasUnsavedChanges && (
+                    <div className="px-4 py-2 bg-amber-50 rounded-xl border border-amber-200 flex items-center gap-2">
+                        <AlertTriangle size={14} className="text-amber-600" />
+                        <span className="text-[11px] font-black text-amber-700">Unsaved</span>
+                    </div>
+                )}
                 <div className="px-4 py-2 bg-slate-50 rounded-xl border border-slate-100">
                     <p className="text-[11px] font-black uppercase text-slate-400">Total Valid</p>
                     <p className="text-sm font-bold text-slate-700">{totalActive} Records</p>

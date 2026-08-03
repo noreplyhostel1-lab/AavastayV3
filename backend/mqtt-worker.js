@@ -32,6 +32,58 @@ const client = mqtt.connect(mqttBroker, {
 // ─── State ───────────────────────────────────────────────────────────────────
 let activeHostelsCount = 0;
 const runningTimers = {}; // { hostel_id: { timerId, intervalMs, data } }
+let lastRolloverAt = null; // ISO timestamp of the last successful midnight rollover
+
+// ─── Nightly Auto Check-In Rollover (00:00 IST) ─────────────────────────────
+// Implements LOGIC CONTRACT RULE 3 (see supabase/consolidated_qr_checkin_archi-
+// tecture.sql, SECTION 7): at 00:00 IST every ACTIVE student whose latest scan
+// is 'out' is auto-logged 'in', so the next morning's first scan correctly
+// toggles to 'out'. Runs as a FALLBACK alongside pg_cron (absent on free-tier
+// Supabase); the SQL RPC is idempotent per (student, hostel, IST date), so both
+// can fire safely. A startup catch-up backfills a midnight missed while the
+// worker was down (rows are backdated to 00:00 IST by the RPC).
+
+function istDateString(date = new Date()) {
+    // IST = UTC + 5:30 (fixed offset, no DST): the shifted Date's UTC fields
+    // represent the IST wall clock.
+    return new Date(date.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function msUntilNextMidnightIST() {
+    const now = new Date();
+    const istNow = new Date(now.getTime() + 330 * 60 * 1000);
+    const nextMidnightIST = Date.UTC(
+        istNow.getUTCFullYear(),
+        istNow.getUTCMonth(),
+        istNow.getUTCDate() + 1
+    ) - 330 * 60 * 1000; // epoch ms of the next 00:00 IST
+    return nextMidnightIST - now.getTime();
+}
+
+async function runNightlyRollover(targetDate) {
+    try {
+        const { error } = await supabase.rpc('rpc_nightly_auto_checkin', {
+            p_target_date: targetDate,
+        });
+        if (error) throw error;
+        lastRolloverAt = new Date().toISOString();
+        console.log(`[ROLLOVER] ✅ Auto check-in rollover complete for ${targetDate} (00:00 IST)`);
+    } catch (err) {
+        console.error(`[ROLLOVER] ❌ Rollover failed for ${targetDate}: ${err.message}`);
+    }
+}
+
+function scheduleNightlyRollover() {
+    const delay = msUntilNextMidnightIST();
+    const hours = Math.floor(delay / 3600000);
+    const minutes = Math.floor((delay % 3600000) / 60000);
+    console.log(`[ROLLOVER] ⏰ Next auto check-in rollover in ${hours}h ${minutes}m (00:00 IST)`);
+
+    setTimeout(() => {
+        runNightlyRollover(istDateString()); // the midnight that just passed
+        scheduleNightlyRollover();
+    }, delay);
+}
 
 // ─── 1. Fetch Active Hostel Configurations ──────────────────────────────────
 async function fetchConfiguredHostels() {
@@ -196,6 +248,7 @@ const healthServer = http.createServer((req, res) => {
             service: 'aavastay-mqtt-worker',
             activeDevices: activeHostelsCount,
             mqttConnected: client.connected,
+            lastRollover: lastRolloverAt,
             uptime: Math.floor(process.uptime()),
         }));
     } else {
@@ -216,6 +269,13 @@ client.on('connect', () => {
         console.log('🚀 Aavastay MQTT Worker Running 24x7...');
     });
 });
+
+// ─── Startup: rollover scheduler + catch-up for a missed midnight ───────────
+// Scheduled at module load (independent of the MQTT broker). Catch-up is safe:
+// the RPC is idempotent per (student, hostel, IST date) and skips anyone whose
+// latest scan is no longer 'out'.
+runNightlyRollover(istDateString());
+scheduleNightlyRollover();
 
 client.on('reconnect', () => {
     console.log('[SYS] Reconnecting to MQTT broker...');

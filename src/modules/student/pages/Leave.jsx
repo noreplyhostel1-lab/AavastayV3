@@ -6,6 +6,7 @@ import {
     ArrowRight, Loader2, Plane, QrCode
 } from 'lucide-react';
 import { supabase } from '@/services/supabase';
+import { leaveService } from '@/services/leaveService';
 import QRCode from 'qrcode';
 import Toast from '../../../components/Toast';
 import Pagination from '../../../components/Pagination';
@@ -49,22 +50,14 @@ export default function Leave() {
         if (!tenant?.id) return;
         if (!silent) setHistoryLoading(true);
         try {
-            // Silently run refresh RPC just to be safe
-            await supabase.rpc('rpc_refresh_leave_statuses');
+            const { rows, totalCount } = await leaveService.fetchStudentLeaves({
+                tenantId: tenant.id,
+                page: currentPage,
+                pageSize: itemsPerPage
+            });
 
-            const from = (currentPage - 1) * itemsPerPage;
-            const to = from + itemsPerPage - 1;
-
-            const { data, count, error } = await supabase
-                .from('leave_requests')
-                .select('*', { count: 'exact' })
-                .eq('tenant_id', tenant.id)
-                .order('submitted_at', { ascending: false })
-                .range(from, to);
-
-            if (error) throw error;
-            setLeaves(data || []);
-            setTotalCount(count || 0);
+            setLeaves(rows);
+            setTotalCount(totalCount);
         } catch (err) {
             console.error(err);
         } finally {
@@ -118,19 +111,16 @@ export default function Leave() {
         setToastMsg({ text: '', type: 'success' });
 
         try {
-            // Using the secure RPC which checks for overlap & logic
-            const { data, error } = await supabase.rpc('rpc_apply_for_leave', {
-                p_from_date: fromDate,
-                p_to_date: toDate,
-                p_type: leaveType,
-                p_destination: destination,
-                p_reason: reason,
-                p_guardian_name: guardianName || null,
-                p_guardian_contact: guardianContact || null
+            // Using the secure centralized RPC which checks for overlap & logic
+            const data = await leaveService.applyForLeave({
+                fromDate,
+                toDate,
+                type: leaveType,
+                destination,
+                reason,
+                guardianName,
+                guardianContact
             });
-
-            if (error) throw error;
-            if (data && data.success === false) throw new Error(data.error);
 
             setToastMsg({ text: 'Leave application submitted successfully!', type: 'success' });
             setFromDate('');

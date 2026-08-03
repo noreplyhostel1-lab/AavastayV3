@@ -8,12 +8,14 @@ import { useAdminAuth } from '../../../context/AdminAuthContext';
 import {
     UserCheck, Clock,
     X, Search, QrCode, Phone,
-    Calendar, Loader2, ArrowRight,
-    LayoutGrid, List, MapPin, Building, ShieldCheck
+    Calendar, Loader2,
+    Building, ShieldCheck
 } from 'lucide-react';
-import { useVisitorPasses } from '../hooks/useVisitorPasses';
-import { StatusBadge } from '../utils/visitorPassesComponents';
+import { useVisitorPasses } from '../visitorPasses/useVisitorPasses';
+import VisitorPassCard, { VisitorPassStatusBadge } from '../../../components/VisitorPassCard';
+import Pagination from '../../../components/Pagination';
 import { useAdminNotifications } from '../hooks/useAdminNotifications';
+import VisitorPassTraceTimeline from '../visitorPasses/components/VisitorPassTraceTimeline';
 
 export default function AdminVisitorPasses() {
     const { userName, logout } = useAdminAuth();
@@ -31,7 +33,6 @@ export default function AdminVisitorPasses() {
         viewMode, setViewMode,
         statusFilter, setStatusFilter,
         searchQuery, setSearchQuery,
-        layoutView, setLayoutView,
         toast, setToast,
         selectedPass, setSelectedPass,
         isScannerOpen, setIsScannerOpen,
@@ -39,7 +40,11 @@ export default function AdminVisitorPasses() {
         isUpdating,
         handleUpdateStatus,
         handleScan,
-        filteredPasses
+        filteredPasses,
+        paginatedPasses,
+        currentPage, setCurrentPage,
+        totalPages,
+        filteredCount
     } = useVisitorPasses();
 
     return (
@@ -148,22 +153,6 @@ export default function AdminVisitorPasses() {
                                         ))}
                                     </div>
                                 ) : <div />}
-
-                                {/* Layout Switcher */}
-                                <div className="flex items-center gap-1.5 p-1.5 bg-slate-200/60 rounded-xl shrink-0 self-end sm:self-auto">
-                                    <button
-                                        onClick={() => setLayoutView('card')}
-                                        className={`p-2 rounded-lg transition-all ${layoutView === 'card' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'}`}
-                                    >
-                                        <LayoutGrid size={16} />
-                                    </button>
-                                    <button
-                                        onClick={() => setLayoutView('list')}
-                                        className={`p-2 rounded-lg transition-all ${layoutView === 'list' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'}`}
-                                    >
-                                        <List size={16} />
-                                    </button>
-                                </div>
                             </div>
                         </div>
 
@@ -180,114 +169,30 @@ export default function AdminVisitorPasses() {
                                 <p className="text-sm text-slate-400 font-medium">Try different filters or terms</p>
                             </div>
                         ) : (
-                            <div className={layoutView === 'card' ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" : "flex flex-col gap-4"}>
-                                {filteredPasses.map((pass) => (
-                                    <motion.div
-                                        key={pass.id}
-                                        layout
-                                        initial={{ opacity: 0, scale: 0.95 }}
-                                        animate={{ opacity: 1, scale: 1 }}
-                                        className={`bg-white border flex border-slate-200 hover:border-orange-300 hover:shadow-xl hover:shadow-orange-500/10 transition-all group overflow-hidden relative cursor-pointer ${layoutView === 'card' ? 'flex-col rounded-[1.5rem] p-5' : 'flex-col sm:flex-row items-start sm:items-center justify-between rounded-2xl p-4 sm:p-5'
-                                            }`}
-                                        onClick={() => setSelectedPass(pass)}
-                                    >
-                                        {/* Status Strip Indicator */}
-                                        <div className={`absolute top-0 bottom-0 left-0 w-1.5 ${pass.status === 'Pending' ? 'bg-amber-400' : pass.status === 'Approved' ? 'bg-emerald-400' : pass.status === 'Rejected' ? 'bg-rose-400' : 'bg-slate-400'}`}></div>
+                            <>
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                    {paginatedPasses.map((pass) => (
+                                        <VisitorPassCard
+                                            key={pass.id}
+                                            pass={pass}
+                                            layout="card"
+                                            onSelect={(p) => setSelectedPass(p)}
+                                        />
+                                    ))}
+                                </div>
 
-                                        {layoutView === 'card' ? (
-                                            <>
-                                                <div className="flex justify-between items-start mb-4 ml-2">
-                                                    <div>
-                                                        <h3 className="font-extrabold text-slate-900 text-xl group-hover:text-orange-600 transition-colors">{pass.visitor_name}</h3>
-                                                        <div className="flex items-center gap-1.5 text-slate-500 text-[11px] font-bold uppercase mt-1 tracking-wider">
-                                                            <span className="bg-orange-50 text-orange-600 px-2 py-0.5 rounded-md border border-orange-100">{pass.pass_uid}</span>
-                                                            <span className="mx-0.5">•</span>
-                                                            {pass.relation}
-                                                        </div>
-                                                    </div>
-                                                    <StatusBadge status={pass.status} />
-                                                </div>
-
-                                                <div className="bg-slate-50/80 rounded-xl p-3.5 grid grid-cols-2 gap-4 mb-4 ml-2 border border-slate-100 group-hover:bg-orange-50/50 group-hover:border-orange-100 transition-colors">
-                                                    <div>
-                                                        <p className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1"><MapPin size={10} /> Destination</p>
-                                                        <p className="font-bold text-slate-700 text-sm mt-1 whitespace-nowrap overflow-hidden text-ellipsis leading-tight">
-                                                            {pass.hostel_name}
-                                                        </p>
-                                                        <p className="font-semibold text-slate-500 text-xs leading-tight mt-0.5 max-w-full truncate">{pass.tenant_name}</p>
-                                                        <p className="font-bold text-orange-600 text-[11px] leading-tight mt-0.5">Room {pass.room_number}</p>
-                                                    </div>
-                                                    <div>
-                                                        <p className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1"><Calendar size={10} /> Visit Schedule</p>
-                                                        <p className="font-bold text-slate-900 text-sm mt-1 leading-tight whitespace-nowrap">
-                                                            {new Date(pass.visit_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                                                        </p>
-                                                        <p className="font-bold text-orange-600 text-xs mt-0.5 leading-tight flex items-center gap-1">
-                                                            <Clock size={12} />
-                                                            {pass.check_in_time.substring(0, 5)} - {pass.check_out_time.substring(0, 5)}
-                                                        </p>
-                                                    </div>
-                                                </div>
-
-                                                <div className="mt-auto ml-2 flex items-center justify-between text-xs">
-                                                    <div className="font-bold text-slate-500 flex items-center gap-1.5 p-1.5 px-3 bg-slate-100 rounded-lg">
-                                                        <Phone size={14} className="text-slate-400" /> {pass.visitor_phone}
-                                                    </div>
-                                                    <span className="text-orange-500 font-bold group-hover:text-orange-600 flex items-center gap-1 bg-orange-50 px-3 py-1.5 rounded-lg border border-transparent group-hover:border-orange-200 transition-all">
-                                                        Review <ArrowRight size={14} />
-                                                    </span>
-                                                </div>
-                                            </>
-                                        ) : (
-                                            /* List Layout */
-                                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between w-full ml-3 gap-4">
-                                                <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-                                                    {/* Primary Info */}
-                                                    <div className="sm:col-span-4">
-                                                        <div className="flex items-center gap-2 mb-1">
-                                                            <h3 className="font-extrabold text-slate-900 text-lg sm:text-base group-hover:text-orange-600 transition-colors truncate">{pass.visitor_name}</h3>
-                                                            <span className="bg-orange-50 text-orange-600 px-1.5 py-0.5 rounded-md border border-orange-100 text-[10px] font-bold uppercase tracking-wider">{pass.pass_uid}</span>
-                                                        </div>
-                                                        <div className="flex items-center gap-1.5 text-slate-500 text-xs font-bold uppercase">
-                                                            <span>{pass.relation}</span>
-                                                            <span className="mx-0.5">•</span>
-                                                            <Phone size={12} /> {pass.visitor_phone}
-                                                        </div>
-                                                    </div>
-
-                                                    {/* Destination Info */}
-                                                    <div className="sm:col-span-4 bg-slate-50 sm:bg-transparent p-2 sm:p-0 rounded-lg -ml-1 sm:ml-0">
-                                                        <p className="font-bold text-slate-900 text-sm truncate">{pass.hostel_name}</p>
-                                                        <p className="text-xs font-semibold text-slate-500 flex items-center gap-1 mt-0.5">
-                                                            <span className="truncate">{pass.tenant_name}</span>
-                                                            <span className="text-slate-300">|</span>
-                                                            <span className="text-orange-600 font-bold whitespace-nowrap">Room {pass.room_number}</span>
-                                                        </p>
-                                                    </div>
-
-                                                    {/* Timing Info */}
-                                                    <div className="sm:col-span-4 bg-slate-50 sm:bg-transparent p-2 sm:p-0 rounded-lg -ml-1 sm:ml-0">
-                                                        <p className="font-bold text-slate-900 text-sm">
-                                                            {new Date(pass.visit_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
-                                                        </p>
-                                                        <p className="text-xs font-bold text-slate-500 mt-0.5">
-                                                            {pass.check_in_time.substring(0, 5)} - {pass.check_out_time.substring(0, 5)}
-                                                        </p>
-                                                    </div>
-                                                </div>
-
-                                                {/* Action & Status */}
-                                                <div className="flex flex-row-reverse sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-3 w-full sm:w-auto mt-2 sm:mt-0 pt-3 sm:pt-0 border-t sm:border-0 border-slate-100">
-                                                    <StatusBadge status={pass.status} />
-                                                    <button className="text-orange-600 sm:text-orange-500 font-bold flex items-center gap-1 text-xs sm:opacity-0 sm:-translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all bg-orange-50 sm:bg-transparent px-3 py-1.5 sm:p-0 rounded-lg">
-                                                        Review <ArrowRight size={14} />
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        )}
-                                    </motion.div>
-                                ))}
-                            </div>
+                                {filteredCount > 0 && (
+                                    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm">
+                                        <Pagination
+                                            currentPage={currentPage}
+                                            totalPages={totalPages}
+                                            onPageChange={setCurrentPage}
+                                            itemsPerPage={10}
+                                            totalItems={filteredCount}
+                                        />
+                                    </div>
+                                )}
+                            </>
                         )}
                     </div>
                 </main>
@@ -323,7 +228,7 @@ export default function AdminVisitorPasses() {
                                 <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 bg-slate-50 p-3 sm:p-4 border border-slate-100 rounded-2xl">
                                     <div>
                                         <p className="text-[10px] sm:text-xs font-bold uppercase text-slate-400 mb-1.5 flex items-center gap-1"><Clock size={12} /> Pass Status</p>
-                                        <StatusBadge status={selectedPass.status} />
+                                        <VisitorPassStatusBadge status={selectedPass.status} />
                                     </div>
                                     <div className="sm:text-right border-t sm:border-t-0 sm:border-l border-slate-200 pt-3 sm:pt-0 sm:pl-4">
                                         <p className="text-[10px] sm:text-xs font-bold uppercase text-slate-400 mb-1">{selectedPass.doc_type}</p>
@@ -388,18 +293,7 @@ export default function AdminVisitorPasses() {
                                     </div>
                                 )}
 
-                                {selectedPass.status !== 'Pending' && selectedPass.verified_by_name && (
-                                    <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl flex items-center justify-between">
-                                        <div>
-                                            <p className="text-[10px] font-bold text-slate-500 uppercase flex items-center gap-1.5"><ShieldCheck size={14} className="text-slate-400" /> Action Taken By</p>
-                                            <p className="text-sm font-black text-slate-800 mt-0.5">{selectedPass.verified_by_name}</p>
-                                        </div>
-                                        <div className="text-right">
-                                            <p className="text-[10px] font-bold text-slate-400 uppercase">Staff ID</p>
-                                            <p className="font-mono text-slate-700 font-bold bg-white px-2 py-0.5 rounded-md border border-slate-200 text-xs mt-0.5">{selectedPass.verified_by_staff_id}</p>
-                                        </div>
-                                    </div>
-                                )}
+                                <VisitorPassTraceTimeline pass={selectedPass} />
 
                                 {selectedPass.status === 'Pending' && (
                                     <div className="space-y-2 pt-2 border-t border-slate-100">

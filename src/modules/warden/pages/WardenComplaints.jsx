@@ -66,7 +66,10 @@ export default function WardenComplaints() {
         toast,
         setToast,
         handleUpdateStatus,
-        openUpdateModal
+        openUpdateModal,
+        assignedHostels,
+        selectedHostelId,
+        setSelectedHostelId,
     } = useWardenComplaints();
 
     const tabsToRender = viewMode === 'active' ? TABS_ACTIVE_MODE : TABS_HISTORY_MODE;
@@ -116,25 +119,41 @@ export default function WardenComplaints() {
                         </p>
                     </div>
 
-                    <div className="relative z-10 w-full md:w-auto bg-slate-100/70 dark:bg-slate-800/70 p-1 sm:p-1.5 rounded-full flex items-center shadow-inner border border-slate-200/50 dark:border-slate-700/50">
-                        <button
-                            onClick={() => setViewMode('active')}
-                            className={`flex-1 md:flex-none px-4 sm:px-6 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all duration-300 ${viewMode === 'active'
-                                ? 'text-orange-600 dark:text-orange-400 bg-white dark:bg-slate-900 shadow-sm'
-                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-                                }`}
-                        >
-                            Active Issues
-                        </button>
-                        <button
-                            onClick={() => setViewMode('history')}
-                            className={`flex-1 md:flex-none px-4 sm:px-6 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all duration-300 ${viewMode === 'history'
-                                ? 'text-slate-900 dark:text-white bg-white dark:bg-slate-900 shadow-sm'
-                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-                                }`}
-                        >
-                            Past Records
-                        </button>
+                    <div className="relative z-10 w-full md:w-auto flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+                        <div className="relative z-10 w-full md:w-auto bg-slate-100/70 dark:bg-slate-800/70 p-1 sm:p-1.5 rounded-full flex items-center shadow-inner border border-slate-200/50 dark:border-slate-700/50">
+                            <button
+                                onClick={() => setViewMode('active')}
+                                className={`flex-1 md:flex-none px-4 sm:px-6 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all duration-300 ${viewMode === 'active'
+                                    ? 'text-orange-600 dark:text-orange-400 bg-white dark:bg-slate-900 shadow-sm'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                                    }`}
+                            >
+                                Active Issues
+                            </button>
+                            <button
+                                onClick={() => setViewMode('history')}
+                                className={`flex-1 md:flex-none px-4 sm:px-6 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all duration-300 ${viewMode === 'history'
+                                    ? 'text-slate-900 dark:text-white bg-white dark:bg-slate-900 shadow-sm'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                                    }`}
+                            >
+                                Past Records
+                            </button>
+                        </div>
+                        
+                        {/* Hostel Selector */}
+                        {assignedHostels.length > 1 && (
+                            <select
+                                value={selectedHostelId || ''}
+                                onChange={(e) => setSelectedHostelId(e.target.value)}
+                                className="w-full sm:w-64 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl py-2.5 px-4 text-slate-900 dark:text-white font-semibold focus:border-orange-500 focus:bg-white dark:focus:bg-slate-900 outline-none transition-colors"
+                            >
+                                <option value="">All Hostels</option>
+                                {assignedHostels.map(h => (
+                                    <option key={h.id} value={h.id}>{h.name}</option>
+                                ))}
+                            </select>
+                        )}
                     </div>
                 </div>
 
@@ -142,7 +161,7 @@ export default function WardenComplaints() {
                 <div className="hidden sm:grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
                     <div className="col-span-2 lg:col-span-1 bg-white dark:bg-slate-900 rounded-[1.25rem] sm:rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col justify-center transition-colors">
                         <span className="text-slate-500 dark:text-slate-400 font-bold uppercase tracking-widest text-[10px] sm:text-xs mb-1">Total {viewMode === 'active' ? 'Issues' : 'Records'}</span>
-                        <span className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">{stats.total}</span>
+                        <span className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">{viewMode === 'active' ? (stats.open + (stats.in_progress || stats.inProgress || 0)) : (stats.resolved + stats.cancelled)}</span>
                     </div>
                     <div className={`${viewMode === 'active' ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-100 dark:border-rose-900/40' : 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-100 dark:border-emerald-900/40'} rounded-[1.25rem] sm:rounded-3xl p-5 sm:p-6 shadow-sm border flex flex-col justify-center transition-colors`}>
                         <span className={`${viewMode === 'active' ? 'text-rose-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'} font-bold uppercase tracking-widest text-[10px] sm:text-xs mb-1`}>{viewMode === 'active' ? 'Open Issues' : 'Resolved'}</span>
@@ -150,7 +169,7 @@ export default function WardenComplaints() {
                     </div>
                     <div className={`${viewMode === 'active' ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-100 dark:border-amber-900/40' : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800'} rounded-[1.25rem] sm:rounded-3xl p-5 sm:p-6 shadow-sm border flex flex-col justify-center transition-colors`}>
                         <span className={`${viewMode === 'active' ? 'text-amber-700 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'} font-bold uppercase tracking-widest text-[10px] sm:text-xs mb-1`}>{viewMode === 'active' ? 'In Progress' : 'Cancelled'}</span>
-                        <span className={`text-3xl sm:text-4xl font-black ${viewMode === 'active' ? 'text-amber-800 dark:text-amber-300' : 'text-slate-800 dark:text-slate-200'}`}>{viewMode === 'active' ? stats.inProgress : stats.cancelled}</span>
+                        <span className={`text-3xl sm:text-4xl font-black ${viewMode === 'active' ? 'text-amber-800 dark:text-amber-300' : 'text-slate-800 dark:text-slate-200'}`}>{viewMode === 'active' ? (stats.in_progress || stats.inProgress || 0) : stats.cancelled}</span>
                     </div>
                 </div>
 
@@ -230,26 +249,29 @@ export default function WardenComplaints() {
                                                 className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl p-4 sm:p-7 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col group relative transition-colors"
                                             >
                                                 {/* Card Header Top Row */}
-                                                <div className="flex items-start justify-between gap-2.5 mb-3 sm:mb-5">
-                                                    <div className="flex items-center gap-2.5 sm:gap-4 min-w-0 flex-1">
-                                                        <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center shrink-0 ${catConfig.bg} ${catConfig.color}`}>
-                                                            <Icon className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={2.5} />
-                                                        </div>
-                                                        <div className="min-w-0 flex-1">
-                                                            <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
-                                                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md truncate max-w-[120px] sm:max-w-none">
-                                                                    {complaint.complaint_uid || 'ID PENDING'}
-                                                                </span>
-                                                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500 truncate">
-                                                                    {catConfig.label}
-                                                                </span>
-                                                            </div>
-                                                            <p className="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
-                                                                <CalendarClock size={12} className="shrink-0" /> {dateFormatted}
-                                                            </p>
-                                                        </div>
+                                                <div className="grid grid-cols-2 gap-y-4 gap-x-3 mb-4 sm:mb-5 pb-4 border-b border-slate-100 dark:border-slate-800">
+                                                    <div>
+                                                        <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1.5">Complaint No</p>
+                                                        <span className="text-[10px] font-black uppercase tracking-widest text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-md">
+                                                            {complaint.complaint_uid || 'ID PENDING'}
+                                                        </span>
                                                     </div>
-                                                    <StatusBadge status={complaint.status} />
+                                                    <div>
+                                                        <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1.5">Category</p>
+                                                        <span className={`text-[10px] font-black uppercase tracking-widest ${catConfig.color}`}>
+                                                            {catConfig.label}
+                                                        </span>
+                                                    </div>
+                                                    <div>
+                                                        <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1">Date</p>
+                                                        <p className="text-xs font-bold text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
+                                                            <CalendarClock size={12} /> {dateFormatted}
+                                                        </p>
+                                                    </div>
+                                                    <div className="flex flex-col items-start">
+                                                        <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1.5">Status</p>
+                                                        <StatusBadge status={complaint.status} />
+                                                    </div>
                                                 </div>
 
                                                 {/* Body */}
@@ -319,25 +341,25 @@ export default function WardenComplaints() {
                                                 </div>
 
                                                 {/* Footer Actions */}
-                                                <div className="flex items-center justify-between gap-2 pt-3.5 sm:pt-5 border-t border-slate-100 dark:border-slate-800">
+                                                <div className="grid grid-cols-2 gap-2.5 pt-3.5 border-t border-slate-100 dark:border-slate-800">
                                                     {complaint.photo_url ? (
                                                         <button
                                                             onClick={() => window.open(supabase.storage.from('complaints_media').getPublicUrl(complaint.photo_url).data.publicUrl, '_blank')}
-                                                            className="text-slate-500 dark:text-slate-400 hover:text-orange-600 dark:hover:text-orange-400 text-[11px] font-bold flex items-center gap-1.5 transition-colors bg-slate-50 dark:bg-slate-800 hover:bg-orange-50 dark:hover:bg-orange-950/40 px-2.5 sm:px-3 py-1.5 rounded-lg shrink-0"
+                                                            className="w-full justify-center text-slate-500 dark:text-slate-400 hover:text-orange-600 dark:hover:text-orange-400 text-[10px] font-bold flex items-center gap-1 transition-colors bg-slate-50 dark:bg-slate-800 hover:bg-orange-50 dark:hover:bg-orange-950/40 px-2 py-2 rounded-lg"
                                                         >
-                                                            <ImagePlus size={14} /> <span className="truncate">View Evidence</span>
+                                                            <ImagePlus size={13} /> <span className="truncate">View Evidence</span>
                                                         </button>
                                                     ) : (
-                                                        <span className="text-slate-300 dark:text-slate-600 text-[11px] font-bold flex items-center gap-1.5 px-2 py-1.5 shrink-0">
-                                                            <ImagePlus size={14} /> No Photo
+                                                        <span className="w-full justify-center text-slate-300 dark:text-slate-600 text-[10px] font-bold flex items-center gap-1 px-2 py-2 bg-slate-50/50 dark:bg-slate-800/50 rounded-lg">
+                                                            <ImagePlus size={13} /> No Photo
                                                         </span>
                                                     )}
 
                                                     <button
                                                         onClick={() => openUpdateModal(complaint)}
-                                                        className="text-orange-600 dark:text-orange-400 hover:text-white bg-orange-50 dark:bg-orange-950/40 hover:bg-orange-500 dark:hover:bg-orange-600 text-xs sm:text-sm font-bold flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl transition-all shrink-0"
+                                                        className="w-full justify-center text-orange-600 dark:text-orange-400 hover:text-white bg-orange-50 dark:bg-orange-950/40 hover:bg-orange-500 dark:hover:bg-orange-600 text-[10px] font-bold flex items-center gap-1 px-2 py-2 rounded-lg transition-all"
                                                     >
-                                                        <span>Update Status</span> <ArrowRight size={15} />
+                                                        <span>Update Status</span> <ArrowRight size={13} />
                                                     </button>
                                                 </div>
                                             </motion.div>

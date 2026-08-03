@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import AdminSidebar from '../components/AdminSidebar';
@@ -15,21 +15,25 @@ import AttendanceActionStrip from '../components/attendance/AttendanceActionStri
 import AttendanceRoomGroup from '../components/attendance/AttendanceRoomGroup';
 
 export default function Attendance() {
-    const { user, userName, hostels, logout } = useAdminAuth();
+    const { user, userName, logout } = useAdminAuth();
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
     const {
+        hostels,
         selectedHostel, setSelectedHostel,
         selectedDate, setSelectedDate,
         students,
         attendance,
         submitMeta,
+        hasUnsavedChanges,
         toastConfig, setToastConfig, showToast,
         isMarkAllModalOpen, setIsMarkAllModalOpen,
         loading,
         isSubmitting,
         searchTerm, setSearchTerm,
         hasLoadedOnce,
+        page, hasMore, loadingMore,
+        fetchAttendanceSheet,
         
         handleLoadAttendance,
         handleStatusChange,
@@ -39,7 +43,19 @@ export default function Attendance() {
         filteredStudents,
         groupedStudents,
         metrics
-    } = useAttendance(user, hostels);
+    } = useAttendance(user);
+
+    const observer = useRef();
+    const lastElementRef = useCallback(node => {
+        if (loading || loadingMore) return;
+        if (observer.current) observer.current.disconnect();
+        observer.current = new IntersectionObserver(entries => {
+            if (entries[0].isIntersecting && hasMore) {
+                fetchAttendanceSheet(selectedHostel, selectedDate, true, true);
+            }
+        });
+        if (node) observer.current.observe(node);
+    }, [loading, loadingMore, hasMore, selectedHostel, selectedDate, fetchAttendanceSheet]);
 
     return (
         <div className="min-h-screen bg-[#F4F7FB] font-body selection:bg-orange-100 selection:text-[#ea580c] flex overflow-hidden">
@@ -120,6 +136,7 @@ export default function Attendance() {
                                         totalActive={metrics.totalActive}
                                         studentsLength={students.length}
                                         isSubmitting={isSubmitting}
+                                        hasUnsavedChanges={hasUnsavedChanges}
                                         setIsMarkAllModalOpen={setIsMarkAllModalOpen}
                                         handleSaveAttendance={handleSaveAttendance}
                                     />
@@ -143,15 +160,25 @@ export default function Attendance() {
                                             </div>
                                         ) : (
                                             <div className="space-y-4 sm:space-y-6 w-full">
-                                                {groupedStudents.map((group) => (
-                                                    <AttendanceRoomGroup 
-                                                        key={group.room}
-                                                        group={group}
-                                                        attendance={attendance}
-                                                        handleStatusChange={handleStatusChange}
-                                                        showToast={showToast}
-                                                    />
-                                                ))}
+                                                {groupedStudents.map((group, index) => {
+                                                    const isLast = index === groupedStudents.length - 1;
+                                                    return (
+                                                        <div key={group.room} ref={isLast ? lastElementRef : null}>
+                                                            <AttendanceRoomGroup 
+                                                                group={group}
+                                                                attendance={attendance}
+                                                                handleStatusChange={handleStatusChange}
+                                                                showToast={showToast}
+                                                            />
+                                                        </div>
+                                                    );
+                                                })}
+                                                {loadingMore && (
+                                                    <div className="py-6 flex flex-col items-center w-full">
+                                                        <div className="w-6 h-6 border-2 border-slate-200 border-t-[#ea580c] rounded-full animate-spin mb-2"></div>
+                                                        <span className="text-xs font-bold text-slate-400 tracking-wider">Loading more...</span>
+                                                    </div>
+                                                )}
                                             </div>
                                         )}
                                     </div>

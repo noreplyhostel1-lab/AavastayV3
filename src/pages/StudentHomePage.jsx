@@ -161,7 +161,7 @@ const ScrollStopping3DBuilding = () => {
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
 
     containerRef.current.innerHTML = '';
     containerRef.current.appendChild(renderer.domElement);
@@ -255,14 +255,14 @@ const ScrollStopping3DBuilding = () => {
 
     // Animation Loop
     let animId;
-    let clock = new THREE.Clock();
+    const startTime = performance.now();
 
     // Front view orientation
     buildingGroup.rotation.y = 0;
 
     const animate = () => {
       animId = requestAnimationFrame(animate);
-      const elapsedTime = clock.getElapsedTime();
+      const elapsedTime = (performance.now() - startTime) * 0.001;
 
       // Very subtle, slow 3D rotation & floating lift
       buildingGroup.rotation.y = elapsedTime * 0.08;

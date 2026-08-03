@@ -1,76 +1,113 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
-import { leavesService } from '@/services/leavesService';
-import { qrService } from '@/services/qrService';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { leaveService } from '@/services/leaveService';
 
 export function useLeaveRequests(user, hostels, refreshBadges) {
     const [leaves, setLeaves] = useState([]);
+    const [totalCount, setTotalCount] = useState(0);
     const [loading, setLoading] = useState(true);
-    
+
     // UI State
     const [activeTab, setActiveTab] = useState('live'); // 'live' | 'history'
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('All');
-    
-    // Pagination State
+
+    // Pagination State (server-side)
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 8;
-    
+
     // Action State
     const [processingId, setProcessingId] = useState(null);
     const [isScannerOpen, setIsScannerOpen] = useState(false);
     const [selectedTraceLeave, setSelectedTraceLeave] = useState(null);
     const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
+    const [activeLeavesCount, setActiveLeavesCount] = useState(0);
 
     const showToast = useCallback((message, type = 'success') => {
         setToast({ show: true, message, type });
         setTimeout(() => setToast(prev => ({ ...prev, show: false })), 4000);
     }, []);
 
-    const fetchLeaves = useCallback(async () => {
+    // Fetch badge counts (lightweight, scoped by RLS to the admin's own hostels)
+    const fetchCounts = useCallback(async () => {
         try {
-            setLoading(true);
-            const fetchedLeaves = await leavesService.fetchAllLeaves();
-            setLeaves(fetchedLeaves);
+            const counts = await leaveService.fetchAdminLeaveCounts();
+            setActiveLeavesCount(counts.active);
+        } catch (error) {
+            console.error('Error fetching leave counts:', error);
+        }
+    }, []);
+
+    // Fetch the current page (server-side LIMIT/OFFSET)
+    const fetchLeaves = useCallback(async (silent = false) => {
+        if (!silent) setLoading(true);
+        try {
+            const { rows, totalCount } = await leaveService.fetchAdminLeaves({
+                viewMode: activeTab,
+                page: currentPage,
+                pageSize: itemsPerPage,
+                statusFilter,
+                searchQuery
+            });
+            setLeaves(rows);
+            setTotalCount(totalCount);
         } catch (error) {
             console.error('Error fetching leaves:', error);
             showToast(error.message, 'error');
         } finally {
-            setLoading(false);
+            if (!silent) setLoading(false);
         }
-    }, [showToast]);
+    }, [activeTab, currentPage, statusFilter, searchQuery, showToast]);
 
+    // Coalesce realtime bursts (e.g. a mass status update = 100k events) into one refetch.
+    const reloadTimerRef = useRef(null);
+    const debouncedReload = useCallback(() => {
+        if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
+        reloadTimerRef.current = setTimeout(() => {
+            fetchLeaves(true);
+            fetchCounts();
+        }, 500);
+    }, [fetchLeaves, fetchCounts]);
+
+    // Initial fetch + realtime subscription
     useEffect(() => {
-        if (user) {
-            fetchLeaves();
-            const channel = leavesService.subscribeToLeaveUpdates(() => {
-                fetchLeaves();
-            });
-            return () => { leavesService.unsubscribe(channel); };
-        }
-    }, [user, hostels, fetchLeaves]);
+        if (!user) return;
+        fetchLeaves();
+        fetchCounts();
+        const channel = leaveService.subscribeToLeaveUpdates(debouncedReload);
+        return () => {
+            leaveService.unsubscribe(channel);
+            if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
+        };
+    }, [user, hostels, fetchLeaves, fetchCounts, debouncedReload]);
 
     // Reset pagination on filter or tab change
     useEffect(() => {
         setCurrentPage(1);
     }, [activeTab, searchQuery, statusFilter]);
 
-    const handleUpdateStatus = async (id, newStatus) => {
-        const remark = newStatus === 'Rejected' ? prompt("Please enter a reason for rejection (mandatory):") : 'Approved by Admin';
+    const totalPages = useMemo(() => Math.max(1, Math.ceil(totalCount / itemsPerPage)), [totalCount, itemsPerPage]);
+
+    const handleUpdateStatus = async (id, newStatus, customRemark) => {
+        const remark = customRemark !== undefined ? customRemark : (newStatus === 'Rejected' ? prompt("Please enter a reason for rejection (mandatory):") : 'Approved by Admin');
         if (newStatus === 'Rejected' && !remark?.trim()) {
-            return showToast("Rejection requires a valid remark.", "error");
+            showToast("Rejection requires a valid remark.", "error");
+            return false;
         }
 
         setProcessingId(id);
         try {
-            const data = await leavesService.updateLeaveStatus(id, newStatus, remark);
+            const data = await leaveService.updateAdminLeaveStatus(id, newStatus, remark?.trim() || null);
             if (data && !data.success) throw new Error(data.message || data.error);
 
             showToast(`Leave application ${newStatus.toLowerCase()} successfully!`);
-            fetchLeaves();
+            fetchLeaves(true);
+            fetchCounts();
             if (refreshBadges) refreshBadges();
+            return true;
         } catch (error) {
             console.error('Update status error:', error);
             showToast(error.message, 'error');
+            return false;
         } finally {
             setProcessingId(null);
         }
@@ -84,11 +121,12 @@ export function useLeaveRequests(user, hostels, refreshBadges) {
                 throw new Error("Invalid QR Code: Missing leave identifier.");
             }
 
-            const data = await qrService.verifyLeaveQr(payload.leave_id);
+            const data = await leaveService.verifyLeaveQr(payload.leave_id);
             if (data && !data.success) throw new Error(data.error || 'Verification failed');
 
             showToast(data.message || "Leave successfully verified. Attendance logs updated.", "success");
-            fetchLeaves();
+            fetchLeaves(true);
+            fetchCounts();
             if (refreshBadges) refreshBadges();
         } catch (err) {
             console.error('QR Scan error:', err);
@@ -96,45 +134,15 @@ export function useLeaveRequests(user, hostels, refreshBadges) {
         }
     };
 
-    // Filtered Lists
-    const activeLeaves = useMemo(() => leaves.filter(l => ['Pending', 'Approved'].includes(l.status)), [leaves]);
-
-    const historyLeaves = useMemo(() => {
-        let allHistory = leaves.filter(l => !['Pending', 'Approved'].includes(l.status));
-        if (statusFilter !== 'All') {
-            allHistory = allHistory.filter(l => l.status === statusFilter);
-        }
-        if (searchQuery.trim()) {
-            const q = searchQuery.toLowerCase();
-            allHistory = allHistory.filter(l =>
-                l.tenant?.full_name?.toLowerCase().includes(q) ||
-                l.tenant?.aava_id?.toLowerCase().includes(q) ||
-                l.local_tenant_id?.toLowerCase().includes(q) ||
-                l.reason?.toLowerCase().includes(q)
-            );
-        }
-        return allHistory;
-    }, [leaves, statusFilter, searchQuery]);
-
-    // Apply Pagination
-    const currentList = activeTab === 'live' ? activeLeaves : historyLeaves;
-    const totalFilteredItems = currentList.length;
-    const totalPages = Math.ceil(totalFilteredItems / itemsPerPage);
-    
-    const paginatedLeaves = useMemo(() => {
-        const startIndex = (currentPage - 1) * itemsPerPage;
-        return currentList.slice(startIndex, startIndex + itemsPerPage);
-    }, [currentList, currentPage, itemsPerPage]);
-
     return {
         loading,
         activeTab, setActiveTab,
         searchQuery, setSearchQuery,
         statusFilter, setStatusFilter,
         currentPage, setCurrentPage,
-        itemsPerPage, totalFilteredItems, totalPages,
-        paginatedLeaves,
-        activeLeavesCount: activeLeaves.length,
+        itemsPerPage, totalFilteredItems: totalCount, totalPages,
+        paginatedLeaves: leaves,
+        activeLeavesCount,
         processingId,
         isScannerOpen, setIsScannerOpen,
         selectedTraceLeave, setSelectedTraceLeave,

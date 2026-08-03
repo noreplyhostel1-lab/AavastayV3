@@ -45,9 +45,10 @@ export default function VisitorPass() {
     const closeToast = () => setToastState(prev => ({ ...prev, isOpen: false }));
 
     // Load passes from Supabase
-    const fetchPasses = async () => {
+    // silent = true skips the loading spinner (background refreshes / realtime)
+    const fetchPasses = async (silent = false) => {
         if (!tenant?.id) return;
-        setIsLoadingText(true);
+        if (!silent) setIsLoadingText(true);
         try {
             // RLS automatically filters to auth.uid() passes
             const { data, error } = await supabase
@@ -87,15 +88,15 @@ export default function VisitorPass() {
             setPasses(mappedData);
         } catch (error) {
             console.error("Error fetching passes:", error);
-            showToast('Failed to load visitor passes.', 'error');
+            if (!silent) showToast('Failed to load visitor passes.', 'error');
         } finally {
-            setIsLoadingText(false);
+            if (!silent) setIsLoadingText(false);
         }
     };
 
     useEffect(() => {
         fetchPasses();
-        
+
         if (tenant?.id) {
             const channel = supabase.channel('visitor_passes_realtime_student')
                 .on('postgres_changes', {
@@ -103,10 +104,28 @@ export default function VisitorPass() {
                     schema: 'public',
                     table: 'visitor_passes'
                 }, () => {
-                    fetchPasses();
+                    fetchPasses(true);
                 }).subscribe();
 
-            return () => { supabase.removeChannel(channel); };
+            // Realtime fallback: silent background poll so data stays live
+            // even if a realtime event is ever missed.
+            const pollId = setInterval(() => {
+                if (document.visibilityState === 'visible') fetchPasses(true);
+            }, 30000);
+
+            const handleVisibility = () => {
+                if (document.visibilityState === 'visible') fetchPasses(true);
+            };
+            const handleFocus = () => fetchPasses(true);
+            document.addEventListener('visibilitychange', handleVisibility);
+            window.addEventListener('focus', handleFocus);
+
+            return () => {
+                supabase.removeChannel(channel);
+                clearInterval(pollId);
+                document.removeEventListener('visibilitychange', handleVisibility);
+                window.removeEventListener('focus', handleFocus);
+            };
         }
     }, [tenant]);
 

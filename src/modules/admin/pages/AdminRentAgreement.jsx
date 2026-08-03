@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { 
     FileText, Plus, Trash2, Edit3, Check, X, Eye, Save, 
-    RotateCcw, Building, Scale, AlertCircle, CheckCircle2, XCircle,
+    RotateCcw, Building, Scale, AlertCircle, AlertTriangle, CheckCircle2, XCircle,
     ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Calendar, ShieldCheck, ShieldAlert, Clock, MapPin, UserCheck, DollarSign, Lock,
     User, Search, Send, Loader2, CalendarCheck, ArrowRight, History, DoorClosed, Layers, Maximize2, ZoomIn
 } from 'lucide-react';
@@ -1934,13 +1934,24 @@ export default function AdminRentAgreement() {
                                             <div className="bg-white p-3.5 sm:p-5 rounded-xl sm:rounded-2xl border border-red-200 shadow-2xs space-y-3 sm:space-y-4">
                                                 <h5 className="font-[1000] text-red-600 text-xs uppercase tracking-wider flex items-center gap-1.5 border-b border-red-100 pb-2">
                                                     <AlertTriangle size={15} className="shrink-0" />
-                                                    <span>Action Required: Active Agreement Overlap Detected</span>
+                                                    <span>ACTION REQUIRED: ACTIVE AGREEMENT OVERLAP DETECTED</span>
                                                 </h5>
                                                 
+                                                {/* Important Rule Banner */}
+                                                <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-amber-900 text-xs font-bold space-y-1">
+                                                    <div className="flex items-center gap-1.5 text-amber-700 font-black uppercase text-[11px]">
+                                                        <AlertCircle size={14} className="shrink-0" />
+                                                        <span>ZAROORI NIYAM (IMPORTANT RULE):</span>
+                                                    </div>
+                                                    <p className="leading-relaxed">
+                                                        Overlapping agreement tabhi create kariyega jab bacche ka picchle hostel / room ka agreement khtm hone wala ho ya fir 1 mahine se kam bacha ho agreement khtm hone ko.
+                                                    </p>
+                                                </div>
+
                                                 {sameHostelOverlap && (
                                                     <div className="flex flex-col gap-2 p-3 bg-red-50 rounded-lg border border-red-100">
                                                         <p className="text-xs font-bold text-red-900 leading-relaxed">
-                                                            <strong className="uppercase">Same Hostel Amendment:</strong> {foundStudent.full_name} already has an active rent agreement in this hostel. Creating a new agreement will <strong className="underline">supersede the existing one</strong> and carry forward the remaining tenure (valid until {formatDateDisplay(sameHostelOverlap.valid_until)}). This is treated as a room transfer/amendment.
+                                                            <strong className="uppercase">SAME HOSTEL AMENDMENT:</strong> {foundStudent.full_name} ka issi hostel me ek active agreement already chal raha hai (Valid until: {formatDateDisplay(sameHostelOverlap.valid_until)}). Naya agreement bhejne par purana agreement replace (supersede) ho jayega.
                                                         </p>
                                                         <label className="flex items-start gap-2 mt-1 cursor-pointer">
                                                             <input 
@@ -1950,7 +1961,7 @@ export default function AdminRentAgreement() {
                                                                 className="mt-0.5 rounded text-red-600 focus:ring-red-500 bg-white border-red-300 w-4 h-4"
                                                             />
                                                             <span className="text-xs font-bold text-red-800">
-                                                                I acknowledge that this action will replace the current active agreement and generate an amended digital contract.
+                                                                Main acknowledge karta/karti hoon ki yeh action purane agreement ko replace karke naya amended contract generate karega.
                                                             </span>
                                                         </label>
                                                     </div>
@@ -1959,7 +1970,7 @@ export default function AdminRentAgreement() {
                                                 {externalHostelOverlap && (
                                                     <div className="flex flex-col gap-2 p-3 bg-amber-50 rounded-lg border border-amber-200">
                                                         <p className="text-xs font-bold text-amber-900 leading-relaxed">
-                                                            <strong className="uppercase">Cross-Hostel Transfer:</strong> {foundStudent.full_name} already has an active agreement in <strong className="text-amber-700">{externalHostelOverlap.hostel_name}</strong>. Proceeding will create a new agreement here, but they must manually initiate a Checkout / Notice Period in the other hostel portal.
+                                                            <strong className="uppercase">CROSS-HOSTEL TRANSFER:</strong> {foundStudent.full_name} ka active agreement <strong className="text-amber-700">{externalHostelOverlap.hostel_name}</strong> me already chal raha hai. Naya agreement create karne par unhe picchle hostel portal se manual Checkout / Notice Period initiate karna hoga.
                                                         </p>
                                                         <label className="flex items-start gap-2 mt-1 cursor-pointer">
                                                             <input 
@@ -1969,7 +1980,7 @@ export default function AdminRentAgreement() {
                                                                 className="mt-0.5 rounded text-amber-600 focus:ring-amber-500 bg-white border-amber-300 w-4 h-4"
                                                             />
                                                             <span className="text-xs font-bold text-amber-800">
-                                                                I acknowledge that this student has another active agreement and I still want to proceed with assigning this new agreement.
+                                                                Main acknowledge karta/karti hoon ki student ka doosre hostel me active agreement hai aur main fir bhi naya agreement assign karna chahta/chahti hoon.
                                                             </span>
                                                         </label>
                                                     </div>
@@ -1988,12 +1999,33 @@ export default function AdminRentAgreement() {
                                             </button>
                                             <button
                                                 type="button"
-                                                onClick={handleAssignAgreement}
-                                                disabled={isAssigning}
-                                                className="w-full sm:w-auto px-6 py-3 rounded-xl sm:rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer active:scale-98"
+                                                onClick={() => {
+                                                    const hasSameOverlap = Boolean(sameHostelOverlap);
+                                                    const hasExternalOverlap = Boolean(externalHostelOverlap);
+                                                    const isAckMissing = (hasSameOverlap && !isSameHostelAck) || (hasExternalOverlap && !isExternalHostelAck);
+                                                    
+                                                    if (isAssigning || isAckMissing) return;
+
+                                                    triggerConfirm({
+                                                        title: 'Send Rent Agreement',
+                                                        message: `Kya aap ${foundStudent.full_name} (${foundStudent.aava_id}) ko rent agreement link bhejna chahte hain?`,
+                                                        confirmText: 'Yes, Send Agreement',
+                                                        cancelText: 'Cancel',
+                                                        isDestructive: false,
+                                                        onConfirm: () => {
+                                                            handleAssignAgreement();
+                                                        }
+                                                    });
+                                                }}
+                                                disabled={isAssigning || (sameHostelOverlap && !isSameHostelAck) || (externalHostelOverlap && !isExternalHostelAck)}
+                                                className={`w-full sm:w-auto px-7 py-3 rounded-xl sm:rounded-2xl font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 ${
+                                                    (isAssigning || (sameHostelOverlap && !isSameHostelAck) || (externalHostelOverlap && !isExternalHostelAck))
+                                                        ? 'bg-slate-200 text-slate-400 border border-slate-300 cursor-not-allowed shadow-none opacity-80'
+                                                        : 'bg-orange-500 hover:bg-orange-600 text-white cursor-pointer active:scale-98'
+                                                }`}
                                             >
                                                 {isAssigning ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
-                                                Link & Send Rent Agreement to Student
+                                                <span>Send</span>
                                             </button>
                                         </div>
                                     </motion.div>
@@ -2107,7 +2139,7 @@ export default function AdminRentAgreement() {
                                                                 )}
                                                             </td>
                                                             <td className="py-4">
-                                                                {item.ai_verification_status === 'APPROVED' ? (
+                                                                {item.ai_verification_status === 'APPROVED' || item.ai_verification_status === 'EXPIRED_EARLY' ? (
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => setSelectedKycModal({ isOpen: true, item })}
@@ -2230,7 +2262,7 @@ export default function AdminRentAgreement() {
                                                                 </span>
                                                             ) : <span className="text-slate-400 font-medium">Identity & Audit Status</span>}
 
-                                                            {item.ai_verification_status === 'APPROVED' ? (
+                                                            {item.ai_verification_status === 'APPROVED' || item.ai_verification_status === 'EXPIRED_EARLY' ? (
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => setSelectedKycModal({ isOpen: true, item })}
@@ -2593,7 +2625,7 @@ export default function AdminRentAgreement() {
                                                     <XCircle size={16} className="text-rose-600 shrink-0" />
                                                     <span>Document Rejected</span>
                                                 </div>
-                                            ) : selectedKycModal.item.status === 'Signed & Verified' || selectedKycModal.item.ai_verification_status === 'APPROVED' ? (
+                                            ) : selectedKycModal.item.status === 'Signed & Verified' || selectedKycModal.item.status === 'Expired' || selectedKycModal.item.ai_verification_status === 'APPROVED' || selectedKycModal.item.ai_verification_status === 'EXPIRED_EARLY' ? (
                                                 <div className="w-full py-2.5 px-3 rounded-xl bg-emerald-100 text-emerald-800 font-black text-xs flex items-center justify-center gap-2 border border-emerald-200">
                                                     <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
                                                     <span>Signed & Verified</span>

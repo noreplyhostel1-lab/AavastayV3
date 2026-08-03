@@ -1,8 +1,15 @@
-import { supabase } from './supabase';
+import { supabase } from '@/services/supabase';
+
+/**
+ * Data access layer for the Admin Visitor Pass module.
+ * All network calls go through the SECURITY DEFINER RPCs which enforce
+ * multitenancy (vp.admin_id = auth.uid()) server-side — the frontend never
+ * touches the visitor_passes table directly.
+ */
 
 /**
  * Fetch visitor passes for the admin.
- * @param {string} hostelId - Optional hostel ID.
+ * @param {string} hostelId - Optional hostel ID (must belong to the admin; RPC re-validates).
  * @param {string} viewMode - 'active' or 'history'.
  * @returns {Promise<Array>} Array of passes.
  */
@@ -17,7 +24,7 @@ export const getAdminVisitorPasses = async (hostelId, viewMode) => {
 
 /**
  * Validate or update the status of a visitor pass.
- * @param {string} passId - The visitor pass ID.
+ * @param {string} passId - The visitor pass ID (UUID).
  * @param {string} status - 'Approved' or 'Rejected'.
  * @param {string} adminRemarks - Optional admin remarks.
  * @returns {Promise<void>}
@@ -29,34 +36,6 @@ export const validateVisitorPass = async (passId, status, adminRemarks) => {
         p_admin_remarks: adminRemarks || null
     });
     if (error) throw error;
-};
-
-/**
- * Verify a visitor pass QR code.
- * @param {string} passId - The visitor pass UID.
- * @param {string} verifyToken - The verification token.
- * @returns {Promise<Object>} Verification result.
- */
-export const verifyVisitorPassQR = async (passId, verifyToken) => {
-    const { data, error } = await supabase.rpc('rpc_verify_visitor_pass_qr', {
-        p_pass_uid: passId,
-        p_verify_token: verifyToken
-    });
-    if (error) throw error;
-    return data;
-};
-
-/**
- * Verify a leave QR code.
- * @param {string} leaveId - The leave ID.
- * @returns {Promise<Object>} Verification result.
- */
-export const verifyLeaveQR = async (leaveId) => {
-    const { data, error } = await supabase.rpc('rpc_verify_leave_qr', {
-        p_leave_id: leaveId
-    });
-    if (error) throw error;
-    return data;
 };
 
 /**

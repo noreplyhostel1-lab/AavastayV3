@@ -1,13 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Printer, Building2, User, CalendarDays, ReceiptText, CreditCard, Download } from 'lucide-react';
-import html2pdf from 'html2pdf.js';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 import { supabase } from '@/services/supabase';
 
 export default function PaymentReceipt({ paymentId, onClose }) {
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const downloadingRef = useRef(false);
 
     useEffect(() => {
         if (paymentId) fetchReceipt();
@@ -32,18 +34,74 @@ export default function PaymentReceipt({ paymentId, onClose }) {
         window.print();
     };
 
-    const handleDownload = () => {
-        const element = document.getElementById('receipt-download-content');
+    const handleDownload = async () => {
+        if (downloadingRef.current) return;
+        downloadingRef.current = true;
 
-        const opt = {
-            margin: [0.2, 0.2],
-            filename: `Aavastay_Receipt_${data.payment_id.substring(0, 8)}.pdf`,
-            image: { type: 'jpeg', quality: 0.98 },
-            html2canvas: { scale: 2, useCORS: true },
-            jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' }
-        };
+        const source = document.getElementById('receipt-download-content');
+        if (!source) {
+            downloadingRef.current = false;
+            return;
+        }
 
-        html2pdf().set(opt).from(element).save();
+        // Clone the receipt into an OFF-SCREEN desktop-width container.
+        // NOTE: the clone must stay fully visible (no opacity tricks) —
+        // html2canvas renders it transparent and the PDF comes out blank.
+        // Off-screen placement + fixed desktop width make the capture
+        // identical on every device and independent of scroll position.
+        const clone = source.cloneNode(true);
+        clone.id = 'receipt-download-print-clone';
+        clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+        clone.style.cssText = [
+            'position:fixed',
+            'top:0',
+            'left:-9999px',
+            'width:794px',                 // A4 width @ 96dpi → md: breakpoints apply
+            'height:auto',
+            'max-height:none',
+            'overflow:visible',
+            'padding:40px',
+            'margin:0',
+            'background:#ffffff',
+            'pointer-events:none'
+        ].join(';');
+
+        document.body.appendChild(clone);
+
+        try {
+            const canvas = await html2canvas(clone, {
+                scale: 2,
+                useCORS: true,
+                logging: false,
+                backgroundColor: '#ffffff',
+                scrollX: 0,
+                scrollY: 0,
+                windowWidth: 794,
+                width: 794,
+                height: clone.offsetHeight
+            });
+
+            const imgData = canvas.toDataURL('image/jpeg', 0.95);
+            const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+
+            const pageW = pdf.internal.pageSize.getWidth();
+            const pageH = pdf.internal.pageSize.getHeight();
+            const margin = 10;
+
+            // Scale the receipt to fit ONE A4 page, preserving aspect ratio
+            const fit = Math.min(
+                (pageW - margin * 2) / canvas.width,
+                (pageH - margin * 2) / canvas.height
+            );
+            const w = canvas.width * fit;
+            const h = canvas.height * fit;
+
+            pdf.addImage(imgData, 'JPEG', (pageW - w) / 2, (pageH - h) / 2, w, h);
+            pdf.save(`Aavastay_Receipt_${data.payment_id.substring(0, 8)}.pdf`);
+        } finally {
+            document.body.removeChild(clone);
+            downloadingRef.current = false;
+        }
     };
 
     const monthNames = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

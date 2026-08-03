@@ -16,7 +16,11 @@ export default function HostelDetails() {
         loading,
         isFetching,
         handleHostelChange,
-        stats
+        stats,
+        visibleFloors,
+        totalFloorsCount,
+        hasMoreFloors,
+        observerTargetRef
     } = useHostelDetails(id, hostels);
 
     if (loading) {
@@ -90,31 +94,31 @@ export default function HostelDetails() {
                                     <p className="mt-2 font-medium">Please use the dropdown menu above to select a hostel and view its details.</p>
                                 </div>
                             ) : (
-                                <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 relative z-10">
-                                    <div className="flex-1">
-                                        <h1 className="text-4xl md:text-5xl font-[1000] text-slate-900 tracking-tight leading-none mb-3">
+                                <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-6 relative z-10">
+                                    <div className="flex-1 min-w-0">
+                                        <h1 className="text-3xl sm:text-4xl xl:text-5xl font-[1000] text-slate-900 tracking-tight leading-snug mb-3 break-words">
                                             {hostel.name}
                                         </h1>
-                                        <p className="text-slate-500 font-medium flex items-center max-w-2xl text-sm md:text-base">
+                                        <p className="text-slate-500 font-medium flex items-center text-sm sm:text-base">
                                             <MapPin className="w-5 h-5 text-orange-500 mr-2 flex-shrink-0" />
-                                            {hostel.address}
+                                            <span>{hostel.address}</span>
                                         </p>
                                     </div>
 
-                                    <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 bg-slate-50 border border-slate-100 p-3 rounded-[2rem] shadow-sm w-full lg:w-auto">
-                                        <div className="text-center py-3 px-2 bg-white rounded-2xl shadow-sm border border-slate-100/50">
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-4 gap-3 bg-slate-50 border border-slate-100 p-3 rounded-[2rem] shadow-sm w-full xl:w-auto shrink-0">
+                                        <div className="text-center py-3 px-3 sm:px-4 bg-white rounded-2xl shadow-sm border border-slate-100/50">
                                             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Beds</p>
                                             <p className="text-2xl font-extrabold text-slate-900">{totalCapacity}</p>
                                         </div>
-                                        <div className="text-center py-3 px-2 bg-white rounded-2xl shadow-sm border border-slate-100/50">
+                                        <div className="text-center py-3 px-3 sm:px-4 bg-white rounded-2xl shadow-sm border border-slate-100/50">
                                             <p className="text-[10px] font-black text-blue-500 uppercase tracking-widest mb-1">Prebooked</p>
                                             <p className="text-2xl font-extrabold text-blue-500">{totalPrebooked}</p>
                                         </div>
-                                        <div className="text-center py-3 px-2 bg-white rounded-2xl shadow-sm border border-slate-100/50">
+                                        <div className="text-center py-3 px-3 sm:px-4 bg-white rounded-2xl shadow-sm border border-slate-100/50">
                                             <p className="text-[10px] font-black text-emerald-500 uppercase tracking-widest mb-1">Occupied</p>
                                             <p className="text-2xl font-extrabold text-emerald-500">{totalOccupied}</p>
                                         </div>
-                                        <div className="text-center py-3 px-2 bg-white rounded-2xl shadow-sm border border-slate-100/50 relative overflow-hidden">
+                                        <div className="text-center py-3 px-3 sm:px-4 bg-white rounded-2xl shadow-sm border border-slate-100/50 relative overflow-hidden">
                                             <div className="absolute top-0 right-0 w-12 h-12 bg-green-50 rounded-bl-full -z-0"></div>
                                             <p className="text-[10px] font-black text-emerald-500 uppercase tracking-widest mb-1 relative z-10">Available</p>
                                             <p className="text-2xl font-extrabold text-emerald-500 relative z-10">{totalAvailable}</p>
@@ -163,7 +167,7 @@ export default function HostelDetails() {
                                 </div>
                             </div>
 
-                            {hostel.floors?.length === 0 ? (
+                            {totalFloorsCount === 0 ? (
                                 <div className="bg-white border border-slate-200 rounded-[2rem] p-16 text-center shadow-sm">
                                     <Grid2X2 className="w-16 h-16 text-slate-200 mx-auto mb-4" />
                                     <h3 className="text-xl font-bold text-slate-900 mb-2">No infrastructure defined</h3>
@@ -171,7 +175,7 @@ export default function HostelDetails() {
                                 </div>
                             ) : (
                                 <div className="space-y-12">
-                                    {hostel.floors?.map((floor) => (
+                                    {visibleFloors?.map((floor) => (
                                         <div key={floor.id} className="relative">
                                             <div className="sticky top-0 z-10 bg-slate-50/90 backdrop-blur-md pb-4 pt-2 -mx-2 px-2 flex items-center justify-between border-b-2 border-slate-200/60 mb-6">
                                                 <h3 className="text-xl md:text-2xl font-extrabold text-slate-800 flex items-center gap-2">
@@ -261,6 +265,22 @@ export default function HostelDetails() {
                                             )}
                                         </div>
                                     ))}
+
+                                    {/* Infinite Scroll Loader Sentinel */}
+                                    {hasMoreFloors && (
+                                        <div ref={observerTargetRef} className="py-8 flex flex-col items-center justify-center gap-2">
+                                            <div className="flex items-center gap-2.5 bg-white px-6 py-3 rounded-full border border-slate-200 shadow-md text-xs font-bold text-slate-600 animate-pulse">
+                                                <Loader2 className="w-4 h-4 text-orange-500 animate-spin" />
+                                                <span>Loading more floors ({visibleFloors.length} of {totalFloorsCount} loaded)...</span>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {!hasMoreFloors && totalFloorsCount > 2 && (
+                                        <div className="py-6 text-center text-xs font-bold text-slate-400 uppercase tracking-widest">
+                                            All {totalFloorsCount} floors loaded
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </div>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { useOutletContext } from 'react-router-dom';
@@ -9,14 +9,7 @@ import {
     Settings, Wrench, Wifi, Droplet,
     X, ImagePlus, Box, Ticket, MessageSquare, CalendarClock, Loader2
 } from 'lucide-react';
-
-const CATEGORIES = [
-    { id: 'electrical', label: 'Electrical', icon: Settings, color: 'text-amber-500', bg: 'bg-amber-50 dark:bg-amber-500/10' },
-    { id: 'plumbing', label: 'Plumbing', icon: Droplet, color: 'text-blue-500', bg: 'bg-blue-50 dark:bg-blue-500/10' },
-    { id: 'cleaning', label: 'Cleaning', icon: Box, color: 'text-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-500/10' },
-    { id: 'internet', label: 'Internet', icon: Wifi, color: 'text-indigo-500', bg: 'bg-indigo-50 dark:bg-indigo-500/10' },
-    { id: 'other', label: 'Other', icon: Wrench, color: 'text-slate-500', bg: 'bg-slate-50 dark:bg-slate-500/10' },
-];
+import { useStudentComplaints } from '../hooks/useStudentComplaints';
 
 const StatusBadge = ({ status }) => {
     switch (status) {
@@ -43,152 +36,46 @@ const StatusBadge = ({ status }) => {
     }
 };
 
-const convertToWebp = (file) => {
-    return new Promise((resolve, reject) => {
-        if (file.size > 20 * 1024 * 1024) return reject(new Error("File size cannot exceed 20MB."));
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            const img = new Image();
-            img.onload = () => {
-                const canvas = document.createElement("canvas");
-                canvas.width = img.width;
-                canvas.height = img.height;
-                const ctx = canvas.getContext("2d");
-                ctx.drawImage(img, 0, 0);
-                canvas.toBlob((blob) => {
-                    if (blob) {
-                        const newFile = new File([blob], file.name.replace(/\.[^/.]+$/, "") + ".webp", { type: "image/webp" });
-                        resolve(newFile);
-                    } else reject(new Error("WebP conversion failed"));
-                }, "image/webp", 0.85);
-            };
-            img.onerror = () => reject(new Error("Invalid image file."));
-            img.src = e.target.result;
-        };
-        reader.onerror = () => reject(new Error("Failed to read file."));
-        reader.readAsDataURL(file);
-    });
-};
-
 export default function StudentComplaints() {
+    const {
+        // Data
+        complaints,
+        filteredComplaints,
+        paginatedComplaints,
+        stats,
+        pagination,
+        CATEGORIES,
+        // UI State
+        isLoading,
+        activeTab,
+        setActiveTab,
+        searchQuery,
+        setSearchQuery,
+        currentPage,
+        setCurrentPage,
+        isModalOpen,
+        setIsModalOpen,
+        // Form
+        selectedCategory,
+        setSelectedCategory,
+        title,
+        setTitle,
+        location,
+        setLocation,
+        description,
+        setDescription,
+        photo,
+        setPhoto,
+        isSubmitting,
+        handlePhotoChange,
+        handleSubmit,
+        convertToWebp,
+        // Toast
+        toast,
+        setToast,
+    } = useStudentComplaints();
+
     const { tenantData, isAssigned, activeStay } = useOutletContext();
-    const [complaints, setComplaints] = useState([]);
-    const [isLoading, setIsLoading] = useState(true);
-
-    const [activeTab, setActiveTab] = useState('All');
-    const [searchQuery, setSearchQuery] = useState('');
-    const [isModalOpen, setIsModalOpen] = useState(false);
-
-    // Form state
-    const [selectedCategory, setSelectedCategory] = useState('');
-    const [title, setTitle] = useState('');
-    const [location, setLocation] = useState('');
-    const [description, setDescription] = useState('');
-    const [photo, setPhoto] = useState(null);
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [toast, setToast] = useState({ message: '', type: 'success' });
-
-    const fetchComplaints = async () => {
-        try {
-            const { data, error } = await supabase.rpc('rpc_get_my_complaints');
-            if (error) throw error;
-            setComplaints(data || []);
-        } catch (error) {
-            console.error(error);
-            setToast({ message: "Failed to load complaints.", type: "error" });
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        if (tenantData?.id) {
-            fetchComplaints();
-            // Subscribe to real-time updates for complaints
-            const channel = supabase.channel('complaints_realtime_student')
-                .on('postgres_changes', {
-                    event: '*',
-                    schema: 'public',
-                    table: 'student_complaints'
-                }, () => {
-                    fetchComplaints();
-                }).subscribe();
-
-            return () => { supabase.removeChannel(channel); };
-        }
-    }, [tenantData]);
-
-    const handlePhotoChange = (e) => {
-        const file = e.target.files[0];
-        if (file) setPhoto(file);
-    };
-
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        if (!isAssigned) {
-            setToast({ message: "You must have an active room assignment to raise a complaint.", type: "error" });
-            return;
-        }
-        if (!selectedCategory || !title.trim() || !description.trim()) {
-            setToast({ message: "Please select a category and fill out title and description.", type: "error" });
-            return;
-        }
-
-        setIsSubmitting(true);
-        try {
-            let photoUrl = null;
-            if (photo) {
-                const webpFile = await convertToWebp(photo);
-                // Strict path injection: hostel_id/tenant_id/timestamp_ms.webp
-                const filePath = `${activeStay.hostel_id}/${tenantData.id}/${Date.now()}.webp`;
-
-                const { error: uploadError } = await supabase.storage
-                    .from('complaints_media')
-                    .upload(filePath, webpFile, { upsert: false });
-
-                if (uploadError) throw new Error("Photo upload failed: " + uploadError.message);
-                photoUrl = filePath;
-            }
-
-            const { error: rpcError } = await supabase.rpc('rpc_submit_complaint', {
-                p_category: selectedCategory,
-                p_title: title.trim(),
-                p_description: description.trim(),
-                p_location_details: location.trim() || null,
-                p_photo_url: photoUrl
-            });
-
-            if (rpcError) throw new Error(rpcError.message);
-
-            setToast({ message: "Complaint raised successfully!", type: "success" });
-            setIsModalOpen(false);
-
-            // Clean up form
-            setSelectedCategory('');
-            setTitle('');
-            setLocation('');
-            setDescription('');
-            setPhoto(null);
-
-            fetchComplaints();
-        } catch (err) {
-            setToast({ message: err.message || "Failed to submit complaint", type: "error" });
-        } finally {
-            setIsSubmitting(false);
-        }
-    };
-
-    const filteredComplaints = complaints.filter(c => {
-        const matchesTab = activeTab === 'All' || c.status === activeTab;
-        const matchesSearch = c.title.toLowerCase().includes(searchQuery.toLowerCase());
-        return matchesTab && matchesSearch;
-    });
-
-    const stats = {
-        total: complaints.length,
-        open: complaints.filter(c => c.status === 'Open' || c.status === 'In Progress').length,
-        resolved: complaints.filter(c => c.status === 'Resolved').length
-    };
 
     return (
         <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-500 pb-10 relative">
@@ -351,7 +238,6 @@ export default function StudentComplaints() {
                     </AnimatePresence>
                 </div>
             )}
-
 
             {/* Create Complaint Modal UI */}
             {typeof document !== 'undefined' && createPortal(

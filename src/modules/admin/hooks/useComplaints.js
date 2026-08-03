@@ -12,33 +12,50 @@ export function useComplaints(selectedHostelId) {
     
     // Pagination state
     const [currentPage, setCurrentPage] = useState(1);
-    const itemsPerPage = 6; // Fixed batch size for visual clarity
+    const [totalPages, setTotalPages] = useState(1);
+    const itemsPerPage = 10; // Service uses 10 items per page
+
+    const [stats, setStats] = useState({ total: 0, open: 0, inProgress: 0, resolved: 0, cancelled: 0 });
 
     const [selectedComplaint, setSelectedComplaint] = useState(null);
     const [statusUpdate, setStatusUpdate] = useState('');
     const [adminRemarks, setAdminRemarks] = useState('');
     const [isUpdating, setIsUpdating] = useState(false);
 
-    const fetchComplaints = useCallback(async () => {
+    const fetchComplaints = useCallback(async (forceRefresh = false) => {
         try {
             setIsLoading(true);
-            const data = await complaintsService.getComplaints(selectedHostelId, viewMode);
-            setComplaints(data);
+            const apiViewMode = activeTab === 'All' ? viewMode : activeTab;
+            
+            const [complaintsData, statsData] = await Promise.all([
+                complaintsService.getAdminComplaints({ 
+                    hostelId: selectedHostelId, 
+                    viewMode: apiViewMode, 
+                    page: currentPage, 
+                    searchQuery, 
+                    forceRefresh 
+                }),
+                complaintsService.getAdminStats(selectedHostelId, forceRefresh),
+            ]);
+            
+            setComplaints(complaintsData.complaints || []);
+            setTotalPages(complaintsData.totalPages || 1);
+            setStats(statsData);
         } catch (error) {
             console.error("Fetch complaints error:", error);
             setToast({ message: "Failed to load complaints.", type: "error" });
         } finally {
             setIsLoading(false);
         }
-    }, [selectedHostelId, viewMode]);
+    }, [selectedHostelId, viewMode, activeTab, currentPage, searchQuery]);
 
     useEffect(() => {
         fetchComplaints();
         const channel = complaintsService.subscribeToComplaints(() => {
-            fetchComplaints();
-        });
+            fetchComplaints(true);
+        }, 'admin', selectedHostelId);
         return () => { complaintsService.unsubscribe(channel); };
-    }, [fetchComplaints]);
+    }, [fetchComplaints, selectedHostelId]);
 
     // Reset page and tab when view mode or filters change
     useEffect(() => {
@@ -56,7 +73,7 @@ export function useComplaints(selectedHostelId) {
 
         setIsUpdating(true);
         try {
-            await complaintsService.updateComplaintStatus(
+            await complaintsService.updateComplaintStatusAdmin(
                 selectedComplaint.id,
                 statusUpdate,
                 adminRemarks.trim()
@@ -79,32 +96,9 @@ export function useComplaints(selectedHostelId) {
         setAdminRemarks(complaint.admin_remarks || '');
     };
 
-    const filteredComplaints = useMemo(() => {
-        return complaints.filter(c => {
-            const matchesTab = activeTab === 'All' || c.status === activeTab;
-            const matchesSearch = c.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                c.tenant_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                (c.room_number || '').toLowerCase().includes(searchQuery.toLowerCase());
-            return matchesTab && matchesSearch;
-        });
-    }, [complaints, activeTab, searchQuery]);
-
-    const stats = useMemo(() => ({
-        total: complaints.length,
-        open: complaints.filter(c => c.status === 'Open').length,
-        inProgress: complaints.filter(c => c.status === 'In Progress').length,
-        resolved: complaints.filter(c => c.status === 'Resolved').length,
-        cancelled: complaints.filter(c => c.status === 'Cancelled').length,
-    }), [complaints]);
-
-    // Client-side pagination logic
-    const totalFilteredItems = filteredComplaints.length;
-    const totalPages = Math.ceil(totalFilteredItems / itemsPerPage);
-    
-    const paginatedComplaints = useMemo(() => {
-        const startIndex = (currentPage - 1) * itemsPerPage;
-        return filteredComplaints.slice(startIndex, startIndex + itemsPerPage);
-    }, [filteredComplaints, currentPage, itemsPerPage]);
+    const filteredComplaints = complaints; // Filtered by server
+    const paginatedComplaints = complaints; // Paginated by server
+    const totalFilteredItems = stats.total; // Approximate, but pagination doesn't strictly need this
 
     return {
         isLoading,

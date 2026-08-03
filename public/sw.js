@@ -1,19 +1,25 @@
 self.addEventListener('push', function (event) {
     if (!event.data) return;
 
-    const data = event.data.json();
+    let data;
+    try {
+        data = event.data.json();
+    } catch (e) {
+        data = { title: 'Aavastay Notification', body: event.data.text() };
+    }
+
     const options = {
-        body: data.body,
+        body: data.body || '',
         icon: '/aavastay-icon-192.png',
         badge: '/aavastay-badge-72.png',
         data: data.data ?? {},
         vibrate: [200, 100, 200],
         requireInteraction: false,
-        tag: data.data?.notification_id ?? 'aavastay'
+        tag: data.data?.notification_id ?? ('aavastay-' + Date.now())
     };
 
     event.waitUntil(
-        self.registration.showNotification(data.title, options)
+        self.registration.showNotification(data.title || 'Aavastay Notification', options)
     );
 });
 

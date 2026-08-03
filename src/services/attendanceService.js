@@ -1,80 +1,153 @@
 import { supabase } from '@/services/supabase';
 
+const VALID_STATUSES = new Set(['Present', 'Absent', 'Leave']);
+
+/**
+ * Build the attendance status map from the RPC sheet response.
+ * Priority: per-student `attendance` object (server-enforced, includes the
+ * server-side leave fallback), then raw `logs` array (backward compat).
+ */
+const buildAttendanceMap = (data) => {
+    const students = data?.students || [];
+    const logs = data?.logs || [];
+
+    const logMap = new Map();
+    logs.forEach(log => {
+        if (VALID_STATUSES.has(log.status)) logMap.set(log.student_id, log.status);
+    });
+
+    const attendanceMap = new Map();
+    students.forEach(s => {
+        const att = s?.attendance;
+        if (att && VALID_STATUSES.has(att.status)) {
+            attendanceMap.set(s.student_id, att.status);
+        } else if (logMap.has(s.student_id)) {
+            attendanceMap.set(s.student_id, logMap.get(s.student_id));
+        }
+    });
+
+    return { students, attendanceMap };
+};
+
+/** Strip anything that is not a known status / valid student id (anti-tamper). */
+const sanitizeAttendanceData = (attendanceDataArray) => (
+    (attendanceDataArray || [])
+        .filter(item => item && item.student_id && VALID_STATUSES.has(item.status))
+        .map(item => ({ student_id: item.student_id, status: item.status }))
+);
+
 export const attendanceService = {
     /**
-     * Fetch attendance sheet for a specific hostel and date.
-     * Also fetches approved/verified leaves for students who don't have an existing log.
+     * Hostels the current user may manage attendance for.
+     * Server-authoritative: returns ONLY admin-owned OR warden-assigned hostels.
      */
-    getAttendanceSheet: async (hostelId, targetDate) => {
-        const { data, error } = await supabase.rpc('rpc_get_attendance_sheet', {
-            p_hostel_id: hostelId,
-            p_target_date: targetDate
-        });
-
-        if (error) {
-            // Let the caller handle the 42P01 error if needed, but we throw it up
-            throw error;
-        }
-        
-        if (data && !data.success) {
-            throw new Error(data.error);
-        }
-
-        const students = data?.students || [];
-        const logs = data?.logs || [];
-        
-        const newAttendanceMap = new Map();
-        logs.forEach(log => {
-            newAttendanceMap.set(log.student_id, log.status);
-        });
-
-        // Add Leave Constraints (FALLBACK ONLY): 
-        // Only auto-detect leave for students who have NO existing attendance log.
-        const studentsWithNoLog = students
-            .map(s => s.student_id)
-            .filter(id => !newAttendanceMap.has(id));
-
-        if (studentsWithNoLog.length > 0) {
-            try {
-                const { data: leaves, error: leaveErr } = await supabase
-                    .from('leave_requests')
-                    .select('tenant_id')
-                    .in('tenant_id', studentsWithNoLog)
-                    .in('status', ['Approved', 'Verified'])
-                    .lte('from_date', targetDate)
-                    .gte('to_date', targetDate);
-
-                if (!leaveErr && leaves) {
-                    leaves.forEach(l => {
-                        if (!newAttendanceMap.has(l.tenant_id)) {
-                            newAttendanceMap.set(l.tenant_id, 'Leave');
-                        }
-                    });
-                }
-            } catch (e) {
-                console.error("Failed to fetch concurrent leaves", e);
-            }
-        }
-
-        return {
-            students,
-            attendanceMap: newAttendanceMap
-        };
+    getAttendanceHostels: async () => {
+        const { data, error } = await supabase.rpc('rpc_get_attendance_hostels');
+        if (error) throw error;
+        return (data || []).map(h => ({
+            id: h.hostel_id,
+            name: h.hostel_name,
+            role: h.role
+        }));
     },
 
     /**
-     * Submit attendance data for a specific hostel and date
+     * Fetch attendance sheet for a specific hostel and date.
+     * Leave detection is 100% server-side (RPC), never a client query.
+     */
+    getAttendanceSheet: async (hostelId, targetDate, limit = null, offset = 0) => {
+        const { data, error } = await supabase.rpc('rpc_get_attendance_sheet', {
+            p_hostel_id: hostelId,
+            p_target_date: targetDate,
+            p_limit: limit,
+            p_offset: offset
+        });
+
+        if (error) {
+            if (error.code === '42P01') {
+                console.warn('Database table "attendance_logs" does not exist yet!');
+                return { students: [], attendanceMap: new Map() };
+            }
+            throw error;
+        }
+        if (data && !data.success) throw new Error(data.error);
+
+        return buildAttendanceMap(data);
+    },
+
+    /**
+     * Submit attendance for a specific hostel and date (admin OR warden).
+     * Server validates hostel ownership/assignment, student membership,
+     * future dates, and the leave guard - this layer only sanitizes input.
      */
     submitAttendance: async (hostelId, targetDate, attendanceDataArray) => {
+        const sanitized = sanitizeAttendanceData(attendanceDataArray);
+        if (sanitized.length === 0) {
+            return { success: true, marked: 0, forced_leave: 0, skipped: 0 };
+        }
+
         const { data, error } = await supabase.rpc('rpc_submit_attendance', {
             p_hostel_id: hostelId,
             p_target_date: targetDate,
-            p_attendance_data: attendanceDataArray
+            p_attendance_data: sanitized
         });
 
         if (error) throw error;
         if (!data.success) throw new Error(data.error);
-        
+
+        return data;
+    },
+
+    /** Warden-only: currently assignable hostels with temporal assignment info. */
+    wardenGetAttendanceHostels: async () => {
+        const { data, error } = await supabase.rpc('rpc_warden_get_attendance_hostels');
+        if (error) throw error;
+        return (data || []).map(h => ({
+            id: h.hostel_id,
+            name: h.hostel_name,
+            valid_from: h.valid_from,
+            valid_until: h.valid_until,
+            grant_past_access: h.grant_past_access
+        }));
+    },
+
+    /** Warden-only attendance sheet (3-part temporal guard enforced in RPC). */
+    wardenGetAttendanceSheet: async (hostelId, targetDate, limit = null, offset = 0) => {
+        const { data, error } = await supabase.rpc('rpc_warden_get_attendance_sheet', {
+            p_hostel_id: hostelId,
+            p_target_date: targetDate,
+            p_limit: limit,
+            p_offset: offset
+        });
+
+        if (error) {
+            if (error.code === '42P01') {
+                console.warn('Database table "attendance_logs" does not exist yet!');
+                return { students: [], attendanceMap: new Map() };
+            }
+            throw error;
+        }
+        if (data && !data.success) throw new Error(data.error);
+
+        return buildAttendanceMap(data);
+    },
+
+    /** Warden-only attendance submission (3-part temporal guard enforced in RPC). */
+    wardenSubmitAttendance: async (hostelId, targetDate, attendanceDataArray) => {
+        const sanitized = sanitizeAttendanceData(attendanceDataArray);
+        if (sanitized.length === 0) {
+            return { success: true, marked: 0, forced_leave: 0, skipped: 0 };
+        }
+
+        const { data, error } = await supabase.rpc('rpc_warden_submit_attendance', {
+            p_hostel_id: hostelId,
+            p_target_date: targetDate,
+            p_attendance_data: sanitized
+        });
+
+        if (error) throw error;
+        if (!data.success) throw new Error(data.error);
+
         return data;
     }
 };

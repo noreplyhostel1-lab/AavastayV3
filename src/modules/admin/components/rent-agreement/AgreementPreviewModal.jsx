@@ -65,7 +65,7 @@ export default function AgreementPreviewModal({
                         initial={{ opacity: 0, scale: 0.95, y: 20 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                        className="relative w-full max-w-4xl bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden z-10 flex flex-col max-h-[92vh] sm:max-h-[90vh]"
+                        className="relative w-full max-w-4xl bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden z-10 flex flex-col max-h-[85dvh] sm:max-h-[90vh] my-4 sm:my-8"
                     >
                         {/* Header */}
                         <div className="p-3 sm:p-6 md:p-8 bg-slate-900 text-white flex items-center justify-between shrink-0">
@@ -161,12 +161,14 @@ export default function AgreementPreviewModal({
                                         </strong>
                                     </div>
 
-                                    <div className="p-2 sm:p-3.5 bg-amber-500/10 rounded-lg sm:rounded-2xl border border-amber-300/80">
-                                        <span className="text-amber-800 font-bold block uppercase tracking-wider text-[8px] sm:text-[10px] mb-0.5 sm:mb-1">Prebooking Advance</span>
-                                        <strong className="text-emerald-700 font-[1000] text-xs sm:text-sm block">
-                                            ₹{Number(selectedPreviewAgreement?.prebooking_amount || 500).toLocaleString()}
-                                        </strong>
-                                    </div>
+                                    {(selectedPreviewAgreement?.booking_source === 'Prebooking' || selectedPreviewAgreement?.prebooking_id) && (
+                                        <div className="p-2 sm:p-3.5 bg-amber-500/10 rounded-lg sm:rounded-2xl border border-amber-300/80">
+                                            <span className="text-amber-800 font-bold block uppercase tracking-wider text-[8px] sm:text-[10px] mb-0.5 sm:mb-1">Prebooking Advance</span>
+                                            <strong className="text-emerald-700 font-[1000] text-xs sm:text-sm block">
+                                                ₹{Number(selectedPreviewAgreement?.prebooking_amount || 500).toLocaleString()}
+                                            </strong>
+                                        </div>
+                                    )}
 
                                     <div className="p-2 sm:p-3.5 bg-orange-500/10 rounded-lg sm:rounded-2xl border border-orange-300/80">
                                         <span className="text-orange-800 font-bold block uppercase tracking-wider text-[8px] sm:text-[10px] mb-0.5 sm:mb-1">Agreed Monthly Rent</span>

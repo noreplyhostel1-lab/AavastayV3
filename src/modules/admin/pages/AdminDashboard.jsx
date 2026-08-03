@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { hostelService } from '@/services/hostelService';
 import { authService } from '@/services/authService';
 import { qrService } from '@/services/qrService';
+import { leaveService } from '@/services/leaveService';
 import { getDashboardMetrics, getLiveFeed, getActionItems, subscribeToLiveUpdates } from '@/services/dashboardService';
 import AdminSidebar from '../components/AdminSidebar';
 import AdminNavbar from '../components/AdminNavbar';
@@ -140,7 +141,7 @@ export default function AdminDashboard() {
         try {
             const payload = JSON.parse(scannedString);
             if (payload.leave_id) {
-                const data = await qrService.verifyLeaveQr(payload.leave_id);
+                const data = await leaveService.verifyLeaveQr(payload.leave_id);
                 if (data?.success) {
                     setToast({ show: true, message: data.message || 'Leave verified successfully!', type: 'success' });
                 } else {

@@ -3,6 +3,7 @@ import { supabase } from '@/services/supabase';
 import { authService } from '@/services/authService';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
+import { unregisterPushSubscription } from '@/hooks/usePushNotifications';
 
 const AdminAuthContext = createContext({});
 
@@ -122,6 +123,7 @@ export const AdminAuthProvider = ({ children }) => {
     };
 
     const logout = async () => {
+        await unregisterPushSubscription();
         await authService.signOut();
         navigate('/login', { replace: true });
     };

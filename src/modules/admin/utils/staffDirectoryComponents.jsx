@@ -13,7 +13,7 @@ export function StaffLoadingState() {
 
 export function StaffEmptyState({ activeTab }) {
     return (
-        <div className="bg-white rounded-3xl p-16 text-center border border-slate-100 shadow-sm">
+        <div className="bg-white/40 backdrop-blur-xl rounded-3xl p-16 text-center border border-white/60 shadow-[0_8px_32px_0_rgba(31,38,135,0.03)]">
             <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6">
                 <Users size={32} className="text-slate-300" />
             </div>
@@ -27,14 +27,14 @@ export function StaffCard({ staff, activeTab }) {
     const navigate = useNavigate();
     
     return (
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-slate-100 shadow-sm hover:shadow-lg transition-all group relative overflow-hidden flex flex-col">
+        <div className="bg-white/40 backdrop-blur-2xl rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-white/60 shadow-[0_8px_32px_0_rgba(31,38,135,0.03)] hover:shadow-[0_12px_40px_0_rgba(31,38,135,0.08)] hover:-translate-y-1 transition-all duration-300 group relative overflow-hidden flex flex-col">
             {/* ID Badge */}
             <div className="absolute top-0 right-0 bg-orange-100 text-orange-800 text-[10px] sm:text-xs font-black px-3 py-1.5 rounded-bl-lg sm:rounded-bl-xl uppercase tracking-wider shadow-sm z-10">
                 {staff.local_staff_id || 'PENDING'}
             </div>
 
             <div className="flex items-start gap-4 mb-4 sm:mb-6">
-                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-100 overflow-hidden shrink-0 shadow-sm border border-slate-200 flex items-center justify-center">
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/60 backdrop-blur-md overflow-hidden shrink-0 shadow-sm border border-white/80 flex items-center justify-center">
                     {staff.staff_documents?.[0]?.profile_photo_url ? (
                         <img src={staff.staff_documents[0].profile_photo_url} alt="Profile" className="w-full h-full object-cover" />
                     ) : (
@@ -49,7 +49,7 @@ export function StaffCard({ staff, activeTab }) {
                 </div>
             </div>
 
-            <div className="bg-slate-50 rounded-2xl p-3 sm:p-4 space-y-2 sm:space-y-3 mb-4 sm:mb-6 flex-1 border border-slate-100">
+            <div className="bg-white/50 backdrop-blur-md shadow-inner rounded-2xl p-3 sm:p-4 space-y-2 sm:space-y-3 mb-4 sm:mb-6 flex-1 border border-white/60">
                 <div className="flex items-center text-xs sm:text-sm font-semibold text-slate-600 gap-3">
                     <Phone size={14} className="text-slate-400 shrink-0" /> {staff.mobile}
                 </div>
@@ -64,7 +64,7 @@ export function StaffCard({ staff, activeTab }) {
             <div className="mt-auto">
                 <button
                     onClick={() => navigate(`/admin/staff/${staff.id}`)}
-                    className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm transition-colors flex items-center justify-center gap-2"
+                    className="w-full py-2.5 bg-white/70 hover:bg-white/90 backdrop-blur-md text-slate-800 font-bold rounded-xl text-sm transition-all duration-300 border border-white/50 hover:shadow-md hover:-translate-y-0.5 flex items-center justify-center gap-2"
                 >
                     <Eye size={16} /> View Details
                 </button>

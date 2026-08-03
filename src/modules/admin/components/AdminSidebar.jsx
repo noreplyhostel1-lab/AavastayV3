@@ -1,4 +1,4 @@
-import { Home, Users, Building, Settings, LogOut, X, UserPlus, ArrowRightLeft, Contact, NotebookText, CreditCard, BellRing, ClipboardCheck, Plane, AlertTriangle, UtensilsCrossed, UserCheck, Wifi, Briefcase, IndianRupee, Network, Wallet, Scale, ScanFace, User } from 'lucide-react';
+import { Home, Users, Building, Settings, LogOut, X, UserPlus, ArrowRightLeft, Contact, NotebookText, CreditCard, BellRing, ClipboardCheck, Plane, AlertTriangle, UtensilsCrossed, UserCheck, Wifi, Briefcase, IndianRupee, Network, Wallet, Scale, ScanFace, User, Lock } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAdminNotifications } from '../hooks/useAdminNotifications';
 import { usePushNotifications } from '../../../hooks/usePushNotifications';
@@ -198,10 +198,13 @@ export default function AdminSidebar({ onLogout, isOpen, setIsOpen }) {
                     <Link
                         to="/admin/room-change"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${isRoomChange ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${isRoomChange ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <ArrowRightLeft size={18} />
-                        Room Change
+                        <div className="flex items-center gap-3">
+                            <ArrowRightLeft size={18} />
+                            Room Change
+                        </div>
+                        <Lock size={14} className="text-slate-400" />
                     </Link>
                     <Link
                         to="/admin/attendance"

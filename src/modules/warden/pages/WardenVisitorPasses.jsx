@@ -2,54 +2,17 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import {
-    UserCheck, Clock, CheckCircle2,
-    XCircle, X, Search, QrCode, Phone,
-    Calendar, Loader2, ArrowRight,
-    LayoutGrid, List, MapPin, Building,
+    UserCheck, Clock, X, Search, QrCode, Phone,
+    Calendar, Loader2,
+    LayoutGrid, List, Building,
     ChevronLeft, ChevronRight
 } from 'lucide-react';
 import Toast from '../../admin/components/Toast';
 import QRScannerModal from '../../admin/components/QRScannerModal';
+import VisitorPassCard, { VisitorPassStatusBadge } from '../../../components/VisitorPassCard';
 import { useWardenVisitorPasses } from '../hooks/useWardenVisitorPasses';
 import { formatPassDate, formatTimeRange } from '../utils/wardenVisitorPassesUtils';
 import { VISITOR_PASSES_PER_PAGE } from '../constants/wardenVisitorPassesConstants';
-
-const StatusBadge = ({ status }) => {
-    switch (status) {
-        case 'Pending':
-            return (
-                <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 rounded-lg sm:rounded-xl border border-amber-100 dark:border-amber-900/60 shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 dark:bg-amber-400 animate-pulse"></span> Pending
-                </span>
-            );
-        case 'Approved':
-            return (
-                <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-lg sm:rounded-xl border border-emerald-100 dark:border-emerald-900/60 shrink-0">
-                    <CheckCircle2 size={11} strokeWidth={3} /> Approved
-                </span>
-            );
-        case 'Rejected':
-            return (
-                <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2.5 py-1 rounded-lg sm:rounded-xl border border-rose-100 dark:border-rose-900/60 shrink-0">
-                    <XCircle size={11} strokeWidth={3} /> Rejected
-                </span>
-            );
-        case 'Used':
-            return (
-                <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2.5 py-1 rounded-lg sm:rounded-xl border border-blue-100 dark:border-blue-900/60 shrink-0">
-                    <UserCheck size={11} strokeWidth={3} /> Used
-                </span>
-            );
-        case 'Expired':
-            return (
-                <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg sm:rounded-xl border border-slate-200 dark:border-slate-700 shrink-0">
-                    <Clock size={11} strokeWidth={3} /> Expired
-                </span>
-            );
-        default:
-            return null;
-    }
-};
 
 export default function WardenVisitorPasses() {
     const {
@@ -192,106 +155,12 @@ export default function WardenVisitorPasses() {
                     <>
                         <div className={layoutView === 'card' ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6" : "flex flex-col gap-3 sm:gap-4"}>
                             {paginatedPasses.map((pass) => (
-                                <motion.div
+                                <VisitorPassCard
                                     key={pass.id}
-                                    layout
-                                    initial={{ opacity: 0, scale: 0.95 }}
-                                    animate={{ opacity: 1, scale: 1 }}
-                                    className={`bg-white dark:bg-slate-900 border flex border-slate-200 dark:border-slate-800 hover:border-orange-300 dark:hover:border-orange-500/50 hover:shadow-xl hover:shadow-orange-500/10 transition-all group overflow-hidden relative cursor-pointer ${layoutView === 'card' ? 'flex-col rounded-[1.5rem] p-4 sm:p-5' : 'flex-col sm:flex-row items-start sm:items-center justify-between rounded-2xl p-4 sm:p-5'
-                                        }`}
-                                    onClick={() => setSelectedPass(pass)}
-                                >
-                                    {/* Status Strip Indicator */}
-                                    <div className={`absolute top-0 bottom-0 left-0 w-1.5 ${pass.status === 'Pending' ? 'bg-amber-400' : pass.status === 'Approved' ? 'bg-emerald-400' : pass.status === 'Rejected' ? 'bg-rose-400' : 'bg-slate-400'}`}></div>
-
-                                    {layoutView === 'card' ? (
-                                        <>
-                                            <div className="flex justify-between items-start mb-3 sm:mb-4 ml-2 gap-2">
-                                                <div className="min-w-0 flex-1">
-                                                    <h3 className="font-extrabold text-slate-900 dark:text-white text-lg sm:text-xl group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors truncate">{pass.visitor_name}</h3>
-                                                    <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-[11px] font-bold uppercase mt-1 tracking-wider flex-wrap">
-                                                        <span className="bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 px-2 py-0.5 rounded-md border border-orange-100 dark:border-orange-900/50">{pass.pass_uid}</span>
-                                                        <span className="mx-0.5">•</span>
-                                                        <span>{pass.relation}</span>
-                                                    </div>
-                                                </div>
-                                                <StatusBadge status={pass.status} />
-                                            </div>
-
-                                            <div className="bg-slate-50/80 dark:bg-slate-950/80 rounded-xl p-3.5 grid grid-cols-2 gap-3 sm:gap-4 mb-4 ml-2 border border-slate-100 dark:border-slate-800 group-hover:bg-orange-50/50 dark:group-hover:bg-orange-950/20 group-hover:border-orange-100 dark:group-hover:border-orange-900/40 transition-colors">
-                                                <div className="min-w-0">
-                                                    <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase flex items-center gap-1"><MapPin size={10} /> Destination</p>
-                                                    <p className="font-bold text-slate-700 dark:text-slate-300 text-xs sm:text-sm mt-1 truncate leading-tight">
-                                                        {pass.hostel_name}
-                                                    </p>
-                                                    <p className="font-semibold text-slate-500 dark:text-slate-400 text-xs leading-tight mt-0.5 truncate">{pass.tenant_name}</p>
-                                                    <p className="font-bold text-orange-600 dark:text-orange-400 text-[11px] leading-tight mt-0.5">Room {pass.room_number}</p>
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase flex items-center gap-1"><Calendar size={10} /> Visit Schedule</p>
-                                                    <p className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm mt-1 leading-tight truncate">
-                                                        {formatPassDate(pass.visit_date)}
-                                                    </p>
-                                                    <p className="font-bold text-orange-600 dark:text-orange-400 text-xs mt-0.5 leading-tight flex items-center gap-1 truncate">
-                                                        <Clock size={12} className="shrink-0" />
-                                                        {formatTimeRange(pass.check_in_time, pass.check_out_time)}
-                                                    </p>
-                                                </div>
-                                            </div>
-
-                                            <div className="mt-auto ml-2 flex items-center justify-between text-xs gap-2">
-                                                <div className="font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5 p-1.5 px-3 bg-slate-100 dark:bg-slate-800 rounded-lg truncate">
-                                                    <Phone size={14} className="text-slate-400 dark:text-slate-500 shrink-0" /> {pass.visitor_phone}
-                                                </div>
-                                                <span className="text-orange-500 dark:text-orange-400 font-bold group-hover:text-orange-600 dark:group-hover:text-orange-300 flex items-center gap-1 bg-orange-50 dark:bg-orange-950/40 px-3 py-1.5 rounded-lg border border-transparent group-hover:border-orange-200 dark:group-hover:border-orange-800 transition-all shrink-0">
-                                                    Review <ArrowRight size={14} />
-                                                </span>
-                                            </div>
-                                        </>
-                                    ) : (
-                                        /* List Layout */
-                                        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between w-full ml-3 gap-3 sm:gap-4">
-                                            <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-4 items-center w-full">
-                                                <div className="sm:col-span-4 min-w-0">
-                                                    <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                                        <h3 className="font-extrabold text-slate-900 dark:text-white text-base group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors truncate">{pass.visitor_name}</h3>
-                                                        <span className="bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 px-1.5 py-0.5 rounded-md border border-orange-100 dark:border-orange-900/50 text-[10px] font-bold uppercase tracking-wider">{pass.pass_uid}</span>
-                                                    </div>
-                                                    <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-xs font-bold uppercase truncate">
-                                                        <span>{pass.relation}</span>
-                                                        <span className="mx-0.5">•</span>
-                                                        <Phone size={12} className="shrink-0" /> {pass.visitor_phone}
-                                                    </div>
-                                                </div>
-
-                                                <div className="sm:col-span-4 bg-slate-50 dark:bg-slate-950 sm:bg-transparent p-2 sm:p-0 rounded-lg -ml-1 sm:ml-0 min-w-0">
-                                                    <p className="font-bold text-slate-900 dark:text-white text-sm truncate">{pass.hostel_name}</p>
-                                                    <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5 truncate">
-                                                        <span className="truncate">{pass.tenant_name}</span>
-                                                        <span className="text-slate-300 dark:text-slate-700">|</span>
-                                                        <span className="text-orange-600 dark:text-orange-400 font-bold whitespace-nowrap">Room {pass.room_number}</span>
-                                                    </p>
-                                                </div>
-
-                                                <div className="sm:col-span-4 bg-slate-50 dark:bg-slate-950 sm:bg-transparent p-2 sm:p-0 rounded-lg -ml-1 sm:ml-0 min-w-0">
-                                                    <p className="font-bold text-slate-900 dark:text-white text-sm">
-                                                        {formatPassDate(pass.visit_date, { day: 'numeric', month: 'short' })}
-                                                    </p>
-                                                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
-                                                        {formatTimeRange(pass.check_in_time, pass.check_out_time)}
-                                                    </p>
-                                                </div>
-                                            </div>
-
-                                            <div className="flex flex-row-reverse sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2.5 w-full sm:w-auto mt-2 sm:mt-0 pt-2.5 sm:pt-0 border-t sm:border-0 border-slate-100 dark:border-slate-800">
-                                                <StatusBadge status={pass.status} />
-                                                <button className="text-orange-600 dark:text-orange-400 font-bold flex items-center gap-1 text-xs sm:opacity-0 sm:-translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all bg-orange-50 dark:bg-orange-950/40 sm:bg-transparent px-3 py-1.5 sm:p-0 rounded-lg">
-                                                    Review <ArrowRight size={14} />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    )}
-                                </motion.div>
+                                    pass={pass}
+                                    layout={layoutView}
+                                    onSelect={setSelectedPass}
+                                />
                             ))}
                         </div>
 
@@ -381,7 +250,7 @@ export default function WardenVisitorPasses() {
                                             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1 flex items-center gap-1">
                                                 <Clock size={11} /> Status
                                             </p>
-                                            <StatusBadge status={selectedPass.status} />
+                                            <VisitorPassStatusBadge status={selectedPass.status} />
                                         </div>
                                         <div className="text-right min-w-0">
                                             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-0.5 truncate">{selectedPass.doc_type || 'ID Card'}</p>

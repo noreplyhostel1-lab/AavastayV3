@@ -1,12 +1,20 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { hostelService } from '@/services/hostelService';
+
+const INITIAL_FLOOR_COUNT = 2;
+const FLOORS_PER_BATCH = 2;
 
 export function useHostelDetails(id, hostels) {
     const navigate = useNavigate();
     const [hostel, setHostel] = useState(null);
     const [loading, setLoading] = useState(true);
     const [isFetching, setIsFetching] = useState(false);
+
+    // Infinite Scroll State for Floors
+    const [visibleFloorCount, setVisibleFloorCount] = useState(INITIAL_FLOOR_COUNT);
+    const [isLoadingMore, setIsLoadingMore] = useState(false);
+    const observerTargetRef = useRef(null);
 
     useEffect(() => {
         const fetchHostelData = async () => {
@@ -36,10 +44,43 @@ export function useHostelDetails(id, hostels) {
             } finally {
                 setLoading(false);
                 setIsFetching(false);
+                setVisibleFloorCount(INITIAL_FLOOR_COUNT);
             }
         };
         fetchHostelData();
     }, [id]);
+
+    const totalFloorsCount = hostel?.floors?.length || 0;
+    const hasMoreFloors = visibleFloorCount < totalFloorsCount;
+
+    const loadMoreFloors = useCallback(() => {
+        if (!hasMoreFloors || isLoadingMore) return;
+        setIsLoadingMore(true);
+        setTimeout(() => {
+            setVisibleFloorCount(prev => Math.min(prev + FLOORS_PER_BATCH, totalFloorsCount));
+            setIsLoadingMore(false);
+        }, 300);
+    }, [hasMoreFloors, isLoadingMore, totalFloorsCount]);
+
+    // IntersectionObserver for Infinite Scroll
+    useEffect(() => {
+        const target = observerTargetRef.current;
+        if (!target || !hasMoreFloors) return;
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries[0].isIntersecting && hasMoreFloors && !isLoadingMore) {
+                    loadMoreFloors();
+                }
+            },
+            { threshold: 0.1, rootMargin: '100px' }
+        );
+
+        observer.observe(target);
+        return () => {
+            if (target) observer.unobserve(target);
+        };
+    }, [hasMoreFloors, isLoadingMore, loadMoreFloors]);
 
     const handleHostelChange = (e) => {
         const selectedId = e.target.value;
@@ -68,11 +109,21 @@ export function useHostelDetails(id, hostels) {
         return { totalCapacity, totalPrebooked, totalOccupied, totalAvailable };
     }, [hostel]);
 
+    const visibleFloors = useMemo(() => {
+        return hostel?.floors?.slice(0, visibleFloorCount) || [];
+    }, [hostel, visibleFloorCount]);
+
     return {
         hostel,
         loading,
         isFetching,
         handleHostelChange,
-        stats
+        stats,
+        visibleFloors,
+        totalFloorsCount,
+        hasMoreFloors,
+        isLoadingMore,
+        observerTargetRef,
+        loadMoreFloors
     };
 }

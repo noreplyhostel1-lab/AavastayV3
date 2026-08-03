@@ -1,11 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Building, Layers, DoorClosed, User, Phone, CheckCircle2, UserPlus, CreditCard, Banknote, Loader2, Mail, Calendar, CalendarDays, FileText, Hash, Plus, List, Eye } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Toast from '../../admin/components/Toast';
 import PrebookingBill from '../../../components/PrebookingBill';
+import Pagination from '../../../components/Pagination';
 import { useWardenPreBooking } from '../hooks/useWardenPreBooking';
 
 export default function WardenPreBooking() {
+    const [currentPage, setCurrentPage] = useState(1);
+    const PREBOOKINGS_PER_PAGE = 10;
     const {
         hostels,
         activeTab,
@@ -32,6 +35,10 @@ export default function WardenPreBooking() {
         handleSubmit,
     } = useWardenPreBooking();
 
+    const totalPages = Math.max(1, Math.ceil(prebookingsList.length / PREBOOKINGS_PER_PAGE));
+    const safePage = Math.min(currentPage, totalPages);
+    const paginatedList = prebookingsList.slice((safePage - 1) * PREBOOKINGS_PER_PAGE, safePage * PREBOOKINGS_PER_PAGE);
+
     return (
         <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090b] pb-24 md:pb-12 text-slate-800 dark:text-zinc-100 transition-colors duration-200">
             <main className="w-full">
@@ -57,7 +64,7 @@ export default function WardenPreBooking() {
                                     <span>New Booking</span>
                                 </button>
                                 <button
-                                    onClick={() => setActiveTab('records')}
+                                    onClick={() => { setActiveTab('records'); setCurrentPage(1); }}
                                     className={`flex flex-row items-center justify-center gap-2 px-2 py-2.5 rounded-xl font-bold transition-all duration-300 text-sm md:text-base cursor-pointer ${activeTab === 'records' ? 'bg-white dark:bg-[#27272a] text-orange-600 dark:text-orange-400 shadow-sm border border-slate-200/50 dark:border-zinc-700' : 'text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-zinc-200 hover:bg-slate-200/50 dark:hover:bg-zinc-800/50'}`}
                                 >
                                     <List size={18} />
@@ -391,6 +398,7 @@ export default function WardenPreBooking() {
                                         <p className="text-sm mt-1 text-slate-500 dark:text-zinc-400">Records will appear here once bookings are created.</p>
                                     </div>
                                 ) : (
+                                    <>
                                     <div className="overflow-x-auto">
                                         <table className="w-full text-left border-collapse">
                                             <thead>
@@ -405,7 +413,7 @@ export default function WardenPreBooking() {
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                {prebookingsList.map((record) => (
+                                                {paginatedList.map((record) => (
                                                     <tr key={record.id} className="border-b border-slate-100/70 dark:border-[#27272a] hover:bg-orange-50/30 dark:hover:bg-orange-950/10 transition-colors">
                                                         <td className="py-4 px-4">
                                                             <span className="font-bold text-slate-900 dark:text-zinc-100 font-mono text-sm">{record.reference_id || '–'}</span>
@@ -453,11 +461,20 @@ export default function WardenPreBooking() {
                                                         </td>
                                                     </tr>
                                                 ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                )}
-                            </div>
+                                                </tbody>
+                                            </table>
+                                        </div>
+
+                                        <Pagination
+                                            currentPage={safePage}
+                                            totalPages={totalPages}
+                                            onPageChange={setCurrentPage}
+                                            itemsPerPage={PREBOOKINGS_PER_PAGE}
+                                            totalItems={prebookingsList.length}
+                                        />
+                                    </>
+                                    )}
+                                </div>
                         )}
                     </div>
                 </div>

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '@/services/supabase';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
+import { unregisterPushSubscription } from '@/hooks/usePushNotifications';
 
 const WardenAuthContext = createContext({});
 
@@ -183,6 +184,7 @@ export const WardenAuthProvider = ({ children }) => {
     }, [wardenData?.id, isWardenRoute, navigate]);
 
     const logout = async () => {
+        await unregisterPushSubscription();
         await supabase.auth.signOut();
         navigate('/login', { replace: true });
     };

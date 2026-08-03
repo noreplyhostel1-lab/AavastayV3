@@ -1,4 +1,5 @@
 import { supabase } from '@/services/supabase';
+import { leaveService } from '@/services/leaveService';
 import { deriveAttendancePieData, deriveComplaintsTrendData } from '../utils/wardenDashboardUtils';
 
 /**
@@ -98,8 +99,10 @@ export async function fetchWardenDashboardMetrics(assignedHostels = []) {
     const arrivingToday = activePrebookings.filter(pb => pb.shift_date === todayStr).length;
     const arrivingThisWeek = activePrebookings.filter(pb => pb.shift_date >= todayStr && pb.shift_date <= sevenDayStr).length;
 
-    const complaintsArr = complaintsResult.status === 'fulfilled' && !complaintsResult.value.error
+    const complaintsRaw = complaintsResult.status === 'fulfilled' && !complaintsResult.value.error
         ? (complaintsResult.value.data || []) : [];
+    // RPC returns {success: true, complaints: [...]} — extract array
+    const complaintsArr = Array.isArray(complaintsRaw) ? complaintsRaw : (complaintsRaw?.complaints || []);
     const activeComplaints = complaintsArr.length;
 
     const allocationsArr = allocResult.status === 'fulfilled' && !allocResult.value.error
@@ -173,8 +176,7 @@ export async function verifyWardenQRToken(finalToken) {
     if (!finalToken) throw new Error('Invalid QR Code');
 
     if (finalToken.startsWith('LVTRK-')) {
-        const { data, error } = await supabase.rpc('rpc_warden_scan_leave_qr', { p_token: finalToken });
-        if (error) throw error;
+        const data = await leaveService.scanLeaveToken(finalToken);
         if (!data.success) throw new Error(data.error || 'Verification failed');
         return { success: true, message: data.message || `Leave Pass Verified for ${data.tenant_name}!` };
     } else {

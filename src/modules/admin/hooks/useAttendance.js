@@ -1,8 +1,18 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { attendanceService } from '@/services/attendanceService';
+import { supabase } from '@/services/supabase';
 
-export function useAttendance(user, hostels) {
+const getIndiaToday = () => {
+    const indiaTime = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+    const year = indiaTime.getFullYear();
+    const month = String(indiaTime.getMonth() + 1).padStart(2, '0');
+    const day = String(indiaTime.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
+export function useAttendance(user, fallbackHostels = []) {
     // Core States
+    const [hostels, setHostels] = useState([]);
     const [selectedHostel, setSelectedHostel] = useState('');
     const [selectedDate, setSelectedDate] = useState('');
 
@@ -14,55 +24,128 @@ export function useAttendance(user, hostels) {
     // UI states
     const [toastConfig, setToastConfig] = useState(null);
     const showToast = useCallback((message, type = 'success') => setToastConfig({ message, type }), []);
-    
+
     const [isMarkAllModalOpen, setIsMarkAllModalOpen] = useState(false);
     const [loading, setLoading] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+    const [page, setPage] = useState(0);
+    const [hasMore, setHasMore] = useState(true);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const LIMIT = 50;
 
+    // Snapshot of the last server-persisted state (used for dirty tracking)
+    const loadedRef = useRef(new Map());
+    const loadedRefs = useRef({ hostel: '', date: '' });
+    const dirtyRef = useRef(false);
+
+    /**
+     * Fetch the authoritative hostel list from the RPC layer.
+     * The server returns ONLY hostels the caller owns - the client can never
+     * scope itself into another admin's property (multitenancy-proof).
+     */
     useEffect(() => {
         if (!user) return;
-        const indiaTime = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
-        const year = indiaTime.getFullYear();
-        const month = String(indiaTime.getMonth() + 1).padStart(2, '0');
-        const day = String(indiaTime.getDate()).padStart(2, '0');
-        const todayStr = `${year}-${month}-${day}`;
+        let active = true;
+        attendanceService.getAttendanceHostels()
+            .then(list => { if (active) setHostels(list); })
+            .catch(err => {
+                console.error('Attendance hostels RPC unavailable, falling back to context:', err);
+                if (active) setHostels(fallbackHostels || []);
+            });
+        return () => { active = false; };
+    }, [user, fallbackHostels]);
 
-        if (!selectedDate) setSelectedDate(todayStr);
-        if (hostels && hostels.length > 0 && !selectedHostel) {
+    // Defaults: today (IST) + first accessible hostel
+    useEffect(() => {
+        if (!user) return;
+        if (!selectedDate) setSelectedDate(getIndiaToday());
+        if (hostels.length > 0 && !selectedHostel) {
             setSelectedHostel(hostels[0].id);
         }
     }, [user, hostels]);
 
-    const fetchAttendanceSheet = async (hostelId, targetDate) => {
-        setLoading(true);
+    const fetchAttendanceSheet = useCallback(async (hostelId, targetDate, silent = false, isLoadMore = false) => {
+        if (!hostelId || !targetDate) return;
+        
+        if (isLoadMore) {
+            setLoadingMore(true);
+        } else if (!silent) {
+            setLoading(true);
+        }
+
         try {
-            const result = await attendanceService.getAttendanceSheet(hostelId, targetDate);
-            setStudents(result.students);
-            setAttendance(result.attendanceMap);
-            setSubmitMeta(null);
+            const currentPage = isLoadMore ? page + 1 : 0;
+            const offset = currentPage * LIMIT;
+            const result = await attendanceService.getAttendanceSheet(hostelId, targetDate, LIMIT, offset);
+            
+            if (isLoadMore) {
+                setStudents(prev => [...prev, ...result.students]);
+                setAttendance(prev => {
+                    const next = new Map(prev);
+                    result.attendanceMap.forEach((val, key) => next.set(key, val));
+                    return next;
+                });
+                loadedRef.current = new Map([...loadedRef.current, ...result.attendanceMap]);
+                setPage(currentPage);
+            } else {
+                setStudents(result.students);
+                setAttendance(result.attendanceMap);
+                loadedRef.current = result.attendanceMap;
+                setPage(0);
+                setSubmitMeta(null);
+                dirtyRef.current = false;
+            }
+            
+            setHasMore(result.students.length === LIMIT);
+            loadedRefs.current = { hostel: hostelId, date: targetDate };
             setHasLoadedOnce(true);
         } catch (err) {
-            if (err.code === '42P01') {
-                console.warn('Database table "attendance_logs" does not exist yet!');
-                setStudents([]);
-                setHasLoadedOnce(true);
-                return;
-            }
             console.error('Failed to load attendance logs:', err);
-            showToast('Failed to load attendance logs', 'error');
+            if (!silent && !isLoadMore) showToast('Failed to load attendance logs', 'error');
         } finally {
-            setLoading(false);
+            if (isLoadMore) setLoadingMore(false);
+            else if (!silent) setLoading(false);
         }
-    };
+    }, [page, showToast]);
 
-    const handleLoadAttendance = async () => {
+    const handleLoadAttendance = useCallback(async () => {
         if (!selectedHostel || !selectedDate) return;
         await fetchAttendanceSheet(selectedHostel, selectedDate);
-    };
+    }, [selectedHostel, selectedDate, fetchAttendanceSheet]);
 
-    const handleStatusChange = (studentId, newStatus) => {
+    // Dirty tracking: any local change vs the last persisted snapshot
+    const hasUnsavedChanges = useMemo(() => {
+        const loaded = loadedRef.current;
+        if (attendance.size !== loaded.size) return true;
+        for (const [studentId, status] of attendance) {
+            if (loaded.get(studentId) !== status) return true;
+        }
+        return false;
+    }, [attendance]);
+    dirtyRef.current = hasUnsavedChanges;
+
+    /**
+     * Realtime sync: silently refresh when another staff member updates the
+     * sheet, BUT never clobber the user's in-progress edits (dirty guard).
+     */
+    useEffect(() => {
+        if (!hasLoadedOnce || !selectedHostel) return;
+
+        const channelId = `admin_attendance_realtime_${Math.random().toString(36).substring(7)}`;
+        const channel = supabase.channel(channelId)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance_logs' }, () => {
+                if (!dirtyRef.current) {
+                    fetchAttendanceSheet(selectedHostel, selectedDate, true);
+                }
+            })
+            .subscribe();
+
+        return () => { supabase.removeChannel(channel); };
+    }, [hasLoadedOnce, selectedHostel, selectedDate, fetchAttendanceSheet]);
+
+    const handleStatusChange = useCallback((studentId, newStatus) => {
         if (attendance.get(studentId) === 'Leave') {
             showToast("System Restricted: Tenant is currently on an approved Leave.", "warning");
             return;
@@ -73,9 +156,9 @@ export function useAttendance(user, hostels) {
             next.set(studentId, newStatus);
             return next;
         });
-    };
+    }, [attendance, showToast]);
 
-    const triggerMarkAllPresent = () => {
+    const triggerMarkAllPresent = useCallback(() => {
         setAttendance(prev => {
             const next = new Map(prev);
             students.forEach(r => {
@@ -87,25 +170,28 @@ export function useAttendance(user, hostels) {
         });
         setIsMarkAllModalOpen(false);
         showToast('Marked all active students as present.', 'info');
-    };
+    }, [students, showToast]);
 
-    const handleSaveAttendance = async () => {
+    const handleSaveAttendance = useCallback(async () => {
         if (!selectedHostel || !selectedDate) return;
         setIsSubmitting(true);
         try {
             const rawDataArray = [];
-            students.forEach(s => {
-                if (!attendance.has(s.student_id)) return;
-                const status = attendance.get(s.student_id);
-                rawDataArray.push({ student_id: s.student_id, status });
+            attendance.forEach((status, studentId) => {
+                rawDataArray.push({ student_id: studentId, status });
             });
 
-            await attendanceService.submitAttendance(selectedHostel, selectedDate, rawDataArray);
+            const result = await attendanceService.submitAttendance(selectedHostel, selectedDate, rawDataArray);
 
-            setSubmitMeta({ wardenName: user?.user_metadata?.full_name || 'Admin', timestamp: new Date() });
-            
-            // Re-fetch implicitly to confirm
-            await fetchAttendanceSheet(selectedHostel, selectedDate);
+            setSubmitMeta({
+                wardenName: user?.user_metadata?.full_name || 'Admin',
+                timestamp: new Date(),
+                forcedLeave: result.forced_leave || 0,
+                skipped: result.skipped || 0
+            });
+
+            // Re-fetch silently to confirm server truth
+            await fetchAttendanceSheet(selectedHostel, selectedDate, true);
             showToast('Attendance records saved successfully!', 'success');
         } catch (err) {
             console.error('Failed to submit attendance:', err);
@@ -113,7 +199,7 @@ export function useAttendance(user, hostels) {
         } finally {
             setIsSubmitting(false);
         }
-    };
+    }, [selectedHostel, selectedDate, attendance, user, fetchAttendanceSheet, showToast]);
 
     const filteredStudents = useMemo(() => {
         const filtered = students.filter(s => {
@@ -166,23 +252,27 @@ export function useAttendance(user, hostels) {
     }, [metricsBase, attendance]);
 
     return {
+        hostels,
         selectedHostel, setSelectedHostel,
         selectedDate, setSelectedDate,
         students, setStudents,
         attendance, setAttendance,
         submitMeta, setSubmitMeta,
+        hasUnsavedChanges,
         toastConfig, setToastConfig, showToast,
         isMarkAllModalOpen, setIsMarkAllModalOpen,
         loading, setLoading,
         isSubmitting, setIsSubmitting,
         searchTerm, setSearchTerm,
         hasLoadedOnce, setHasLoadedOnce,
-        
+        page, hasMore, loadingMore,
+        fetchAttendanceSheet,
+
         handleLoadAttendance,
         handleStatusChange,
         triggerMarkAllPresent,
         handleSaveAttendance,
-        
+
         filteredStudents,
         groupedStudents,
         metrics

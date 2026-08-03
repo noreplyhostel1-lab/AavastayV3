@@ -189,7 +189,8 @@ export function useStaffSalary() {
                 p_advance_deduction: selectedStaff.advance_deduction || 0,
                 p_net_payable: finalPay,
                 p_payment_method: paymentMethod,
-                p_payment_reference: paymentReference || null
+                p_payment_reference: paymentReference || null,
+                p_arrears_months: selectedStaff.arrears_months || null
             });
             
             // Reload the table data

@@ -6,7 +6,8 @@ import AdminNavbar from '../components/AdminNavbar';
 import Toast from '../components/Toast';
 import Pagination from '../../../components/Pagination';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
-import { useComplaints } from '../hooks/useComplaints';
+import { useAdminComplaints } from '../hooks/useAdminComplaints';
+import { supabase } from '@/services/supabase';
 import { COMPLAINT_CATEGORIES, ComplaintStatusBadge } from '../utils/complaintConstants.jsx';
 import {
     AlertTriangle, Search, CalendarClock, Phone, ImagePlus, X, Box,
@@ -27,7 +28,7 @@ export default function AdminComplaints() {
         searchQuery, setSearchQuery,
         toast, setToast,
         currentPage, setCurrentPage,
-        totalPages, totalFilteredItems, itemsPerPage,
+        pagination,
         paginatedComplaints,
         selectedComplaint, setSelectedComplaint,
         statusUpdate, setStatusUpdate,
@@ -35,12 +36,10 @@ export default function AdminComplaints() {
         isUpdating,
         handleUpdateStatus,
         openUpdateModal,
-        stats
-    } = useComplaints(selectedHostelId);
-
-    const tabsToRender = viewMode === 'active'
-        ? ['All', 'Open', 'In Progress']
-        : ['All', 'Resolved', 'Cancelled'];
+        stats,
+        tabsToRender,
+        adminHostels,
+    } = useAdminComplaints({ hostelId: selectedHostelId });
 
     return (
         <div className="min-h-screen bg-slate-50 flex font-body">
@@ -49,8 +48,8 @@ export default function AdminComplaints() {
                 <AdminNavbar
                     isMobileSidebarOpen={isMobileSidebarOpen}
                     setIsMobileSidebarOpen={setIsMobileSidebarOpen}
-                    hostels={contextHostels}
-                    selectedHostel={contextHostels.find(h => h.id === selectedHostelId)}
+                    hostels={contextHostels || []}
+                    selectedHostel={(contextHostels || []).find(h => h.id === selectedHostelId)}
                     onHostelChange={(h) => setSelectedHostelId(h.id)}
                     userName={userName || 'Admin'}
                     onToggleSidebar={() => setIsMobileSidebarOpen(true)}
@@ -66,9 +65,9 @@ export default function AdminComplaints() {
                             <div className="relative z-10 w-full md:w-auto">
                                 <h1 className="text-3xl font-[1000] text-slate-900 tracking-tight flex items-center gap-3">
                                     <AlertTriangle className="text-orange-500 shrink-0" size={32} strokeWidth={2.5} />
-                                    Complaints Desk
+                                    Complaints<span className="hidden sm:inline"> Desk</span>
                                 </h1>
-                                <p className="text-slate-500 mt-2 font-medium text-sm sm:text-base">
+                                <p className="hidden sm:block text-slate-500 mt-2 font-medium text-sm sm:text-base">
                                     Manage and resolve issues reported by tenants across your assigned hostels.
                                 </p>
                             </div>
@@ -101,7 +100,7 @@ export default function AdminComplaints() {
                         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
                             <div className="col-span-2 lg:col-span-1 bg-white rounded-[1.25rem] sm:rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-100 relative overflow-hidden flex flex-col justify-center">
                                 <span className="text-slate-500 font-bold uppercase tracking-widest text-[10px] sm:text-xs mb-1">Total {viewMode === 'active' ? 'Issues' : 'Records'}</span>
-                                <span className="text-3xl sm:text-4xl font-black text-slate-900">{isLoading ? '-' : stats.total}</span>
+                                <span className="text-3xl sm:text-4xl font-black text-slate-900">{isLoading ? '-' : (viewMode === 'active' ? (stats.open + (stats.in_progress || stats.inProgress || 0)) : (stats.resolved + stats.cancelled))}</span>
                             </div>
                             <div className={`${viewMode === 'active' ? 'bg-rose-50 border-rose-100' : 'bg-emerald-50 border-emerald-100'} rounded-[1.25rem] sm:rounded-3xl p-5 sm:p-6 shadow-sm border relative overflow-hidden flex flex-col justify-center`}>
                                 <span className={`${viewMode === 'active' ? 'text-rose-700' : 'text-emerald-700'} font-bold uppercase tracking-widest text-[10px] sm:text-xs mb-1`}>{viewMode === 'active' ? 'Open Issues' : 'Resolved'}</span>
@@ -109,7 +108,7 @@ export default function AdminComplaints() {
                             </div>
                             <div className={`${viewMode === 'active' ? 'bg-amber-50 border-amber-100' : 'bg-slate-50 border-slate-200'} rounded-[1.25rem] sm:rounded-3xl p-5 sm:p-6 shadow-sm border relative overflow-hidden flex flex-col justify-center`}>
                                 <span className={`${viewMode === 'active' ? 'text-amber-700' : 'text-slate-500'} font-bold uppercase tracking-widest text-[10px] sm:text-xs mb-1`}>{viewMode === 'active' ? 'In Progress' : 'Cancelled'}</span>
-                                <span className={`text-3xl sm:text-4xl font-black ${viewMode === 'active' ? 'text-amber-800' : 'text-slate-800'}`}>{isLoading ? '-' : (viewMode === 'active' ? stats.inProgress : stats.cancelled)}</span>
+                                <span className={`text-3xl sm:text-4xl font-black ${viewMode === 'active' ? 'text-amber-800' : 'text-slate-800'}`}>{isLoading ? '-' : (viewMode === 'active' ? (stats.in_progress || stats.inProgress || 0) : stats.cancelled)}</span>
                             </div>
                         </div>
 
@@ -178,26 +177,29 @@ export default function AdminComplaints() {
                                                             key={complaint.id}
                                                             className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200 hover:border-orange-200 shadow-sm transition-all flex flex-col group relative"
                                                         >
-                                                            <div className="flex justify-between items-start mb-5">
-                                                                <div className="flex items-center gap-4">
-                                                                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${catConfig.bg} ${catConfig.color}`}>
-                                                                        <Icon size={24} strokeWidth={2.5} />
-                                                                    </div>
-                                                                    <div>
-                                                                        <div className="flex items-center gap-2 mb-0.5">
-                                                                            <span className="text-[10px] font-black uppercase tracking-widest text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md">
-                                                                                {complaint.complaint_uid || 'ID PENDING'}
-                                                                            </span>
-                                                                            <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                                                                                {catConfig.label}
-                                                                            </span>
-                                                                        </div>
-                                                                        <p className="text-xs font-bold text-slate-600 flex items-center gap-1.5 mt-1">
-                                                                            <CalendarClock size={12} /> {dateFormatted}
-                                                                        </p>
-                                                                    </div>
+                                                            <div className="grid grid-cols-2 gap-y-4 gap-x-3 mb-5 pb-4 border-b border-slate-100">
+                                                                <div>
+                                                                    <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Complaint No</p>
+                                                                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-700 bg-slate-100 px-2 py-1 rounded-md">
+                                                                        {complaint.complaint_uid || 'ID PENDING'}
+                                                                    </span>
                                                                 </div>
-                                                                <ComplaintStatusBadge status={complaint.status} />
+                                                                <div>
+                                                                    <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Category</p>
+                                                                    <span className={`text-[10px] font-black uppercase tracking-widest ${catConfig.color}`}>
+                                                                        {catConfig.label}
+                                                                    </span>
+                                                                </div>
+                                                                <div>
+                                                                    <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1">Date</p>
+                                                                    <p className="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+                                                                        <CalendarClock size={12} /> {dateFormatted}
+                                                                    </p>
+                                                                </div>
+                                                                <div className="flex flex-col items-start">
+                                                                    <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Status</p>
+                                                                    <ComplaintStatusBadge status={complaint.status} />
+                                                                </div>
                                                             </div>
 
                                                             <div className="mb-5 flex-1">
@@ -265,27 +267,27 @@ export default function AdminComplaints() {
                                                                 )}
                                                             </div>
 
-                                                            <div className="flex items-center justify-between pt-5 border-t border-slate-100">
+                                                            <div className="grid grid-cols-2 gap-2.5 pt-3.5 border-t border-slate-100">
                                                                 {complaint.photo_url ? (
                                                                     <button
                                                                         onClick={() => window.open(
-                                                                            `https://dxtllnuzdmszmtwxxoww.supabase.co/storage/v1/object/public/complaints_media/${complaint.photo_url}`, '_blank'
+                                                                            supabase.storage.from('complaints_media').getPublicUrl(complaint.photo_url).data.publicUrl, '_blank'
                                                                         )}
-                                                                        className="text-slate-500 hover:text-orange-600 text-[11px] font-bold flex items-center gap-1.5 transition-colors bg-slate-50 hover:bg-orange-50 px-3 py-1.5 rounded-lg"
+                                                                        className="w-full justify-center text-slate-600 hover:text-orange-600 text-[10px] font-bold flex items-center gap-1 transition-colors bg-slate-50 hover:bg-orange-50 px-2 py-2 rounded-lg"
                                                                     >
-                                                                        <ImagePlus size={14} /> View Evidence
+                                                                        <ImagePlus size={13} /> View Evidence
                                                                     </button>
                                                                 ) : (
-                                                                    <span className="text-slate-300 text-[11px] font-bold flex items-center gap-1.5 px-3 py-1.5">
-                                                                        <ImagePlus size={14} /> No Photo
+                                                                    <span className="w-full justify-center text-slate-300 text-[10px] font-bold flex items-center gap-1 px-2 py-2 bg-slate-50/50 rounded-lg">
+                                                                        <ImagePlus size={13} /> No Photo
                                                                     </span>
                                                                 )}
 
                                                                 <button
                                                                     onClick={() => openUpdateModal(complaint)}
-                                                                    className="text-orange-600 hover:text-white bg-orange-50 hover:bg-orange-500 text-sm font-bold flex items-center gap-2 px-5 py-2.5 rounded-xl transition-all"
+                                                                    className="w-full justify-center text-orange-600 hover:text-white bg-orange-50 hover:bg-orange-500 text-[10px] font-bold flex items-center gap-1 px-2 py-2 rounded-lg transition-all"
                                                                 >
-                                                                    Update Status <ArrowRight size={16} />
+                                                                    Update Status <ArrowRight size={13} />
                                                                 </button>
                                                             </div>
                                                         </motion.div>
@@ -310,15 +312,15 @@ export default function AdminComplaints() {
                                     </div>
                                     
                                     {/* Pagination Controls */}
-                                    <div className="mt-4 border-t border-slate-100">
-                                        <Pagination
-                                            currentPage={currentPage}
-                                            totalPages={totalPages}
-                                            onPageChange={setCurrentPage}
-                                            itemsPerPage={itemsPerPage}
-                                            totalItems={totalFilteredItems}
-                                        />
-                                    </div>
+                            <div className="mt-4 border-t border-slate-100">
+                                <Pagination
+                                    currentPage={pagination.currentPage}
+                                    totalPages={pagination.totalPages}
+                                    onPageChange={setCurrentPage}
+                                    itemsPerPage={pagination.itemsPerPage}
+                                    totalItems={pagination.totalItems}
+                                />
+                            </div>
                                 </>
                             )}
                         </div>

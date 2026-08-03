@@ -39,11 +39,35 @@ export const tenantService = {
     },
 
     /**
+     * Fetch tenant payment profile
+     * Used in Admin's TenantProfile to get rent payment details
+     */
+    getTenantPaymentProfile: async (localTenantId) => {
+        const { data, error } = await supabase.rpc('rpc_search_tenant_for_payment', {
+            p_local_tenant_id: localTenantId
+        });
+        if (error) throw error;
+        return data;
+    },
+
+    /**
      * Get a signed URL for a tenant's profile photo
      */
     getSignedProfilePhotoUrl: async (photoPath, expiresIn = 3600) => {
         const cleanPath = photoPath.replace(/^\/?tenant_public\//, '');
         const { data, error } = await supabase.storage.from('tenant_public').createSignedUrl(cleanPath, expiresIn);
+        if (error) throw error;
+        return data?.signedUrl || null;
+    },
+
+    /**
+     * Get a signed URL for a tenant's KYC photo (Aadhaar front/back)
+     */
+    getSignedKycPhotoUrl: async (photoPath, expiresIn = 3600) => {
+        if (!photoPath) return null;
+        // The bucket is 'tenant_kyc'. photoPath might just be 'aavaid/filename'
+        const cleanPath = photoPath.replace(/^\/?tenant_kyc\//, '');
+        const { data, error } = await supabase.storage.from('tenant_kyc').createSignedUrl(cleanPath, expiresIn);
         if (error) throw error;
         return data?.signedUrl || null;
     },

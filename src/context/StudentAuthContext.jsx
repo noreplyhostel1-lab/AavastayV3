@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '@/services/supabase';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
+import { unregisterPushSubscription } from '@/hooks/usePushNotifications';
 
 const StudentAuthContext = createContext({});
 
@@ -189,6 +190,7 @@ export const StudentAuthProvider = ({ children }) => {
     }, [isStudentRoute, navigate]);
 
     const logout = async () => {
+        await unregisterPushSubscription();
         localStorage.removeItem('tenantProfile');
         localStorage.removeItem('activeStay');
         await supabase.auth.signOut();

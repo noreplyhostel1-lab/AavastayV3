@@ -5,6 +5,7 @@ import AdminNavbar from '../components/AdminNavbar';
 import { Building, Layers, DoorClosed, User, Phone, CheckCircle2, UserPlus, CreditCard, Banknote, Loader2, Mail, Calendar, CalendarDays, FileText, Hash, Plus, List, Clock, XCircle, Eye } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import PrebookingBill from '../../../components/PrebookingBill';
+import Pagination from '../../../components/Pagination';
 import Toast from '../components/Toast';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { usePreBooking } from '../hooks/usePreBooking';
@@ -16,6 +17,8 @@ export default function PreBooking() {
     const { userName, hostels, logout } = useAdminAuth();
 
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+    const [currentPage, setCurrentPage] = useState(1);
+    const PREBOOKINGS_PER_PAGE = 10;
 
     const {
         floors,
@@ -40,6 +43,10 @@ export default function PreBooking() {
     const handleLogout = () => {
         logout();
     };
+
+    const totalPages = Math.max(1, Math.ceil(prebookingsList.length / PREBOOKINGS_PER_PAGE));
+    const safePage = Math.min(currentPage, totalPages);
+    const paginatedList = prebookingsList.slice((safePage - 1) * PREBOOKINGS_PER_PAGE, safePage * PREBOOKINGS_PER_PAGE);
 
     return (
         <div className="flex h-screen bg-[#F8FAFC] font-body selection:bg-orange-100 selection:text-orange-600 overflow-hidden">
@@ -72,7 +79,7 @@ export default function PreBooking() {
                                     New Registration
                                 </button>
                                 <button
-                                    onClick={() => setActiveTab('records')}
+                                    onClick={() => { setActiveTab('records'); setCurrentPage(1); }}
                                     className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-semibold transition-all duration-300 ${activeTab === 'records' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                                 >
                                     <List size={18} />
@@ -381,6 +388,7 @@ export default function PreBooking() {
                                             <p className="text-lg font-medium">No pre-bookings found</p>
                                         </div>
                                     ) : (
+                                        <>
                                         <div className="overflow-x-auto">
                                             <table className="w-full text-left">
                                                 <thead>
@@ -395,7 +403,7 @@ export default function PreBooking() {
                                                     </tr>
                                                 </thead>
                                                 <tbody>
-                                                    {prebookingsList.map((record) => (
+                                                    {paginatedList.map((record) => (
                                                         <tr key={record.id} className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors">
                                                             <td className="py-4 px-4">
                                                                 <span className="font-bold text-slate-900">{record.reference_id || '–'}</span>
@@ -446,6 +454,15 @@ export default function PreBooking() {
                                                 </tbody>
                                             </table>
                                         </div>
+
+                                        <Pagination
+                                            currentPage={safePage}
+                                            totalPages={totalPages}
+                                            onPageChange={setCurrentPage}
+                                            itemsPerPage={PREBOOKINGS_PER_PAGE}
+                                            totalItems={prebookingsList.length}
+                                        />
+                                    </>
                                     )}
                                 </div>
                             )}

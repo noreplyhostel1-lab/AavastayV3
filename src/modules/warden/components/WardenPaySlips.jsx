@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '@/services/supabase';
 import { FileText, Calendar, CheckCircle2, Clock, X, Printer, Briefcase, Download, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import html2pdf from 'html2pdf.js';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 
 export default function WardenPaySlips({ wardenData, qrUrl: propQrUrl }) {
     const [slips, setSlips] = useState([]);
@@ -11,6 +12,7 @@ export default function WardenPaySlips({ wardenData, qrUrl: propQrUrl }) {
     const [error, setError] = useState(null);
     const [selectedSlip, setSelectedSlip] = useState(null);
     const [fetchedQrUrl, setFetchedQrUrl] = useState(null);
+    const downloadingRef = useRef(false);
 
     const activeQrUrl = propQrUrl || fetchedQrUrl;
 
@@ -85,32 +87,73 @@ export default function WardenPaySlips({ wardenData, qrUrl: propQrUrl }) {
     };
 
     const handlePrint = async () => {
-        const element = document.getElementById('printable-payslip');
-        if (!element) return;
-        
-        // Save current scroll position
-        const originalScrollTop = element.scrollTop;
-        
-        // Scroll to top to ensure complete capture
-        element.scrollTop = 0;
-        
-        const opt = {
-            margin: 0.5,
-            filename: `Salary_Slip_${selectedSlip?.salary_month || 'Receipt'}.pdf`,
-            image: { type: 'jpeg', quality: 0.98 },
-            html2canvas: { 
-                scale: 2, 
-                useCORS: true, 
+        if (downloadingRef.current) return;
+        downloadingRef.current = true;
+
+        const source = document.getElementById('printable-payslip');
+        if (!source) {
+            downloadingRef.current = false;
+            return;
+        }
+
+        // Clone the slip into an OFF-SCREEN desktop-width container.
+        // NOTE: the clone must stay fully visible (no opacity tricks) —
+        // html2canvas renders it transparent and the PDF comes out blank.
+        // Off-screen placement + fixed desktop width make the capture
+        // identical on every device and independent of scroll position.
+        const clone = source.cloneNode(true);
+        clone.id = 'printable-payslip-clone';
+        clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+        clone.style.cssText = [
+            'position:fixed',
+            'top:0',
+            'left:-9999px',
+            'width:794px',                 // A4 width @ 96dpi → sm: breakpoints apply
+            'height:auto',
+            'max-height:none',
+            'overflow:visible',
+            'padding:40px',
+            'margin:0',
+            'background:#ffffff',
+            'pointer-events:none'
+        ].join(';');
+
+        document.body.appendChild(clone);
+
+        try {
+            const canvas = await html2canvas(clone, {
+                scale: 2,
+                useCORS: true,
+                logging: false,
+                backgroundColor: '#ffffff',
+                scrollX: 0,
                 scrollY: 0,
-                windowWidth: 1024 
-            },
-            jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
-        };
-        
-        await html2pdf().set(opt).from(element).save();
-        
-        // Restore scroll
-        element.scrollTop = originalScrollTop;
+                windowWidth: 794,
+                width: 794,
+                height: clone.offsetHeight
+            });
+
+            const imgData = canvas.toDataURL('image/jpeg', 0.95);
+            const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+
+            const pageW = pdf.internal.pageSize.getWidth();
+            const pageH = pdf.internal.pageSize.getHeight();
+            const margin = 10;
+
+            // Scale the slip to fit ONE A4 page, preserving aspect ratio
+            const fit = Math.min(
+                (pageW - margin * 2) / canvas.width,
+                (pageH - margin * 2) / canvas.height
+            );
+            const w = canvas.width * fit;
+            const h = canvas.height * fit;
+
+            pdf.addImage(imgData, 'JPEG', (pageW - w) / 2, (pageH - h) / 2, w, h);
+            pdf.save(`Salary_Slip_${selectedSlip?.salary_month || 'Receipt'}.pdf`);
+        } finally {
+            document.body.removeChild(clone);
+            downloadingRef.current = false;
+        }
     };
 
     if (loading) {

@@ -1,17 +1,27 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { motion } from 'framer-motion';
 import { useWardenAuth } from '../../../context/WardenAuthContext';
 import { supabase } from '@/services/supabase';
+import { attendanceService } from '@/services/attendanceService';
 import {
-    Calendar, Building2, Search, CheckCircle2, XCircle, AlertCircle, Users, CheckSquare, X, ChevronRight, UserCheck, Check, Fingerprint, Loader2, Save
+    Building2, Search, CheckCircle2, AlertTriangle, ChevronRight, Loader2, Save
 } from 'lucide-react';
 import Toast from '../../admin/components/Toast';
 import ConfirmationModal from '../../../components/ConfirmationModal';
+
+const getIndiaToday = () => {
+    const indiaTime = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+    const year = indiaTime.getFullYear();
+    const month = String(indiaTime.getMonth() + 1).padStart(2, '0');
+    const day = String(indiaTime.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
 
 export default function WardenAttendance() {
     const { wardenData } = useWardenAuth();
 
     // Core States
+    const [attendanceHostels, setAttendanceHostels] = useState([]);
     const [selectedHostel, setSelectedHostel] = useState('');
     const [selectedDate, setSelectedDate] = useState('');
 
@@ -25,69 +35,153 @@ export default function WardenAttendance() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+    const [page, setPage] = useState(0);
+    const [hasMore, setHasMore] = useState(true);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const LIMIT = 50;
     const [toast, setToast] = useState({ message: '', type: '' });
     const [isMarkAllModalOpen, setIsMarkAllModalOpen] = useState(false);
 
-    // Initial Setup
+    // Dirty tracking (last server-persisted snapshot vs local edits)
+    const loadedRef = useRef(new Map());
+    const dirtyRef = useRef(false);
+    const stateRef = useRef({ hostel: '', date: '' });
+    stateRef.current = { hostel: selectedHostel, date: selectedDate };
+
+    /**
+     * Load the authoritative hostel list from the warden RPC.
+     * The server ONLY returns hostels the warden is currently assigned to
+     * (dynamic allocation + temporal window) - the client cannot spoof access.
+     */
     useEffect(() => {
-        if (!wardenData) return;
+        let active = true;
+        attendanceService.wardenGetAttendanceHostels()
+            .then(list => {
+                if (!active) return;
+                setAttendanceHostels(list);
+                if (list.length > 0) setSelectedHostel(prev => prev || list[0].id);
+            })
+            .catch(err => {
+                console.error('Failed to load warden attendance hostels:', err);
+                if (active) setToast({ message: 'Failed to load your assigned hostels.', type: 'error' });
+            });
+        return () => { active = false; };
+    }, []);
 
-        const indiaTime = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
-        const year = indiaTime.getFullYear();
-        const month = String(indiaTime.getMonth() + 1).padStart(2, '0');
-        const day = String(indiaTime.getDate()).padStart(2, '0');
-        const todayStr = `${year}-${month}-${day}`;
+    // Default to today (IST)
+    useEffect(() => {
+        if (!selectedDate) setSelectedDate(getIndiaToday());
+    }, [selectedDate]);
 
-        if (!selectedDate) setSelectedDate(todayStr);
-
-        if (wardenData.hostels && wardenData.hostels.length > 0 && !selectedHostel) {
-            setSelectedHostel(wardenData.hostels[0].id);
+    const fetchAttendanceSheet = useCallback(async (hostelId, targetDate, silent = false, isLoadMore = false) => {
+        if (!hostelId || !targetDate) return;
+        
+        if (isLoadMore) {
+            setLoadingMore(true);
+        } else if (!silent) {
+            setLoading(true);
         }
-    }, [wardenData]);
 
-    const fetchAttendanceSheet = async (hostelId, targetDate) => {
-        setLoading(true);
         try {
-            const { data, error } = await supabase.rpc('rpc_warden_get_attendance_sheet', {
-                p_hostel_id: hostelId,
-                p_target_date: targetDate
-            });
-
-            if (error) {
-                if (error.code === '42P01') {
-                    console.warn('Database table "attendance_logs" does not exist yet!');
-                    setStudents([]);
-                    setHasLoadedOnce(true);
-                    return;
-                }
-                throw error;
+            const currentPage = isLoadMore ? page + 1 : 0;
+            const offset = currentPage * LIMIT;
+            const result = await attendanceService.wardenGetAttendanceSheet(hostelId, targetDate, LIMIT, offset);
+            
+            if (isLoadMore) {
+                setStudents(prev => [...prev, ...result.students]);
+                setAttendance(prev => {
+                    const next = new Map(prev);
+                    result.attendanceMap.forEach((val, key) => next.set(key, val));
+                    return next;
+                });
+                loadedRef.current = new Map([...loadedRef.current, ...result.attendanceMap]);
+                setPage(currentPage);
+            } else {
+                setStudents(result.students);
+                setAttendance(result.attendanceMap);
+                loadedRef.current = result.attendanceMap;
+                setPage(0);
+                setSubmitMeta(null);
+                dirtyRef.current = false;
             }
-            if (data && !data.success) throw new Error(data.error);
-
-            setStudents(data?.students || []);
-
-            const newAttendanceMap = new Map();
-            (data?.logs || []).forEach(log => {
-                newAttendanceMap.set(log.student_id, log.status);
-            });
-
-            setAttendance(newAttendanceMap);
-            setSubmitMeta(null);
+            
+            setHasMore(result.students.length === LIMIT);
             setHasLoadedOnce(true);
         } catch (err) {
             console.error('Failed to load attendance logs:', err);
-            setToast({ message: err.message || 'Failed to fetch attendance', type: 'error' });
+            if (!silent && !isLoadMore) setToast({ message: err.message || 'Failed to fetch attendance', type: 'error' });
         } finally {
-            setLoading(false);
+            if (isLoadMore) setLoadingMore(false);
+            else if (!silent) setLoading(false);
         }
-    };
+    }, [page]);
 
-    const handleLoadAttendance = async () => {
+    const observer = useRef();
+    const lastElementRef = useCallback(node => {
+        if (loading || loadingMore) return;
+        if (observer.current) observer.current.disconnect();
+        observer.current = new IntersectionObserver(entries => {
+            if (entries[0].isIntersecting && hasMore) {
+                fetchAttendanceSheet(selectedHostel, selectedDate, true, true);
+            }
+        });
+        if (node) observer.current.observe(node);
+    }, [loading, loadingMore, hasMore, selectedHostel, selectedDate, fetchAttendanceSheet]);
+
+    const handleLoadAttendance = useCallback(async () => {
         if (!selectedHostel || !selectedDate) return;
         await fetchAttendanceSheet(selectedHostel, selectedDate);
-    };
+    }, [selectedHostel, selectedDate, fetchAttendanceSheet]);
 
-    const handleStatusChange = (studentId, newStatus) => {
+    // Dirty tracking: local edits vs the last persisted snapshot
+    const hasUnsavedChanges = useMemo(() => {
+        const loaded = loadedRef.current;
+        if (attendance.size !== loaded.size) return true;
+        for (const [studentId, status] of attendance) {
+            if (loaded.get(studentId) !== status) return true;
+        }
+        return false;
+    }, [attendance]);
+    dirtyRef.current = hasUnsavedChanges;
+
+    /**
+     * Realtime sync (warden template): silently refresh on DB changes, but
+     * NEVER clobber the warden's in-progress edits (dirty guard).
+     */
+    useEffect(() => {
+        if (!hasLoadedOnce) return;
+
+        const channelId = `warden_attendance_realtime_${Math.random().toString(36).substring(7)}`;
+        const channel = supabase.channel(channelId)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance_logs' }, () => {
+                if (!dirtyRef.current && stateRef.current.hostel && stateRef.current.date) {
+                    fetchAttendanceSheet(stateRef.current.hostel, stateRef.current.date, true);
+                }
+            })
+            .subscribe();
+
+        // Mobile visibility fix - silently refresh when tab becomes visible
+        const handleVisibility = () => {
+            if (document.visibilityState === 'visible' && !dirtyRef.current && stateRef.current.hostel && stateRef.current.date) {
+                fetchAttendanceSheet(stateRef.current.hostel, stateRef.current.date, true);
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+        const handleFocus = () => {
+            if (!dirtyRef.current && stateRef.current.hostel && stateRef.current.date) {
+                fetchAttendanceSheet(stateRef.current.hostel, stateRef.current.date, true);
+            }
+        };
+        window.addEventListener('focus', handleFocus);
+
+        return () => {
+            supabase.removeChannel(channel);
+            document.removeEventListener('visibilitychange', handleVisibility);
+            window.removeEventListener('focus', handleFocus);
+        };
+    }, [hasLoadedOnce, fetchAttendanceSheet]);
+
+    const handleStatusChange = useCallback((studentId, newStatus) => {
         if (attendance.get(studentId) === 'Leave') {
             setToast({ message: "System Restricted: Tenant is on an approved Leave.", type: "warning" });
             return;
@@ -98,9 +192,9 @@ export default function WardenAttendance() {
             next.set(studentId, newStatus);
             return next;
         });
-    };
+    }, [attendance]);
 
-    const triggerMarkAllPresent = () => {
+    const triggerMarkAllPresent = useCallback(() => {
         setAttendance(prev => {
             const next = new Map(prev);
             students.forEach(r => {
@@ -112,9 +206,9 @@ export default function WardenAttendance() {
         });
         setIsMarkAllModalOpen(false);
         setToast({ message: 'Marked all available active students as present.', type: 'info' });
-    };
+    }, [students]);
 
-    const handleSaveAttendance = async () => {
+    const handleSaveAttendance = useCallback(async () => {
         if (!selectedHostel || !selectedDate) return;
         setIsSubmitting(true);
         try {
@@ -125,17 +219,14 @@ export default function WardenAttendance() {
                 rawDataArray.push({ student_id: s.student_id, status });
             });
 
-            const { data, error } = await supabase.rpc('rpc_warden_submit_attendance', {
-                p_hostel_id: selectedHostel,
-                p_target_date: selectedDate,
-                p_attendance_data: rawDataArray
+            const result = await attendanceService.wardenSubmitAttendance(selectedHostel, selectedDate, rawDataArray);
+
+            setSubmitMeta({
+                wardenName: wardenData?.full_name || 'Warden',
+                timestamp: new Date(),
+                forcedLeave: result.forced_leave || 0
             });
-
-            if (error) throw error;
-            if (!data.success) throw new Error(data.error);
-
-            setSubmitMeta({ wardenName: wardenData?.full_name || 'Warden', timestamp: new Date() });
-            await fetchAttendanceSheet(selectedHostel, selectedDate);
+            await fetchAttendanceSheet(selectedHostel, selectedDate, true);
             setToast({ message: 'Attendance records securely logged!', type: 'success' });
         } catch (err) {
             console.error('Failed to submit attendance:', err);
@@ -143,7 +234,11 @@ export default function WardenAttendance() {
         } finally {
             setIsSubmitting(false);
         }
-    };
+    }, [selectedHostel, selectedDate, students, attendance, wardenData, fetchAttendanceSheet]);
+
+    const selectedHostelMeta = useMemo(() => {
+        return attendanceHostels.find(h => h.id === selectedHostel) || null;
+    }, [attendanceHostels, selectedHostel]);
 
     const groupedStudents = useMemo(() => {
         const filtered = students.filter(s => {
@@ -198,8 +293,10 @@ export default function WardenAttendance() {
                             className="w-full pl-3 sm:pl-5 pr-8 py-2.5 sm:py-3.5 bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg sm:rounded-xl text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-orange-500 transition-all appearance-none cursor-pointer"
                         >
                             <option value="" disabled>Select property...</option>
-                            {(wardenData?.hostels || []).map((h, i) => (
-                                <option key={h.id || i} value={h.id}>{h.name}</option>
+                            {attendanceHostels.map(h => (
+                                <option key={h.id} value={h.id}>
+                                    {h.name}{h.valid_until ? ' (Temporary)' : ''}
+                                </option>
                             ))}
                         </select>
                         <ChevronRight size={16} className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 dark:text-slate-500 rotate-90" />
@@ -222,6 +319,8 @@ export default function WardenAttendance() {
                         </button>
                     </div>
                 </div>
+
+
 
                 {hasLoadedOnce && (
                     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4 sm:space-y-6 w-full">
@@ -255,14 +354,21 @@ export default function WardenAttendance() {
                                     </button>
                                 </div>
                                 <div className="flex-[2]">
-                                    <button
-                                        onClick={handleSaveAttendance}
-                                        disabled={isSubmitting}
-                                        className="w-full py-3 sm:py-4 bg-orange-500 hover:bg-orange-600 text-white rounded-xl sm:rounded-2xl text-[11px] sm:text-sm font-black flex items-center justify-center gap-2 shadow-[0_4px_12px_rgb(249,115,22,0.25)] transition-all active:scale-95"
-                                    >
-                                        {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                                        Submit Attendance
-                                    </button>
+                                    <div className="relative w-full">
+                                        {hasUnsavedChanges && (
+                                            <span className="absolute -top-2.5 right-3 sm:right-4 px-2 py-0.5 bg-amber-100 dark:bg-amber-950 border border-amber-200 dark:border-amber-900 rounded-full text-[9px] font-black text-amber-700 dark:text-amber-300 uppercase tracking-widest shadow-sm z-10">
+                                                Unsaved
+                                            </span>
+                                        )}
+                                        <button
+                                            onClick={handleSaveAttendance}
+                                            disabled={isSubmitting}
+                                            className="w-full py-3 sm:py-4 bg-orange-500 hover:bg-orange-600 text-white rounded-xl sm:rounded-2xl text-[11px] sm:text-sm font-black flex items-center justify-center gap-2 shadow-[0_4px_12px_rgb(249,115,22,0.25)] transition-all active:scale-95"
+                                        >
+                                            {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                                            Submit Attendance
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         )}
@@ -279,8 +385,10 @@ export default function WardenAttendance() {
                             </div>
                         ) : (
                             <div className="space-y-4 sm:space-y-6 w-full">
-                                {groupedStudents.map((group) => (
-                                    <div key={group.room} className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-[2rem] overflow-hidden border border-slate-100 dark:border-slate-800 shadow-[0_2px_12px_rgba(0,0,0,0.02)] w-full transition-colors">
+                                {groupedStudents.map((group, index) => {
+                                    const isLast = index === groupedStudents.length - 1;
+                                    return (
+                                    <div key={group.room} ref={isLast ? lastElementRef : null} className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-[2rem] overflow-hidden border border-slate-100 dark:border-slate-800 shadow-[0_2px_12px_rgba(0,0,0,0.02)] w-full transition-colors">
 
                                         {/* Room Header Strip */}
                                         <div className="bg-orange-50/70 dark:bg-orange-950/30 border-b border-orange-100/60 dark:border-orange-900/40 px-4 sm:px-6 py-3 flex items-center justify-between">
@@ -364,7 +472,14 @@ export default function WardenAttendance() {
                                             })}
                                         </div>
                                     </div>
-                                ))}
+                                    );
+                                })}
+                                {loadingMore && (
+                                    <div className="py-6 flex flex-col items-center w-full">
+                                        <div className="w-6 h-6 border-2 border-slate-200 border-t-[#ea580c] rounded-full animate-spin mb-2"></div>
+                                        <span className="text-xs font-bold text-slate-400 tracking-wider">Loading more...</span>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </motion.div>

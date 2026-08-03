@@ -1,8 +1,7 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { supabase } from '@/services/supabase';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useWardenAuth } from '../../../context/WardenAuthContext';
 import { useNotifications } from '../../../context/NotificationContext';
-import { filterLeaveRequests } from '../utils/wardenLeaveRequestsUtils';
+import { leaveService } from '@/services/leaveService';
 import { LEAVE_REQUESTS_PER_PAGE } from '../constants/wardenLeaveRequestsConstants';
 
 export function useWardenLeaveRequests() {
@@ -14,6 +13,7 @@ export function useWardenLeaveRequests() {
     const [searchQuery, setSearchQuery] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
     const [leaves, setLeaves] = useState([]);
+    const [totalCount, setTotalCount] = useState(0);
     const [isLoading, setIsLoading] = useState(true);
     const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
@@ -26,56 +26,58 @@ export function useWardenLeaveRequests() {
         setCurrentPage(1);
     }, [viewMode, searchQuery]);
 
+    // Server-side paginated + searchable fetch (RPC enforces 3-part temporal guard)
     const fetchLeaves = useCallback(async (silent = false) => {
         if (!silent) setIsLoading(true);
         try {
-            const { data, error } = await supabase.rpc('rpc_warden_get_leave_requests', {
-                p_view_mode: viewMode
+            const { rows, totalCount: count } = await leaveService.fetchWardenLeaves({
+                viewMode,
+                page: currentPage,
+                pageSize: LEAVE_REQUESTS_PER_PAGE,
+                searchQuery
             });
-            if (error) throw error;
-            setLeaves(data || []);
+            setLeaves(rows);
+            setTotalCount(count);
         } catch (error) {
             console.error('Fetch leaves error:', error);
             setToast({ show: true, message: error.message || 'Failed to fetch leave requests.', type: 'error' });
         } finally {
             if (!silent) setIsLoading(false);
         }
-    }, [viewMode]);
+    }, [viewMode, currentPage, searchQuery]);
+
+    // Coalesce realtime bursts (e.g. a mass status update = 100k events) into one refetch.
+    const reloadTimerRef = useRef(null);
+    const debouncedReload = useCallback(() => {
+        if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
+        reloadTimerRef.current = setTimeout(() => fetchLeaves(true), 500);
+    }, [fetchLeaves]);
 
     useEffect(() => {
         fetchLeaves();
 
-        const channelId = `warden_leaves_rt_${Math.random().toString(36).substring(7)}`;
-        const channel = supabase.channel(channelId)
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'leave_requests' }, () => {
-                fetchLeaves(true);
-            }).subscribe();
+        const channel = leaveService.subscribeToLeaveUpdates(debouncedReload);
 
         const handleVisibility = () => {
-            if (document.visibilityState === 'visible') fetchLeaves(true);
+            if (document.visibilityState === 'visible') debouncedReload();
         };
         document.addEventListener('visibilitychange', handleVisibility);
         window.addEventListener('focus', handleVisibility);
 
         return () => {
-            supabase.removeChannel(channel);
+            leaveService.unsubscribe(channel);
+            if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
             document.removeEventListener('visibilitychange', handleVisibility);
             window.removeEventListener('focus', handleVisibility);
         };
-    }, [fetchLeaves, wardenData]);
+    }, [fetchLeaves, debouncedReload, wardenData]);
 
-    const handleUpdateStatus = useCallback(async (status) => {
+    const handleUpdateStatus = useCallback(async (status, remarks) => {
         if (!selectedLeave) return;
         setIsUpdating(true);
+        const remarkText = remarks !== undefined ? remarks : adminRemarks;
         try {
-            const { data, error } = await supabase.rpc('rpc_warden_update_leave_request', {
-                p_leave_id: selectedLeave.id,
-                p_status: status,
-                p_reviewer_remark: adminRemarks.trim() || null
-            });
-
-            if (error) throw error;
-            if (data && !data.success) throw new Error(data.error);
+            await leaveService.updateWardenLeaveStatus(selectedLeave.id, status, remarkText);
 
             setToast({ show: true, message: `Application ${status.toLowerCase()} successfully!`, type: 'success' });
             setSelectedLeave(null);
@@ -90,18 +92,12 @@ export function useWardenLeaveRequests() {
         }
     }, [selectedLeave, adminRemarks, fetchLeaves, refreshBadgeCounts]);
 
-    const filteredLeaves = useMemo(() => {
-        return filterLeaveRequests(leaves, searchQuery);
-    }, [leaves, searchQuery]);
+    // Server-side already filters + slices; keep these aliases for the page.
+    const filteredLeaves = useMemo(() => leaves, [leaves]);
 
-    const totalPages = useMemo(() => {
-        return Math.ceil(filteredLeaves.length / LEAVE_REQUESTS_PER_PAGE) || 1;
-    }, [filteredLeaves.length]);
+    const totalPages = useMemo(() => Math.max(1, Math.ceil(totalCount / LEAVE_REQUESTS_PER_PAGE)), [totalCount]);
 
-    const paginatedLeaves = useMemo(() => {
-        const startIndex = (currentPage - 1) * LEAVE_REQUESTS_PER_PAGE;
-        return filteredLeaves.slice(startIndex, startIndex + LEAVE_REQUESTS_PER_PAGE);
-    }, [filteredLeaves, currentPage]);
+    const paginatedLeaves = useMemo(() => leaves, [leaves]);
 
     return {
         viewMode,
@@ -113,6 +109,7 @@ export function useWardenLeaveRequests() {
         currentPage,
         setCurrentPage,
         totalPages,
+        totalCount,
         leaves,
         isLoading,
         toast,

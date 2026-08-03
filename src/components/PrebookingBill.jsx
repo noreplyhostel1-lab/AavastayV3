@@ -1,13 +1,87 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Printer, Building2, User, CalendarDays, ReceiptText, CreditCard, Phone, MapPin } from 'lucide-react';
+import { X, Printer, Building2, User, CalendarDays, ReceiptText, CreditCard, Phone, MapPin, Download } from 'lucide-react';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 
 export default function PrebookingBill({ isOpen, onClose, data }) {
     if (!data) return null;
 
+    const downloadingRef = useRef(false);
+
     // Simple handler to trigger browser print
     const handlePrint = () => {
         window.print();
+    };
+
+    const handleDownload = async () => {
+        if (downloadingRef.current) return;
+        downloadingRef.current = true;
+
+        const source = document.getElementById('prebooking-download-content');
+        if (!source) {
+            downloadingRef.current = false;
+            return;
+        }
+
+        // Clone the bill into an OFF-SCREEN desktop-width container.
+        // NOTE: the clone must stay fully visible (no opacity tricks) —
+        // html2canvas renders it transparent and the PDF comes out blank.
+        // Off-screen placement + fixed desktop width make the capture
+        // identical on every device and independent of scroll position.
+        const clone = source.cloneNode(true);
+        clone.id = 'prebooking-download-print-clone';
+        clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+        clone.style.cssText = [
+            'position:fixed',
+            'top:0',
+            'left:-9999px',
+            'width:794px',                 // A4 width @ 96dpi → md: breakpoints apply
+            'height:auto',
+            'max-height:none',
+            'overflow:visible',
+            'padding:40px',
+            'margin:0',
+            'background:#ffffff',
+            'pointer-events:none'
+        ].join(';');
+
+        document.body.appendChild(clone);
+
+        try {
+            const canvas = await html2canvas(clone, {
+                scale: 2,
+                useCORS: true,
+                logging: false,
+                backgroundColor: '#ffffff',
+                scrollX: 0,
+                scrollY: 0,
+                windowWidth: 794,
+                width: 794,
+                height: clone.offsetHeight
+            });
+
+            const imgData = canvas.toDataURL('image/jpeg', 0.95);
+            const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+
+            const pageW = pdf.internal.pageSize.getWidth();
+            const pageH = pdf.internal.pageSize.getHeight();
+            const margin = 10;
+
+            // Scale the bill to fit ONE A4 page, preserving aspect ratio
+            const fit = Math.min(
+                (pageW - margin * 2) / canvas.width,
+                (pageH - margin * 2) / canvas.height
+            );
+            const w = canvas.width * fit;
+            const h = canvas.height * fit;
+
+            pdf.addImage(imgData, 'JPEG', (pageW - w) / 2, (pageH - h) / 2, w, h);
+            pdf.save(`Aavastay_PrebookingBill_${(data.reference_id || data.id.substring(0, 8)).replace(/[^a-zA-Z0-9_-]/g, '')}.pdf`);
+        } finally {
+            document.body.removeChild(clone);
+            downloadingRef.current = false;
+        }
     };
 
     return (
@@ -38,6 +112,13 @@ export default function PrebookingBill({ isOpen, onClose, data }) {
                             </h2>
                             <div className="flex items-center gap-2">
                                 <button
+                                    onClick={handleDownload}
+                                    className="p-2 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-xl transition-colors cursor-pointer"
+                                    title="Download PDF"
+                                >
+                                    <Download size={20} />
+                                </button>
+                                <button
                                     onClick={handlePrint}
                                     className="p-2 text-slate-500 hover:text-orange-600 hover:bg-orange-50 rounded-xl transition-colors cursor-pointer"
                                     title="Print Bill"
@@ -54,7 +135,7 @@ export default function PrebookingBill({ isOpen, onClose, data }) {
                         </div>
 
                         {/* Bill Content (Printable Area) */}
-                        <div className="flex-1 overflow-y-auto p-8 sm:p-10 hide-scrollbar">
+                        <div id="prebooking-download-content" className="flex-1 overflow-y-auto p-8 sm:p-10 hide-scrollbar bg-white">
                             {/* Brand & Ref Header */}
                             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6 mb-8 pb-8 border-b border-dashed border-slate-200">
                                 <div className="flex-1 min-w-0 space-y-2.5">
