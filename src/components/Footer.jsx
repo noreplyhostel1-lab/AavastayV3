@@ -1,66 +1,75 @@
+import { Link } from 'react-router-dom'
+import { Instagram, Twitter, Linkedin, Facebook } from 'lucide-react'
 import LogoSection from './LogoSection'
 
 export default function Footer() {
+  const currentYear = new Date().getFullYear();
+
   return (
-    <footer className="bg-slate-950 pt-32 pb-16 overflow-hidden">
-      <div className="max-w-[1440px] mx-auto px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-24 mb-32">
-          <div className="lg:col-span-4">
-            <LogoSection size="md" showTagline={false} className="mb-10" />
-            <div className="text-slate-400 text-lg leading-relaxed font-medium mb-12 max-w-sm">
-              Revolutionizing student living with premium, verified properties and a seamless booking experience. Built for students, by students.
+    <footer className="bg-white border-t border-slate-100 pt-20 pb-10 overflow-hidden">
+      <div className="max-w-[1200px] mx-auto px-6 sm:px-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 lg:gap-8 mb-20">
+          
+          {/* Brand Column */}
+          <div className="lg:col-span-5 pr-0 lg:pr-12">
+            <div className="mb-8">
+              <LogoSection size="md" showTagline={false} />
             </div>
-            <div className="flex gap-5">
-              {['instagram', 'twitter', 'linkedin', 'facebook'].map(social => (
-                <a key={social} href="#" className="w-14 h-14 bg-white/5 rounded-2xl flex items-center justify-center text-slate-500 hover:bg-orange-600 hover:text-white transition-all duration-500 border border-white/5 group">
-                  <i className={`fab fa-${social} text-xl group-hover:scale-110`}></i>
+            <p className="text-slate-500 text-base leading-relaxed font-medium mb-10 max-w-sm">
+              The easiest way to discover, book, and manage your campus accommodation. Built exclusively for students.
+            </p>
+            <div className="flex gap-4">
+              {[
+                { icon: Instagram, href: '#' },
+                { icon: Twitter, href: '#' },
+                { icon: Linkedin, href: '#' },
+                { icon: Facebook, href: '#' }
+              ].map((social, idx) => (
+                <a key={idx} href={social.href} className="w-12 h-12 rounded-full bg-slate-50 flex items-center justify-center text-slate-500 hover:bg-slate-900 hover:text-white transition-all duration-300 border border-slate-100 shadow-sm group">
+                  <social.icon size={20} strokeWidth={2.5} className="group-hover:scale-110 transition-transform" />
                 </a>
               ))}
             </div>
           </div>
 
-          <div className="lg:col-span-8 grid grid-cols-2 md:grid-cols-4 gap-12">
+          {/* Links Columns */}
+          <div className="lg:col-span-7 grid grid-cols-2 md:grid-cols-4 gap-10">
             {[
-              { title: 'Explore', links: ['Home', 'Tenant Registration'] },
-              { title: 'Information', links: ['FAQ', 'Refund Policy'] },
-              { title: 'Company', links: ['Our Story', 'Contact'] },
-              { title: 'Partners', links: ['Register Property'] }
+              { title: 'Explore', links: [{ name: 'Home', to: '/' }, { name: 'Tenant Registration', to: '/tenant-registration' }] },
+              { title: 'Information', links: [{ name: 'FAQ', to: '/faq' }, { name: 'Refund Policy', to: '/refund-policy' }] },
+              { title: 'Company', links: [{ name: 'Our Story', to: '/aboutus' }, { name: 'Contact', to: '/contact' }] },
+              { title: 'Partners', links: [{ name: 'Register Property', to: '/register' }] }
             ].map(group => (
               <div key={group.title}>
-                <h4 className="text-white font-black uppercase tracking-[0.3em] text-[10px] mb-10">{group.title}</h4>
-                <ul className="space-y-6">
-                  {group.links.map(link => {
-                    const getHref = (l) => {
-                      if (l === 'Home') return '/';
-                      if (l === 'Tenant Registration') return '/tenant-registration';
-                      if (l === 'FAQ') return '/faq';
-                      if (l === 'Refund Policy') return '/refund-policy';
-                      if (l === 'Our Story') return '/aboutus';
-                      if (l === 'Contact') return '/contact';
-                      if (l === 'Register Property') return '/register';
-                      return '#';
-                    };
-                    return (
-                    <li key={link}>
-                      <a href={getHref(link)} className="text-slate-500 font-bold text-sm hover:text-orange-600 transition-all uppercase tracking-widest block">{link}</a>
+                <h4 className="text-slate-900 font-bold text-sm tracking-wide mb-6">{group.title}</h4>
+                <ul className="space-y-4">
+                  {group.links.map(link => (
+                    <li key={link.name}>
+                      <Link to={link.to} className="text-slate-500 font-medium text-sm hover:text-orange-600 transition-colors">
+                        {link.name}
+                      </Link>
                     </li>
-                    );
-                  })}
+                  ))}
                 </ul>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="pt-16 border-t border-white/5 flex flex-col md:flex-row items-center justify-between gap-8">
-          <div className="text-[11px] font-black text-slate-600 uppercase tracking-[0.5em]">© 2026 AAVASTAY PLATFORMS. ALL RIGHTS RESERVED.</div>
-          <div className="flex items-center gap-10">
-            <a href="/privacy" className="text-[11px] font-black text-slate-600 hover:text-orange-600 uppercase tracking-widest transition-colors">Privacy</a>
-            <a href="/terms" className="text-[11px] font-black text-slate-600 hover:text-orange-600 uppercase tracking-widest transition-colors">Terms</a>
-            <a href="#" className="text-[11px] font-black text-slate-600 hover:text-orange-600 uppercase tracking-widest transition-colors">Cookies</a>
-            <div className="flex items-center gap-2.5 bg-orange-600/10 px-4 py-2 rounded-full">
-              <span className="w-2 h-2 bg-orange-600 rounded-full animate-pulse" />
-              <div className="text-[10px] font-black text-orange-600 uppercase tracking-widest">Network Live</div>
+        {/* Bottom Bar */}
+        <div className="pt-8 border-t border-slate-100 flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="text-sm font-medium text-slate-500">
+            © {currentYear} Aavastay. All rights reserved.
+          </div>
+          
+          <div className="flex flex-wrap items-center justify-center gap-6 md:gap-8">
+            <Link to="/privacy" className="text-sm font-medium text-slate-500 hover:text-orange-600 transition-colors">Privacy Policy</Link>
+            <Link to="/terms" className="text-sm font-medium text-slate-500 hover:text-orange-600 transition-colors">Terms of Service</Link>
+            <Link to="#" className="text-sm font-medium text-slate-500 hover:text-orange-600 transition-colors">Cookie Settings</Link>
+            
+            <div className="flex items-center gap-2 bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-100">
+              <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
+              <div className="text-xs font-bold text-emerald-700">All Systems Operational</div>
             </div>
           </div>
         </div>

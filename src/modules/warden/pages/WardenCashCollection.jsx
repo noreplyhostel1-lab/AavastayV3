@@ -23,7 +23,11 @@ export default function WardenCashCollection() {
     setIsConfirmModalOpen,
     isProcessing,
     handleSearch,
-    handleProcessPayment
+    handleProcessPayment,
+    dueMonths,
+    prebookingDeduction,
+    collectableTotal,
+    hasDues
   } = useWardenCashCollection();
 
   if (!hasCashAccess) {
@@ -181,32 +185,74 @@ export default function WardenCashCollection() {
                   </h3>
 
                   <div className="mb-6 sm:mb-8">
-                    {studentData.due_data?.payment_required ? (
+                    {hasDues ? (
                       <>
                         <div className="bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-100 dark:border-emerald-900/50 p-3.5 sm:p-4 rounded-xl sm:rounded-2xl mb-4">
                           <div className="text-[10px] sm:text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider mb-2 flex justify-between">
                             <span>Live Due Amount</span>
-                            <span>{studentData.due_data?.is_first_payment ? 'First Payment' : 'Rent Cycle'}</span>
+                            <span>{dueMonths.length > 1 ? `${dueMonths.length} Months Due` : (studentData.due_data?.is_first_payment ? 'First Payment' : 'Rent Cycle')}</span>
                           </div>
                           <div className="text-3xl sm:text-4xl font-[1000] text-emerald-950 dark:text-emerald-200 mb-3">
-                            ₹{formatINR(studentData.due_data?.total_amount)}
+                            ₹{formatINR(collectableTotal)}
                           </div>
 
-                          {studentData.due_data?.line_items?.length > 0 && (
+                          {dueMonths.length > 0 ? (
                             <div className="space-y-2 border-t border-emerald-200/50 dark:border-emerald-900/50 pt-3">
-                              {studentData.due_data.line_items.map((item, i) => (
-                                <div key={i} className="flex justify-between items-center text-xs sm:text-[13px]">
-                                  <span className="text-emerald-800 dark:text-emerald-300 font-medium">{item.label}</span>
-                                  <span className="text-emerald-950 dark:text-emerald-100 font-bold">₹{formatINR(item.amount)}</span>
-                                </div>
-                              ))}
-                              {(studentData.due_data.prebooking_deduction && studentData.due_data.prebooking_deduction > 0) ? (
+                              {dueMonths.map((m, i) => {
+                                const monthLabel = new Date(m.billing_year, m.billing_month - 1, 1).toLocaleDateString('default', { month: 'short', year: 'numeric' });
+                                return (
+                                  <div key={i}>
+                                    <div className="flex justify-between items-center text-xs sm:text-[13px]">
+                                      <span className="text-emerald-800 dark:text-emerald-300 font-medium">{monthLabel}{Number(m.security_deposit_amount) > 0 ? ' — Deposit + Rent' : ' Rent'}</span>
+                                      <span className="text-emerald-950 dark:text-emerald-100 font-bold">₹{formatINR(m.amount)}</span>
+                                    </div>
+                                    {Number(m.security_deposit_amount) > 0 && (
+                                      <div className="flex justify-between items-center text-[11px] text-emerald-600 dark:text-emerald-400 ml-3">
+                                        <span>Security Deposit</span>
+                                        <span>₹{formatINR(m.security_deposit_amount)}</span>
+                                      </div>
+                                    )}
+                                    {Number(m.late_fee_applied) > 0 && (
+                                      <div className="flex justify-between items-center text-[11px] text-emerald-600 dark:text-emerald-400 ml-3">
+                                        <span>Late Fee (Overdue Penalty)</span>
+                                        <span>₹{formatINR(m.late_fee_applied)}</span>
+                                      </div>
+                                    )}
+                                    {Number(m.penalty_amount) > 0 && (
+                                      <div className="flex justify-between items-center text-[11px] text-emerald-600 dark:text-emerald-400 ml-3">
+                                        <span>Penalty</span>
+                                        <span>₹{formatINR(m.penalty_amount)}</span>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                              {prebookingDeduction > 0 && (
                                 <div className="flex justify-between items-center text-xs sm:text-[13px] text-emerald-700 dark:text-emerald-300 mt-2">
                                   <span className="font-bold flex items-center gap-1"><ShieldCheck size={14} /> Prebooking Advance</span>
-                                  <span className="font-black">- ₹{formatINR(studentData.due_data.prebooking_deduction)}</span>
+                                  <span className="font-black">- ₹{formatINR(prebookingDeduction)}</span>
                                 </div>
-                              ) : null}
+                              )}
                             </div>
+                          ) : (
+                            <>
+                              {studentData.due_data?.line_items?.length > 0 && (
+                                <div className="space-y-2 border-t border-emerald-200/50 dark:border-emerald-900/50 pt-3">
+                                  {studentData.due_data.line_items.map((item, i) => (
+                                    <div key={i} className="flex justify-between items-center text-xs sm:text-[13px]">
+                                      <span className="text-emerald-800 dark:text-emerald-300 font-medium">{item.label}</span>
+                                      <span className="text-emerald-950 dark:text-emerald-100 font-bold">₹{formatINR(item.amount)}</span>
+                                    </div>
+                                  ))}
+                                  {(studentData.due_data.prebooking_deduction && studentData.due_data.prebooking_deduction > 0) ? (
+                                    <div className="flex justify-between items-center text-xs sm:text-[13px] text-emerald-700 dark:text-emerald-300 mt-2">
+                                      <span className="font-bold flex items-center gap-1"><ShieldCheck size={14} /> Prebooking Advance</span>
+                                      <span className="font-black">- ₹{formatINR(studentData.due_data.prebooking_deduction)}</span>
+                                    </div>
+                                  ) : null}
+                                </div>
+                              )}
+                            </>
                           )}
                         </div>
                         <button
@@ -215,7 +261,7 @@ export default function WardenCashCollection() {
                           className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white py-3.5 sm:py-4 rounded-xl sm:rounded-2xl font-bold text-base sm:text-lg flex items-center justify-center gap-2 sm:gap-3 transition-colors shadow-xl shadow-emerald-600/20 cursor-pointer"
                         >
                           {isProcessing ? <Loader2 className="animate-spin" size={20} /> : <IndianRupee size={20} />}
-                          {isProcessing ? 'Processing' : (studentData.due_data?.total_amount === 0 ? 'Clear Dues with Prebooking' : `Pay ₹${formatINR(studentData.due_data?.total_amount)} Cash`)}
+                          {isProcessing ? 'Processing' : (collectableTotal === 0 ? 'Clear Dues with Prebooking' : `Pay ₹${formatINR(collectableTotal)} Cash`)}
                         </button>
                         <p className="text-center text-[11px] sm:text-xs text-slate-400 dark:text-zinc-400 font-medium mt-2.5 sm:mt-3">
                           Record this exact due amount directly into the tenant's ledger.
@@ -283,11 +329,11 @@ export default function WardenCashCollection() {
         isOpen={isConfirmModalOpen}
         onClose={() => setIsConfirmModalOpen(false)}
         onConfirm={handleProcessPayment}
-        title={studentData?.due_data?.total_amount === 0 ? "Clear Dues with Prebooking" : "Record Cash Payment"}
-        message={studentData?.due_data?.total_amount === 0 
+        title={collectableTotal === 0 ? "Clear Dues with Prebooking" : "Record Cash Payment"}
+        message={collectableTotal === 0 
           ? `Are you sure you want to clear the dues for ${studentData?.full_name} using their prebooking balance?`
-          : `Are you sure you want to record a cash payment of ₹${formatINR(studentData?.due_data?.total_amount)} for ${studentData?.full_name}?`}
-        confirmText={studentData?.due_data?.total_amount === 0 ? "Clear Dues" : "Record Payment"}
+          : `Are you sure you want to record a cash payment of ₹${formatINR(collectableTotal)} for ${studentData?.full_name}?`}
+        confirmText={collectableTotal === 0 ? "Clear Dues" : "Record Payment"}
         isLoading={isProcessing}
         isDestructive={false}
       />

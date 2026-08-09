@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { supabase } from '@/services/supabase';
 import { getWifiSettings, checkWifiTableExists, deleteWifiSettings, upsertWifiSettings } from '@/services/utilitiesService';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 
@@ -9,6 +10,9 @@ export function useUtilities() {
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [wifiLoading, setWifiLoading] = useState(false);
+
+    // Per-hostel subscription coverage (per-hostel expiry enforcement)
+    const [subscriptionExpired, setSubscriptionExpired] = useState(false);
 
     // Toast State
     const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
@@ -21,15 +25,41 @@ export function useUtilities() {
 
     const MAX_WIFI_PER_HOSTEL = 20;
 
+    const checkSubscription = async (hostelId) => {
+        if (!hostelId) {
+            setSubscriptionExpired(false);
+            return true;
+        }
+        try {
+            const { data, error } = await supabase.rpc('hostel_subscription_active', { p_hostel_id: hostelId });
+            const active = !error && data === true;
+            setSubscriptionExpired(!active);
+            return active;
+        } catch (err) {
+            setSubscriptionExpired(true);
+            return false;
+        }
+    };
+
     // Fetch Wi-Fi settings when Hostel Changes
     useEffect(() => {
         if (!selectedHostel) {
             setWifiConnections([]);
             setShowPasswords({});
+            setSubscriptionExpired(false);
             return;
         }
 
         const fetchWifi = async () => {
+            // Per-hostel subscription gate: blocked hostels show the expired
+            // banner + no editable wifi config.
+            const ok = await checkSubscription(selectedHostel);
+            if (!ok) {
+                setWifiConnections([]);
+                setWifiLoading(false);
+                return;
+            }
+
             setWifiLoading(true);
             try {
                 const data = await getWifiSettings(selectedHostel);
@@ -123,6 +153,11 @@ export function useUtilities() {
             return;
         }
 
+        if (subscriptionExpired) {
+            showToast('This property\'s subscription has expired. Renew the subscription to manage WiFi.', 'error');
+            return;
+        }
+
         if (wifiConnections.length === 0) {
             showToast('At least one WiFi network is required.', 'error');
             return;
@@ -201,6 +236,7 @@ export function useUtilities() {
         loading,
         saving,
         wifiLoading,
+        subscriptionExpired,
         toast, setToast,
         selectedHostel, setSelectedHostel,
         wifiConnections,

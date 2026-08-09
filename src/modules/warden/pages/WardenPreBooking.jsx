@@ -31,6 +31,7 @@ export default function WardenPreBooking() {
         loadingRecords,
         selectedBill,
         setSelectedBill,
+        viewLoadingId,
         handleViewBill,
         handleSubmit,
     } = useWardenPreBooking();
@@ -453,9 +454,14 @@ export default function WardenPreBooking() {
                                                         <td className="py-4 px-4 text-center">
                                                             <button
                                                                 onClick={() => handleViewBill(record.id)}
-                                                                className="text-orange-600 dark:text-orange-400 hover:text-white dark:hover:text-white hover:bg-orange-600 dark:hover:bg-orange-600 bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-900/50 py-1.5 px-3 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
+                                                                disabled={viewLoadingId === record.id}
+                                                                className="text-orange-600 dark:text-orange-400 hover:text-white dark:hover:text-white hover:bg-orange-600 dark:hover:bg-orange-600 bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-900/50 py-1.5 px-3 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
                                                             >
-                                                                <Eye size={14} />
+                                                                {viewLoadingId === record.id ? (
+                                                                    <Loader2 size={14} className="animate-spin" />
+                                                                ) : (
+                                                                    <Eye size={14} />
+                                                                )}
                                                                 Bill
                                                             </button>
                                                         </td>

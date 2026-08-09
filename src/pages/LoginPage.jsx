@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Mail, Lock, LogIn, ArrowRight, Loader2, UserX } from 'lucide-react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { supabase } from '@/services/supabase';
+import { setGlobalBlocked } from '@/hooks/subscriptionBlockStore';
+import { setAdminAccountHeld } from '@/hooks/adminAccountHoldStore';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import Seo from '../seo/Seo';
@@ -105,6 +107,37 @@ export default function LoginPage({ loginType: propLoginType }) {
                     setError('The user does not exist in the database. Please register first.');
                     setCheckingSession(false);
                     return;
+                }
+
+                // Blocked tenants/staff never get redirected to their portal -
+                // the "Login Unavailable" modal shows right here instead.
+                if (role !== 'admin' && role !== 'master_admin') {
+                    try {
+                        const { data: subStatus } = await supabase.rpc('check_subscription_status');
+                        if (subStatus && subStatus.blocked) {
+                            setGlobalBlocked(true);
+                            setCheckingSession(false);
+                            return;
+                        }
+                    } catch (err) {
+                        // Fall through to the normal role redirect
+                    }
+                }
+
+                // Held admin accounts never redirect to the dashboard - the
+                // "Account On Hold" modal gates the login page instead.
+                // Master admin account is exempt (self-lockout guard).
+                if (role === 'admin' || role === 'master_admin') {
+                    try {
+                        const { data: subStatus } = await supabase.rpc('check_subscription_status');
+                        if (subStatus && subStatus.type === 'admin_account_hold' && currentSession.user.email !== 'hostelhub312@gmail.com') {
+                            setAdminAccountHeld(true);
+                            setCheckingSession(false);
+                            return;
+                        }
+                    } catch (err) {
+                        // Fall through to the normal role redirect
+                    }
                 }
 
                 if (role === 'admin' || role === 'master_admin') {
@@ -221,8 +254,37 @@ export default function LoginPage({ loginType: propLoginType }) {
             setFailedAttempts(0);
             setLockoutUntil(null);
 
-            // Step 4: Route based on role
+            // Step 4: Route based on role. Blocked tenants/staff stay right
+            // here on the login page - the block modal shows instead of the
+            // dashboard redirect.
             const safeRole = role.toLowerCase();
+            if (safeRole !== 'admin' && safeRole !== 'master_admin') {
+                try {
+                    const { data: subStatus } = await supabase.rpc('check_subscription_status');
+                    if (subStatus && subStatus.blocked) {
+                        setGlobalBlocked(true);
+                        return;
+                    }
+                } catch (err) {
+                    // Fall through to the normal role redirect
+                }
+            }
+
+            // Held admin accounts are gated by the "Account On Hold" modal
+            // instead of the dashboard redirect. Master account is exempt.
+            if (safeRole === 'admin' || safeRole === 'master_admin') {
+                try {
+                    const { data: subStatus } = await supabase.rpc('check_subscription_status');
+                    if (subStatus && subStatus.type === 'admin_account_hold' && email.trim() !== 'hostelhub312@gmail.com') {
+                        await supabase.auth.signOut();
+                        setAdminAccountHeld(true);
+                        return;
+                    }
+                } catch (err) {
+                    // Fall through to the normal role redirect
+                }
+            }
+
             if (safeRole === 'admin' || safeRole === 'master_admin') {
                 navigate('/admin', { replace: true });
             } else if (safeRole === 'tenant') {

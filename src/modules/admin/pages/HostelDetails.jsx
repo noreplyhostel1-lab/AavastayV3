@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { Loader2, Wind, Snowflake, MapPin, Building2, Grid2X2 } from 'lucide-react';
 import AdminSidebar from '../components/AdminSidebar';
 import AdminNavbar from '../components/AdminNavbar';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { useHostelDetails } from '../hooks/useHostelDetails';
+import RenewSubscriptionModal from '../../../components/RenewSubscriptionModal';
 
 export default function HostelDetails() {
     const { id } = useParams();
+    const navigate = useNavigate();
     const { userName, hostels, logout } = useAdminAuth();
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
@@ -15,6 +17,7 @@ export default function HostelDetails() {
         hostel,
         loading,
         isFetching,
+        subscriptionExpired,
         handleHostelChange,
         stats,
         visibleFloors,
@@ -287,6 +290,12 @@ export default function HostelDetails() {
                     )}
                 </main>
             </div>
+
+            <RenewSubscriptionModal
+                isOpen={subscriptionExpired}
+                hostelName={hostels.find(h => String(h.id) === String(id))?.name || ''}
+                onClose={() => navigate('/admin/hostels')}
+            />
         </div>
     );
 }

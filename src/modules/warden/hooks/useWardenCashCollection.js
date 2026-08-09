@@ -78,21 +78,30 @@ export function useWardenCashCollection() {
         setIsProcessing(true);
 
         const due = studentData.due_data || {};
+        const arrears = Array.isArray(due.arrears) && due.arrears.length > 0 ? due.arrears : [];
+        const gross = arrears.length ? arrears.reduce((sum, m) => sum + (Number(m.amount) || 0), 0) : 0;
+        const prebookingDeduction = due.prebooking_deduction || 0;
+        const collectableTotal = arrears.length ? Math.max(0, gross - prebookingDeduction) : (due.total_amount || 0);
+        // Multi-month only when there is an actual collectible amount; zero-rupee
+        // prebooking checkouts keep the legacy single-row flow
+        const billingMonths = arrears.length && collectableTotal > 0 ? arrears : null;
+
         try {
             await processWardenCashPaymentRPC({
                 tenantId: studentData.tenant_id,
-                totalAmount: due.total_amount || 0,
+                totalAmount: collectableTotal,
                 paymentType: due.payment_type || 'monthly_rent',
                 billingMonth: due.billing_month,
                 billingYear: due.billing_year,
                 lateFeeAmount: due.late_fee_amount || 0,
                 penaltyAmount: due.penalty_amount || 0,
-                prebookingDeduction: due.prebooking_deduction || 0,
+                prebookingDeduction,
                 rentAmount: due.rent_amount || 0,
-                securityDepositAmount: due.security_deposit_amount || 0
+                securityDepositAmount: due.security_deposit_amount || 0,
+                billingMonths
             });
 
-            setToast({ message: `Payment of ₹${formatINR(due.total_amount)} recorded successfully!`, type: 'success' });
+            setToast({ message: `Payment of ₹${formatINR(collectableTotal)} recorded successfully!`, type: 'success' });
             setIsConfirmModalOpen(false);
             await refreshData(searchTerm);
         } catch (err) {
@@ -103,6 +112,13 @@ export function useWardenCashCollection() {
             setIsProcessing(false);
         }
     }, [studentData, searchTerm, refreshData]);
+
+    const due = studentData?.due_data || {};
+    const dueMonths = Array.isArray(due.arrears) && due.arrears.length > 0 ? due.arrears : [];
+    const dueMonthsGross = dueMonths.length ? dueMonths.reduce((sum, m) => sum + (Number(m.amount) || 0), 0) : 0;
+    const prebookingDeduction = due.prebooking_deduction || 0;
+    const collectableTotal = dueMonths.length ? Math.max(0, dueMonthsGross - prebookingDeduction) : (due.total_amount || 0);
+    const hasDues = !!due.payment_required || dueMonths.length > 0;
 
     return {
         wardenData,
@@ -119,6 +135,10 @@ export function useWardenCashCollection() {
         setIsConfirmModalOpen,
         isProcessing,
         handleSearch,
-        handleProcessPayment
+        handleProcessPayment,
+        dueMonths,
+        prebookingDeduction,
+        collectableTotal,
+        hasDues
     };
 }

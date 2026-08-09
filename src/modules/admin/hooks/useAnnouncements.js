@@ -122,6 +122,15 @@ export function useAnnouncements(user) {
         if (!isAnnounceToAll && selectedHostels.size === 0) {
             return showToast('Please select at least one hostel', 'error');
         }
+        // Mirror the server rule: Valid Until cannot be in the past
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        if (!endDate) {
+            return showToast('Please choose a Valid Until date', 'error');
+        }
+        if (new Date(endDate) < today) {
+            return showToast('Valid Until cannot be in the past', 'error');
+        }
 
         setSubmitting(true);
         try {

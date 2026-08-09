@@ -3,6 +3,7 @@ import { supabase } from '@/services/supabase';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { unregisterPushSubscription } from '@/hooks/usePushNotifications';
+import { useSubscriptionGuard } from '@/hooks/useSubscriptionGuard';
 
 const WardenAuthContext = createContext({});
 
@@ -191,6 +192,11 @@ export const WardenAuthProvider = ({ children }) => {
 
     // Calculate if warden has cash access systematically across ANY of their hostels
     const hasCashAccess = wardenData?.hostels?.some(h => h.can_collect_payments === true) || false;
+
+    // SUBSCRIPTION BLOCK GUARD: backend-validated check on login + realtime
+    // instant logout when the master admin blocks one of their hostels
+    const guardHostelIds = wardenData?.hostels?.map(h => h.id) || (wardenData?.hostel_id ? [wardenData.hostel_id] : []);
+    const blockedBySubscription = useSubscriptionGuard({ hostelIds: guardHostelIds });
 
     if (loading && isWardenRoute && !wardenData) {
         return (

@@ -3,6 +3,7 @@ import { supabase } from '@/services/supabase';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { unregisterPushSubscription } from '@/hooks/usePushNotifications';
+import { useSubscriptionGuard } from '@/hooks/useSubscriptionGuard';
 
 const StudentAuthContext = createContext({});
 
@@ -198,6 +199,11 @@ export const StudentAuthProvider = ({ children }) => {
     };
 
     const isAssigned = !!activeStay;
+
+    // SUBSCRIPTION BLOCK GUARD: backend-validated check on login + realtime
+    // instant logout when the master admin blocks the tenant's hostel
+    const guardHostelIds = activeStay?.hostel_id ? [activeStay.hostel_id] : [];
+    const blockedBySubscription = useSubscriptionGuard({ hostelIds: guardHostelIds });
 
     // Show blocker ONLY if we are actively deep in student routes and still loading absolutely zero cache
     if (loading && isStudentRoute && !tenantData) {

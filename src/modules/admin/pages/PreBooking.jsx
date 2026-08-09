@@ -34,6 +34,7 @@ export default function PreBooking() {
         prebookingsList,
         loadingRecords,
         selectedBill, setSelectedBill,
+        viewLoadingId,
         filteredRooms,
         handleChange,
         handleSubmit,
@@ -443,9 +444,14 @@ export default function PreBooking() {
                                                             <td className="py-4 px-4 text-center">
                                                                 <button
                                                                     onClick={() => handleViewBill(record.id)}
-                                                                    className="text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 py-1.5 px-3 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1"
+                                                                    disabled={viewLoadingId === record.id}
+                                                                    className="text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 py-1.5 px-3 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1 disabled:opacity-50"
                                                                 >
-                                                                    <Eye size={14} />
+                                                                    {viewLoadingId === record.id ? (
+                                                                        <Loader2 size={14} className="animate-spin" />
+                                                                    ) : (
+                                                                        <Eye size={14} />
+                                                                    )}
                                                                     View
                                                                 </button>
                                                             </td>

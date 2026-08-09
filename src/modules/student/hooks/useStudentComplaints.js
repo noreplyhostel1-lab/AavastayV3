@@ -70,13 +70,13 @@ export function useStudentComplaints() {
     if (!tenantId) return;
     
     fetchComplaints();
-    const channel = complaintsService.subscribeToComplaints(
+    const unsubscribe = complaintsService.subscribeToComplaints(
       () => fetchComplaints(true),
       'student',
       tenantId
     );
 
-    return () => complaintsService.unsubscribe(channel);
+    return unsubscribe;
   }, [tenantId, fetchComplaints]);
 
   // Filtering (client-side)

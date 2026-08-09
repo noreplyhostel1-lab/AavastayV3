@@ -5,23 +5,23 @@ import StudentHomePage from './pages/StudentHomePage';
 import LoginPage from './pages/LoginPage';
 import ScrollToTop from './components/ScrollToTop';
 
-// Global loading spinner — yahi dikhega jab bhi koi chunk
-// pehli baar load ho raha ho
+
 import GlobalLoader from './components/GlobalLoader';
 
-// Auth Contexts — ye bhi static rehenge kyunki puri app
-// inhe wrap karti hai, lazy nahi kar sakte
+
 import { AdminAuthProvider } from './context/AdminAuthContext';
 import { AdminNotificationProvider } from './modules/admin/hooks/useAdminNotifications';
 import { StudentAuthProvider } from './context/StudentAuthContext';
 import { WardenAuthProvider } from './context/WardenAuthContext';
 import { SecurityAuthProvider } from './context/SecurityAuthContext';
+import SubscriptionBlockHost from './components/SubscriptionBlockHost';
+import AdminAccountHoldHost from './components/AdminAccountHoldHost';
 
 // SEO Provider
 import { SeoProvider } from './seo/SeoContext';
 
 // ============================================================
-// AUTH / PUBLIC PAGES — chhoti hain, alag chunk banana theek hai
+// AUTH / PUBLIC PAGES 
 // ============================================================
 const ResetPassword       = lazy(() => import('./pages/ResetPassword'));
 const ForgotPassword      = lazy(() => import('./pages/ForgotPassword'));
@@ -30,7 +30,7 @@ const TenantRegistration  = lazy(() => import('./pages/TenantRegistration'));
 
 // ============================================================
 // STATIC / MARKETING PAGES
-// Vite inhe ek saath "public-pages" chunk mein bundle karega
+// 
 // ============================================================
 const AboutUs                  = lazy(() => import('./pages/AboutUs'));
 const Contact                  = lazy(() => import('./pages/Contact'));
@@ -39,15 +39,13 @@ const PricingPage              = lazy(() => import('./pages/PricingPage'));
 const PrivacyPolicy            = lazy(() => import('./pages/PrivacyPolicy'));
 const TermsAndConditions       = lazy(() => import('./pages/TermsAndConditions'));
 const CancellationRefundPolicy = lazy(() => import('./pages/CancellationRefundPolicy'));
-const FeaturesPage             = lazy(() => import('./pages/FeaturesPage'));
 const ForOwnersPage            = lazy(() => import('./pages/ForOwnersPage'));
 const StudentExperiencePage    = lazy(() => import('./pages/StudentExperiencePage'));
 const QrCheckinDisplay         = lazy(() => import('./pages/QrCheckinDisplay'));
 const NotFound                 = lazy(() => import('./pages/NotFound'));
 
 // ============================================================
-// ADMIN MODULE — ek bhi line student ke browser mein nahi
-// jayegi jab tak /admin route na khule
+// ADMIN MODULE 
 // ============================================================
 const AdminDashboard       = lazy(() => import('./modules/admin/pages/AdminDashboard'));
 const HostelDetails        = lazy(() => import('./modules/admin/pages/HostelDetails'));
@@ -82,8 +80,7 @@ const QRLogs               = lazy(() => import('./modules/admin/pages/QRLogs'));
 const AdminProfile          = lazy(() => import('./modules/admin/pages/AdminProfile'));
 
 // ============================================================
-// STUDENT MODULE — admin ka ek byte bhi yahan nahi aayega
-// Layout bhi lazy hai kyunki student-specific navbar/sidebar hai
+// STUDENT MODULE 
 // ============================================================
 const StudentLayout    = lazy(() => import('./modules/student/components/StudentLayout'));
 const StudentDashboard = lazy(() => import('./modules/student/pages/StudentDashboard'));
@@ -98,7 +95,17 @@ const Leave            = lazy(() => import('./modules/student/pages/Leave'));
 const VisitorPass      = lazy(() => import('./modules/student/pages/VisitorPass'));
 
 // ============================================================
-// WARDEN MODULE — completely isolated chunk
+// SUPER ADMIN MODULE
+// ============================================================
+const MasterLogin      = lazy(() => import('./modules/super-admin/pages/MasterLogin'));
+const MasterDashboard  = lazy(() => import('./modules/super-admin/pages/MasterDashboard'));
+const MasterAdminList  = lazy(() => import('./modules/super-admin/pages/MasterAdminList'));
+const MasterSubscriptionSettings  = lazy(() => import('./modules/super-admin/pages/MasterSubscriptionSettings'));
+const MasterSubscriptionManager   = lazy(() => import('./modules/super-admin/pages/MasterSubscriptionManager'));
+const MasterAdminSubscriptions    = lazy(() => import('./modules/super-admin/pages/MasterAdminSubscriptions'));
+
+// ============================================================
+// WARDEN MODULE 
 // ============================================================
 const WardenLayout         = lazy(() => import('./modules/warden/components/WardenLayout'));
 const WardenDashboard      = lazy(() => import('./modules/warden/pages/WardenDashboard'));
@@ -141,6 +148,8 @@ function App() {
               <StudentAuthProvider>
                 <WardenAuthProvider>
                   <SecurityAuthProvider>
+                      <SubscriptionBlockHost />
+                      <AdminAccountHoldHost />
                       <ScrollToTop />
                       <div className="app-container">
                         <main className="w-full">
@@ -163,7 +172,6 @@ function App() {
                         <Route path="/privacy"         element={<PrivacyPolicy />} />
                         <Route path="/terms"           element={<TermsAndConditions />} />
                         <Route path="/refund-policy"   element={<CancellationRefundPolicy />} />
-                        <Route path="/features"        element={<FeaturesPage />} />
                         <Route path="/for-owners"      element={<ForOwnersPage />} />
                         <Route path="/student-experience" element={<StudentExperiencePage />} />
                         <Route path="/qr-display"      element={<QrCheckinDisplay />} />
@@ -245,6 +253,19 @@ function App() {
                         <Route path="/security/qr-logs"           element={<SecurityQRLogs />} />
                         <Route path="/security/parcels"           element={<SecurityParcels />} />
                         <Route path="/security/profile"           element={<SecurityProfile />} />
+
+                        {/* ---- SUPER ADMIN MODULE (LOCAL ONLY) ---- */}
+                        {['localhost', '127.0.0.1'].includes(window.location.hostname) && (
+                            <>
+                                {/* Super Admin Specific Routes */}
+                                <Route path="/master-admin" element={<MasterLogin />} />
+                                <Route path="/master-dashboard" element={<MasterDashboard />} />
+                                <Route path="/master-admins" element={<MasterAdminList />} />
+                                <Route path="/master-subscription-settings" element={<MasterSubscriptionSettings />} />
+                                <Route path="/master-subscription-manager" element={<MasterSubscriptionManager />} />
+                                <Route path="/master-admin-subscriptions" element={<MasterAdminSubscriptions />} />
+                            </>
+                        )}
 
                         {/* ---- 404 ---- */}
                         <Route path="*" element={<NotFound />} />

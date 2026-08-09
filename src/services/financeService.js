@@ -137,7 +137,8 @@ export async function getPenalties(hostelId = null) {
     p_hostel_id: hostelId
   });
   if (error) throw error;
-  return data || [];
+  const list = data?.data ?? data;
+  return list || [];
 }
 
 export async function getWardenPenalties(hostelId = null) {
@@ -145,7 +146,8 @@ export async function getWardenPenalties(hostelId = null) {
     p_hostel_id: hostelId
   });
   if (error) throw error;
-  return data || [];
+  const list = data?.data ?? data;
+  return list || [];
 }
 
 export async function managePenalty(penaltyId, action) {

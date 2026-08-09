@@ -163,7 +163,7 @@ class ComplaintsService {
   // ========================================================================
 
   subscribeToComplaints(callback, role = 'admin', filterId = null) {
-    const channelName = `complaints_${role}_${filterId || 'all'}_${Date.now()}`;
+    const channelName = `complaints_${role}_${filterId || 'all'}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     
     let filterOptions = { event: '*', schema: 'public', table: 'student_complaints' };
     if (filterId) {

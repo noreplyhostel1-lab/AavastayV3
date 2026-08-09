@@ -36,6 +36,7 @@ export const usePreBooking = () => {
     const [prebookingsList, setPrebookingsList] = useState([]);
     const [loadingRecords, setLoadingRecords] = useState(false);
     const [selectedBill, setSelectedBill] = useState(null);
+    const [viewLoadingId, setViewLoadingId] = useState(null);
 
     const fetchPrebookings = async () => {
         setLoadingRecords(true);
@@ -69,11 +70,14 @@ export const usePreBooking = () => {
 
     const handleViewBill = async (bookingId) => {
         try {
+            setViewLoadingId(bookingId);
             const data = await bookingService.getPrebookingBillDetails(bookingId);
             if (data) setSelectedBill(data);
         } catch (err) {
             console.error("RPC Error:", err);
             setToastConfig({ message: "Failed to load secure bill details.", type: "error" });
+        } finally {
+            setViewLoadingId(null);
         }
     };
 
@@ -224,6 +228,7 @@ export const usePreBooking = () => {
         prebookingsList,
         loadingRecords,
         selectedBill, setSelectedBill,
+        viewLoadingId, setViewLoadingId,
         filteredRooms,
         handleChange,
         handleSubmit,

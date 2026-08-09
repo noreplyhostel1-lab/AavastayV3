@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { hostelService } from '@/services/hostelService';
-import { authService } from '@/services/authService';
 import { qrService } from '@/services/qrService';
 import { leaveService } from '@/services/leaveService';
 import { getDashboardMetrics, getLiveFeed, getActionItems, subscribeToLiveUpdates } from '@/services/dashboardService';
@@ -30,7 +29,6 @@ import QRScannerModal from '../components/QRScannerModal';
 import GiveAdvanceModal from '../components/GiveAdvanceModal';
 import AddEnquiryModal from '../../../components/AddEnquiryModal';
 import Toast from '../components/Toast';
-import GlobalLoader from '../../../components/GlobalLoader';
 
 // ===================== HELPER FUNCTIONS =====================
 
@@ -108,11 +106,9 @@ const SkeletonChart = ({ className = '' }) => (
 
 export default function AdminDashboard() {
     const navigate = useNavigate();
-    const { userName, logout } = useAdminAuth();
+    const { userName, isAdminBlocked, expiredHostels, logout } = useAdminAuth();
 
-    const [loading, setLoading] = useState(true);
-    const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
-    const [isScannerOpen, setIsScannerOpen] = useState(false);
+    const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);    const [isScannerOpen, setIsScannerOpen] = useState(false);
     const [isAdvanceModalOpen, setIsAdvanceModalOpen] = useState(false);
     const [isAddExpenseModalOpen, setIsAddExpenseModalOpen] = useState(false);
     const [isEnquiryModalOpen, setIsEnquiryModalOpen] = useState(false);
@@ -230,21 +226,8 @@ export default function AdminDashboard() {
     };
 
     useEffect(() => {
-        const verifyAdmin = async () => {
-            try {
-                const session = await authService.getSession();
-                if (!session) { navigate('/login', { replace: true }); return; }
-                const role = await authService.getMyRole();
-                if (!role || (role !== 'admin' && role !== 'master_admin')) {
-                    await authService.signOut();
-                    navigate('/login', { replace: true });
-                    return;
-                }
-                setLoading(false);
-            } catch (err) {
-                navigate('/login', { replace: true });
-            }
-        };
+        // Session + role are already verified globally by AdminAuthProvider,
+        // so re-checking them here is redundant (2 extra round trips per load).
 
         const fetchHostels = async () => {
             try {
@@ -257,12 +240,10 @@ export default function AdminDashboard() {
             }
         };
 
-        verifyAdmin().then(async () => {
-            const hostelData = await fetchHostels();
-            
-            // Fetch dashboard metrics
-            await fetchDashboardData();
-            
+        // Load dashboard metrics and the heavy structured hostels payload in
+        // parallel instead of chaining them serially.
+        fetchDashboardData();
+        fetchHostels().then((hostelData) => {
             // Setup realtime subscriptions
             const hostelIds = (hostelData || []).map(h => h.id);
             if (hostelIds.length > 0) {
@@ -389,10 +370,6 @@ export default function AdminDashboard() {
     const handleDeleteRent = async (hostelId, acType, capacity) => { await hostelService.deleteRent(hostelId, acType, capacity); await handleRefresh(); };
     const handleLogout = () => { logout(); };
 
-    if (loading) {
-        return <GlobalLoader />;
-    }
-
     const currentDate = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
     // --- Extract data from dashboardData (with safe defaults) ---
@@ -468,6 +445,67 @@ export default function AdminDashboard() {
                 <AdminNavbar userName={userName} userRole="admin" onToggleSidebar={() => setIsMobileSidebarOpen(true)} />
 
                 <main className="flex-1 p-4 sm:p-6 lg:p-8 w-full max-w-[1400px] mx-auto overflow-x-hidden space-y-6 animate-in fade-in duration-500">
+                    
+                     {/* ================= SUBSCRIPTION EXPIRY WARNING (PARTIAL) ================= */}
+                     {/* Shown when SOME hostels are covered but others have lapsed.
+                         The admin still has access, but their tenants/staff on the
+                         expired hostels are locked out. Lets the admin see WHICH
+                         properties expired + a one-click Renew action. */}
+                     {!isAdminBlocked && expiredHostels && expiredHostels.length > 0 && (
+                         <div className="bg-amber-50 border-2 border-amber-200 rounded-2xl p-5 shadow-sm">
+                             <div className="flex items-start gap-3.5">
+                                 <div className="p-2.5 bg-amber-100 text-amber-600 rounded-full shrink-0">
+                                     <AlertCircle size={22} strokeWidth={2.5} />
+                                 </div>
+                                 <div className="flex-1 min-w-0">
+                                     <h2 className="text-lg font-black text-slate-900">
+                                         {expiredHostels.length} Property{expiredHostels.length > 1 ? 'ies' : ''} Need Renewal
+                                     </h2>
+                                     <p className="text-xs font-semibold text-slate-600 mt-0.5 mb-3">
+                                         Tenants &amp; staff on these properties cannot log in until renewed.
+                                         You can still manage your active properties below.
+                                     </p>
+                                     <div className="space-y-1.5">
+                                         {expiredHostels.map((h) => (
+                                             <div key={h.hostel_id} className="flex items-center justify-between bg-white rounded-lg border border-amber-100 px-3 py-2">
+                                                 <div className="flex flex-col min-w-0">
+                                                     <span className="text-sm font-bold text-slate-900 truncate">{h.name || 'Unnamed Property'}</span>
+                                                     {h.end_date ? (
+                                                         <span className="text-[10px] font-semibold text-slate-500">
+                                                             Expired on {new Date(h.end_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                                         </span>
+                                                     ) : (
+                                                         <span className="text-[10px] font-semibold text-slate-500">No active subscription</span>
+                                                     )}
+                                                 </div>
+                                                 <button
+                                                     onClick={() => navigate('/admin/profile')}
+                                                     className="ml-3 shrink-0 px-3.5 py-1.5 bg-orange-600 hover:bg-orange-500 text-white rounded-lg text-[11px] font-bold transition-colors"
+                                                 >
+                                                     Renew Now
+                                                 </button>
+                                             </div>
+                                         ))}
+                                     </div>
+                                 </div>
+                             </div>
+                         </div>
+                     )}
+
+                    {/* ================= SUSPENSION BANNER ================= */}
+                    {isAdminBlocked && (
+                        <div className="bg-red-50 border-2 border-red-500 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row items-center gap-4">
+                            <div className="p-3 bg-red-100 text-red-600 rounded-full shrink-0">
+                                <ShieldAlert size={32} strokeWidth={2.5} />
+                            </div>
+                            <div>
+                                <h2 className="text-xl font-black text-slate-900">Account Blocked Due to Subscription Expired</h2>
+                                <p className="text-slate-600 font-medium mt-1">
+                                    Your subscription has expired or your account has been temporarily blocked by the System. You can still view this dashboard, but access to all other pages and features has been disabled.To make Everthing Running Smoother Please Renew Your Subscription.
+                                </p>
+                            </div>
+                        </div>
+                    )}
 
                     {/* ================= ATTENTION NEEDED ================= */}
                     {!metricsLoading && dashboardData?.follow_ups?.length > 0 && (
@@ -518,16 +556,18 @@ export default function AdminDashboard() {
                                 </span>
                             </p>
                         </div>
-                        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-                            <button onClick={() => navigate('/admin/add-tenant')} className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-bold hover:bg-slate-800 transition-colors shadow-sm w-full sm:w-auto">
-                                <Users size={16} />
-                                <span>New Tenant</span>
-                            </button>
-                            <button onClick={() => setIsAddExpenseModalOpen(true)} className="flex items-center justify-center gap-2 px-4 py-2.5 bg-orange-600 text-white rounded-xl text-sm font-bold hover:bg-orange-500 transition-colors shadow-sm shadow-orange-500/20 w-full sm:w-auto">
-                                <Plus size={16} strokeWidth={3} />
-                                <span>Add Expense</span>
-                            </button>
-                        </div>
+                        {!isAdminBlocked && (
+                            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
+                                <button onClick={() => navigate('/admin/add-tenant')} className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-bold hover:bg-slate-800 transition-colors shadow-sm w-full sm:w-auto">
+                                    <Users size={16} />
+                                    <span>New Tenant</span>
+                                </button>
+                                <button onClick={() => setIsAddExpenseModalOpen(true)} className="flex items-center justify-center gap-2 px-4 py-2.5 bg-orange-600 text-white rounded-xl text-sm font-bold hover:bg-orange-500 transition-colors shadow-sm shadow-orange-500/20 w-full sm:w-auto">
+                                    <Plus size={16} strokeWidth={3} />
+                                    <span>Add Expense</span>
+                                </button>
+                            </div>
+                        )}
                     </div>
 
                     {/* ================= ERROR STATE ================= */}
@@ -865,73 +905,79 @@ export default function AdminDashboard() {
                         </div>
                     )}
 
-                    {/* ================= SETUP TABS (MOVED TO BOTTOM) ================= */}
+                    {/* ================= PROPERTY SETUP ================= */}
                     <div className="pt-8 mt-12 border-t-2 border-dashed border-slate-200">
                         <div className="mb-6">
                             <h2 className="text-xl font-black text-slate-900">Property Setup & Configurations</h2>
                             <p className="text-xs font-semibold text-slate-500 mt-1">Manage your physical assets, buildings, rooms, and rent logic here.</p>
                         </div>
                         
-                        <div className="flex overflow-x-auto hide-scrollbar gap-2 mb-6 bg-white p-2 rounded-2xl border border-slate-200 shadow-sm w-full">
-                            {['hostels', 'floors', 'rooms', 'rent'].map((tab) => (
-                                <button
-                                    key={tab}
-                                    onClick={() => setActiveTab(tab)}
-                                    className={`px-5 py-2.5 rounded-xl font-bold text-sm whitespace-nowrap transition-all duration-300 capitalize flex-1 ${activeTab === tab
-                                        ? 'bg-slate-900 text-white shadow-md'
-                                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                                        }`}
-                                >
-                                    {tab} Setup
-                                </button>
-                            ))}
-                        </div>
+                        {!isAdminBlocked && (
+                            <div className="flex overflow-x-auto hide-scrollbar gap-2 mb-6 bg-white p-2 rounded-2xl border border-slate-200 shadow-sm w-full">
+                                {['hostels', 'floors', 'rooms', 'rent'].map((tab) => (
+                                    <button
+                                        key={tab}
+                                        onClick={() => setActiveTab(tab)}
+                                        className={`px-5 py-2.5 rounded-xl font-bold text-sm whitespace-nowrap transition-all duration-300 capitalize flex-1 ${activeTab === tab
+                                            ? 'bg-slate-900 text-white shadow-md'
+                                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                                            }`}
+                                    >
+                                        {tab} Setup
+                                    </button>
+                                ))}
+                            </div>
+                        )}
 
                         {/* Active Setup Tab Content */}
-                        <div className="fade-in">
-                            {activeTab === 'hostels' && (
-                                <HostelManagementTab
-                                    hostels={hostels}
-                                    onAddHostel={handleAddHostel}
-                                    onDeleteHostel={handleDeleteHostel}
-                                />
-                            )}
-                            {activeTab === 'floors' && (
-                                <FloorManagementTab
-                                    hostels={hostels}
-                                    onAddFloor={handleAddFloor}
-                                    onDeleteFloor={handleDeleteFloor}
-                                    onRefresh={handleRefresh}
-                                />
-                            )}
-                            {activeTab === 'rooms' && (
-                                <RoomManagementTab
-                                    hostels={hostels}
-                                    onAddRoom={handleAddRoom}
-                                    onDeleteRoom={handleDeleteRoom}
-                                    onRefresh={handleRefresh}
-                                />
-                            )}
-                            {activeTab === 'rent' && (
-                                <RentManagementTab
-                                    hostels={hostels}
-                                    onSetRent={handleSetRent}
-                                    onDeleteRent={handleDeleteRent}
-                                    onEditRent={async () => { }}
-                                    onRefresh={handleRefresh}
-                                />
-                            )}
-                        </div>
+                        {!isAdminBlocked && (
+                            <div className="fade-in">
+                                {activeTab === 'hostels' && (
+                                    <HostelManagementTab
+                                        hostels={hostels}
+                                        onAddHostel={handleAddHostel}
+                                        onDeleteHostel={handleDeleteHostel}
+                                    />
+                                )}
+                                {activeTab === 'floors' && (
+                                    <FloorManagementTab
+                                        hostels={hostels}
+                                        onAddFloor={handleAddFloor}
+                                        onDeleteFloor={handleDeleteFloor}
+                                        onRefresh={handleRefresh}
+                                    />
+                                )}
+                                {activeTab === 'rooms' && (
+                                    <RoomManagementTab
+                                        hostels={hostels}
+                                        onAddRoom={handleAddRoom}
+                                        onDeleteRoom={handleDeleteRoom}
+                                        onRefresh={handleRefresh}
+                                    />
+                                )}
+                                {activeTab === 'rent' && (
+                                    <RentManagementTab
+                                        hostels={hostels}
+                                        onSetRent={handleSetRent}
+                                        onDeleteRent={handleDeleteRent}
+                                        onEditRent={async () => { }}
+                                        onRefresh={handleRefresh}
+                                    />
+                                )}
+                            </div>
+                        )}
                     </div>
 
                 </main>
             </div>
 
-            <AdminActionFab 
-                onScanClick={() => setIsScannerOpen(true)}
-                onAdvanceClick={() => setIsAdvanceModalOpen(true)}
-                onAddEnquiryClick={() => setIsEnquiryModalOpen(true)}
-            />
+            {!isAdminBlocked && (
+                <AdminActionFab 
+                    onScanClick={() => setIsScannerOpen(true)}
+                    onAdvanceClick={() => setIsAdvanceModalOpen(true)}
+                    onAddEnquiryClick={() => setIsEnquiryModalOpen(true)}
+                />
+            )}
 
             <QRScannerModal
                 isOpen={isScannerOpen}

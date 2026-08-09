@@ -1,19 +1,22 @@
-import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
-import { motion, AnimatePresence, useScroll, useSpring, useTransform } from 'framer-motion'
-import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { useEffect, useState, useCallback, useRef, useMemo, lazy, Suspense } from 'react'
+import { motion, useScroll, useSpring, useTransform } from 'framer-motion'
 import {
   Wallet,
   ShieldCheck,
   ClipboardList,
   Smartphone,
-  ChevronRight,
   ArrowRight,
   BedDouble,
   Building2,
-  FileText,
   Megaphone,
-  Utensils
+  Utensils,
+  IndianRupee,
+  TrendingUp,
+  MonitorCheck,
+  Users,
+  MoreVertical,
+  Zap,
+  QrCode
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
@@ -22,6 +25,8 @@ import WardenOpsMockup from '../components/WardenOpsMockup'
 import MobileAppleStyleScroll from '../components/MobileAppleStyleScroll'
 import TabletStackedCards from '../components/TabletStackedCards'
 import Seo from '../seo/Seo'
+
+const TenantManagementSection = lazy(() => import('../components/TenantManagementSection'))
 
 function ScrollAnimatedSectionConnector({ targetRef }) {
   const { scrollYProgress } = useScroll({
@@ -142,187 +147,16 @@ function matchesAbbreviationFast(text, query) {
   return false
 }
 
-// Scroll-stopping 3D Hostel Building component loading user GLB
-const ScrollStopping3DBuilding = () => {
-  const containerRef = useRef(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    if (!containerRef.current) return;
-
-    const width = containerRef.current.clientWidth || 600;
-    const height = containerRef.current.clientHeight || 600;
-
-    // Three.js Scene Setup
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 1000);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-
-    renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
-
-    containerRef.current.innerHTML = '';
-    containerRef.current.appendChild(renderer.domElement);
-
-    // Group for building assembly
-    const buildingGroup = new THREE.Group();
-    scene.add(buildingGroup);
-
-    // Soft shadow plane to blend with the 2D background image floor
-    const shadowGeo = new THREE.PlaneGeometry(12, 12);
-    const shadowMat = new THREE.ShadowMaterial({
-      opacity: 0.15,
-      transparent: true,
-    });
-    const shadowPlane = new THREE.Mesh(shadowGeo, shadowMat);
-    shadowPlane.rotation.x = -Math.PI / 2;
-    shadowPlane.position.y = -1.5;
-    shadowPlane.receiveShadow = true;
-    buildingGroup.add(shadowPlane);
-
-    // Lighting Setup - Tuned for a bright, light theme
-    const ambientLight = new THREE.AmbientLight(0xffffff, 2.5);
-    scene.add(ambientLight);
-
-    const dirLight1 = new THREE.DirectionalLight(0xffffff, 2.8);
-    dirLight1.position.set(7, 12, 7);
-    dirLight1.castShadow = true;
-    scene.add(dirLight1);
-
-    const dirLight2 = new THREE.DirectionalLight(0xe0f2fe, 1.8);
-    dirLight2.position.set(-7, 5, -5);
-    scene.add(dirLight2);
-
-    const subtleOrangeLight = new THREE.PointLight(0xff6b00, 1.5, 12);
-    subtleOrangeLight.position.set(0, -0.5, 3.5);
-    scene.add(subtleOrangeLight);
-
-    camera.position.set(5.2, 3.3, 7.4);
-    camera.lookAt(0, 0.1, 0);
-
-    // Load custom GLB model
-    const loader = new GLTFLoader();
-    loader.load(
-      '/sample_2026-07-30T155332.238.glb',
-      (gltf) => {
-        setIsLoading(false);
-        const model = gltf.scene;
-
-        // Auto-center and auto-scale model to fit container prominently
-        const box = new THREE.Box3().setFromObject(model);
-        const center = box.getCenter(new THREE.Vector3());
-        const size = box.getSize(new THREE.Vector3());
-
-        model.position.x -= center.x;
-        model.position.y -= center.y;
-        model.position.z -= center.z;
-
-        const maxDim = Math.max(size.x, size.y, size.z);
-        const isMobile = window.innerWidth < 768;
-        const baseScale = isMobile ? 3.6 : 3.7; // Prominent, larger 3D model size on mobile
-        const scale = baseScale / (maxDim || 1);
-        model.scale.set(scale, scale, scale);
-
-        model.traverse((child) => {
-          if (child.isMesh) {
-            child.castShadow = true;
-            child.receiveShadow = true;
-            
-            // Lighten the material finishes
-            if (child.material) {
-              if (child.material.color) {
-                // Blend original color with white to make it lighter
-                child.material.color.lerp(new THREE.Color(0xffffff), 0.35);
-              }
-              // Reduce metalness to prevent dark reflections in bright light
-              if (child.material.metalness !== undefined) {
-                child.material.metalness = Math.min(child.material.metalness, 0.3);
-              }
-            }
-          }
-        });
-
-        buildingGroup.add(model);
-      },
-      undefined,
-      (error) => {
-        console.error('GLB model load error:', error);
-        setIsLoading(false);
-      }
-    );
-
-    // Animation Loop
-    let animId;
-    const startTime = performance.now();
-
-    // Front view orientation
-    buildingGroup.rotation.y = 0;
-
-    const animate = () => {
-      animId = requestAnimationFrame(animate);
-      const elapsedTime = (performance.now() - startTime) * 0.001;
-
-      // Very subtle, slow 3D rotation & floating lift
-      buildingGroup.rotation.y = elapsedTime * 0.08;
-      buildingGroup.position.y = Math.sin(elapsedTime * 1.5) * 0.08;
-
-      renderer.render(scene, camera);
-    };
-
-    animate();
-
-    const handleResize = () => {
-      if (!containerRef.current) return;
-      const w = containerRef.current.clientWidth;
-      const h = containerRef.current.clientHeight;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    };
-
-    window.addEventListener('resize', handleResize);
-
-    return () => {
-      cancelAnimationFrame(animId);
-      window.removeEventListener('resize', handleResize);
-      renderer.dispose();
-    };
-  }, []);
-
-  return (
-    <div className="relative w-full h-[420px] sm:h-[440px] md:h-[450px] lg:h-[660px] flex items-center justify-center">
-      {/* Loading overlay spinner */}
-      {isLoading && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/60 backdrop-blur-md rounded-3xl z-20 space-y-3">
-          <div className="w-12 h-12 border-4 border-orange-500 border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-bold text-orange-200 tracking-wider uppercase">Loading 3D Campus...</span>
-        </div>
-      )}
-
-      {/* ThreeJS WebGL Canvas Container */}
-      <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing relative z-10" />
-
-    </div>
-  );
-};
-
 export default function StudentHomePage() {
   const heroSectionRef = useRef(null)
   const tourSectionRef = useRef(null)
   const navigate = useNavigate()
 
-  // Ultra-smooth Hero Scroll Parallax Animations
+  // Ultra-smooth Hero Banner Scroll Parallax Animation
   const { scrollYProgress: heroScrollProgress } = useScroll({
     target: heroSectionRef,
     offset: ['start start', 'end start']
   })
-
-  const heroTextY = useTransform(heroScrollProgress, [0, 1], [0, -80])
-  const heroTextOpacity = useTransform(heroScrollProgress, [0, 0.7], [1, 0])
-  const hero3DScale = useTransform(heroScrollProgress, [0, 1], [1, 0.88])
-  const hero3DY = useTransform(heroScrollProgress, [0, 1], [0, 60])
   const bgScale = useTransform(heroScrollProgress, [0, 1], [1, 1.08])
   const [hostels, setHostels] = useState([])
   const [displayImagesByHostelId, setDisplayImagesByHostelId] = useState({})
@@ -404,88 +238,126 @@ export default function StudentHomePage() {
       />
 
       <main className="relative overflow-clip min-h-[50vh]">
-        {/* ULTRA-PREMIUM SLEEK HERO SECTION CENTERED ON 3D MODEL */}
-        <section ref={heroSectionRef} className="relative pt-20 pb-6 md:pt-20 md:pb-6 lg:pt-28 lg:pb-16 overflow-clip bg-white min-h-[50vh] md:min-h-[45vh] lg:min-h-[75vh] flex items-center justify-center">
-          {/* Responsive Background Images with Parallax Scale */}
-          <motion.picture style={{ scale: bgScale }} className="absolute inset-0 z-0 pointer-events-none origin-center">
-            <source media="(min-width: 1024px)" srcSet="/assets/desktophero.webp" />
-            <source media="(min-width: 768px)" srcSet="/assets/tablethero.webp" />
-            <img 
-              src="/assets/mobilehero.webp" 
-              alt="Aavastay Background" 
-              className="w-full h-full object-cover object-center md:object-[center_35%]" 
-              loading="lazy" 
-            />
-          </motion.picture>
+        {/* HERO BACKGROUND BANNER */}
+        <section ref={heroSectionRef} className="relative pt-20 md:pt-24 lg:pt-32 overflow-visible bg-white w-full lg:min-h-[85vh] flex items-center">
+          
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row items-center justify-between w-full">
+            {/* Left Side Content */}
+            <div className="w-full lg:w-[45%] pt-12 pb-16 lg:py-0 z-20 flex flex-col items-center lg:items-start text-center lg:text-left">
+              
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-50 border border-orange-100 mb-6">
+                <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse"></span>
+                <span className="text-[11px] sm:text-xs font-bold text-orange-600 tracking-wide uppercase">The Future of Hostel Living</span>
+              </div>
 
-          {/* 2-Column Split Hero Container */}
-          <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 relative z-10 grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-6 lg:gap-12 items-center min-h-[45vh] lg:min-h-[70vh] py-4 md:py-4 lg:py-12">
-            
-            {/* Left Column: Headline & Action Content */}
-            <motion.div
-              initial={{ opacity: 0, x: -30 }}
-              animate={{ opacity: 1, x: 0 }}
-              style={{ y: heroTextY, opacity: heroTextOpacity }}
-              transition={{ duration: 0.8, ease: "easeOut" }}
-              className="flex flex-col items-start text-left space-y-6 max-w-xl mx-auto md:mx-0 z-20 order-2 md:order-1"
-            >
-              {/* Title - Enterprise Hierarchy with Massive Keyword Emphasis */}
-              <h1 className="font-[1000] text-slate-900 tracking-tight leading-[0.98] uppercase">
-                <span className="text-xs sm:text-sm font-black tracking-[0.25em] text-orange-600 block mb-2">
-                  NEXT-GEN ACCOMMODATION OS
-                </span>
-                <span className="text-2xl sm:text-3xl lg:text-4xl text-slate-800 block font-extrabold mb-1">
-                  INTELLIGENT
-                </span>
-                <span className="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl text-orange-600 block font-[1000] tracking-tighter leading-[0.92] mt-1">
-                  HOSTEL MANAGEMENT
-                </span>
-                <span className="text-xl sm:text-2xl lg:text-3xl text-slate-900 block font-black tracking-wide mt-2">
-                  SOFTWARE & RESIDENCES
-                </span>
+              <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] font-display font-extrabold text-slate-900 tracking-tight leading-[1.1] mb-6">
+                Smart Housing.<br/>
+                <span className="text-orange-500">Zero Management Hassle.</span>
               </h1>
 
-              {/* Description - Software Focus */}
-              <p className="text-sm sm:text-base lg:text-lg text-slate-600 font-semibold leading-relaxed max-w-lg">
-                Automate monthly rent collection, digital QR gate security, room allocations, and student experience with India’s most powerful hostel operating system.
+              <p className="text-slate-500 text-base sm:text-lg leading-relaxed max-w-lg mb-8">
+                Empower your hostel with an all-in-one digital operating system. From automated rent collection to real-time resident care, Aavastay puts your entire property on autopilot.
               </p>
 
-              {/* Single Primary CTA Button */}
-              <div className="pt-2">
-                <button 
-                  onClick={() => document.getElementById('tour')?.scrollIntoView({ behavior: 'smooth' })}
-                  className="px-8 py-4 rounded-2xl bg-orange-600 hover:bg-slate-900 text-white font-black text-xs sm:text-sm uppercase tracking-widest transition-all duration-300 shadow-xl shadow-orange-600/30 active:scale-95 flex items-center gap-3 cursor-pointer group"
-                >
-                  <span>EXPLORE PLATFORM DEMO</span>
-                  <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
+              <div className="flex flex-col sm:flex-row justify-center lg:justify-start items-center gap-4 w-full lg:w-auto">
+                <button className="w-full sm:w-auto px-8 py-3.5 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-xl shadow-lg shadow-orange-500/25 transition-all transform hover:-translate-y-0.5">
+                  Get Started for Free
+                </button>
+                <button className="w-full sm:w-auto px-8 py-3.5 bg-white hover:bg-slate-50 text-slate-700 font-bold rounded-xl border border-slate-200 transition-all">
+                  Book a Demo
                 </button>
               </div>
 
-              {/* Enterprise Trust Highlights */}
-              <div className="pt-6 border-t border-slate-200/80 w-full flex flex-wrap items-center gap-6 text-xs font-black uppercase tracking-wider text-slate-500">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck size={16} className="text-orange-600" />
-                  <span>AUTOMATED RENT BILLING</span>
+              <div className="flex flex-wrap items-center gap-4 sm:gap-6 mt-8 pt-6 border-t border-slate-100 w-full justify-center lg:justify-start">
+                <div className="flex items-center gap-2 text-slate-500 text-xs font-medium">
+                  <svg className="w-4 h-4 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                  </svg>
+                  Zero Setup Fees
                 </div>
-                <div className="flex items-center gap-2">
-                  <Building2 size={16} className="text-orange-600" />
-                  <span>QR GATE SECURITY</span>
+                <div className="flex items-center gap-2 text-slate-500 text-xs font-medium">
+                  <svg className="w-4 h-4 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                  </svg>
+                  24/7 AI Support
+                </div>
+                <div className="flex items-center gap-2 text-slate-500 text-xs font-medium">
+                  <svg className="w-4 h-4 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                  </svg>
+                  Cloud Secure
                 </div>
               </div>
-            </motion.div>
 
-            {/* Right Column: 3D Building Showcase */}
-            <motion.div
-              initial={{ opacity: 0, x: 30, scale: 0.95 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              style={{ scale: hero3DScale, y: hero3DY }}
-              transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay: 0.2 }}
-              className="w-full relative flex items-center justify-center order-1 md:order-2"
-            >
-              <ScrollStopping3DBuilding />
-            </motion.div>
+            </div>
+
+            {/* Right Side Image & Floating Elements Container */}
+            <div className="relative w-full lg:w-[55%]">
+            
+            {/* Responsive Background Images with Parallax Scale */}
+            <motion.picture style={{ scale: bgScale }} className="w-full block origin-center pointer-events-none bg-white relative z-0">
+              <source media="(min-width: 768px)" srcSet="/assets/desktophero.png" />
+              <img 
+                src="/assets/mobilehero.png" 
+                alt="Aavastay Background" 
+                className="w-full h-auto block bg-white" 
+                loading="lazy" 
+              />
+            </motion.picture>
+
+            {/* Floating Cards (Tablet and Desktop) */}
+            <div className="hidden md:block absolute inset-0 z-10 pointer-events-none">
+              
+              {/* 1. Complaints Resolved */}
+              <div className="absolute right-[75%] top-[70%] -translate-y-1/2 bg-white/95 backdrop-blur-md border border-slate-100 shadow-[0_8px_30px_rgba(0,0,0,0.06)] rounded-xl p-4 w-40 pointer-events-auto">
+                <div className="text-[10px] text-slate-500 font-semibold mb-1">Complaints Resolved</div>
+                <div className="flex items-end gap-2 mb-1.5">
+                  <div className="text-2xl font-bold text-slate-900 tracking-tight">18 <span className="text-slate-400 font-medium text-lg">→</span> 03</div>
+                </div>
+                <div className="text-[10px] text-emerald-500 font-bold flex items-center gap-1">
+                  ↓ 83% improvement
+                </div>
+              </div>
+
+              {/* 2. Occupancy Rate */}
+              <div className="absolute left-[52%] bottom-[85%] bg-white/95 backdrop-blur-md border border-slate-100 shadow-[0_8px_30px_rgba(0,0,0,0.06)] rounded-xl p-4 w-40 pointer-events-auto">
+                <div className="text-[10px] text-slate-500 font-semibold mb-1">Occupancy Rate</div>
+                <div className="flex items-end justify-between mb-1.5">
+                  <div className="text-2xl font-bold text-slate-900 tracking-tight">92.4%</div>
+                  <svg className="w-10 h-5 text-orange-500 mb-1" viewBox="0 0 40 16" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M0 12L10 8L20 14L30 4L40 0" strokeLinecap="round" strokeLinejoin="round"/>
+                  </svg>
+                </div>
+                <div className="text-[10px] text-emerald-500 font-bold flex items-center gap-1">
+                  ↑ 8.2% this month
+                </div>
+              </div>
+
+              {/* 3. Monthly Revenue */}
+              <div className="absolute left-[82%] bottom-[72%] bg-white/95 backdrop-blur-md border border-slate-100 shadow-[0_8px_30px_rgba(0,0,0,0.06)] rounded-xl p-4 w-40 pointer-events-auto">
+                <div className="text-[10px] text-slate-500 font-semibold mb-1">Monthly Revenue</div>
+                <div className="flex items-end gap-2 mb-1.5">
+                  <div className="text-2xl font-bold text-slate-900 tracking-tight">₹4.82L</div>
+                </div>
+                <div className="text-[10px] text-emerald-500 font-bold flex items-center gap-1">
+                  ↑ 12.6% this month
+                </div>
+              </div>
+
+              {/* 4. Automation Score */}
+              <div className="absolute left-[68%] top-[85%] bg-white/95 backdrop-blur-md border border-slate-100 shadow-[0_8px_30px_rgba(0,0,0,0.06)] rounded-xl p-4 w-40 pointer-events-auto">
+                <div className="text-[10px] text-slate-500 font-semibold mb-1">Automation Score</div>
+                <div className="flex items-end gap-2 mb-1.5">
+                  <div className="text-2xl font-bold text-slate-900 tracking-tight">78%</div>
+                </div>
+                <div className="text-[10px] text-emerald-500 font-bold flex items-center gap-1">
+                  ↑ 24% this month
+                </div>
+              </div>
+
+            </div>
           </div>
-
+        </div>
         </section>
 
         {/* LINE BY LINE WALKTHROUGH WITH SCROLL-ANIMATED CONNECTING SVG PATH */}
@@ -745,7 +617,7 @@ export default function StudentHomePage() {
               </div>
             </motion.div>
 
-            {/* Row 6: Digital Rent Agreements */}
+            {/* Row 6: Multiple Properties */}
             <motion.div
               initial={{ opacity: 0, y: 50 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -755,43 +627,72 @@ export default function StudentHomePage() {
             >
               <div className="flex-1 space-y-5 lg:space-y-6">
                 <div className="w-12 h-12 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center">
-                  <FileText className="w-6 h-6" />
+                  <Building2 className="w-6 h-6" />
                 </div>
-                <h2 className="text-3xl md:text-4xl font-bold text-slate-900 leading-tight">Digital rent agreements</h2>
+                <h2 className="text-3xl md:text-4xl font-bold text-slate-900 leading-tight">One dashboard, every property</h2>
                 <p className="text-lg text-slate-600 leading-relaxed">
-                  Eliminate paperwork entirely. Generate, send, and securely store legally binding rent agreements with integrated e-signatures. Onboarding a student now takes seconds, not hours.
+                  Run a single PG or a whole chain of hostels without juggling logins. Track revenue, occupancy, and dues across every branch, then jump into any property in one click.
                 </p>
                 <ul className="space-y-3 text-slate-600">
-                  <li className="flex items-center gap-3"><div className="w-1.5 h-1.5 rounded-full bg-orange-600" /> One-click agreement generation</li>
-                  <li className="flex items-center gap-3"><div className="w-1.5 h-1.5 rounded-full bg-orange-600" /> Secure digital e-signatures</li>
-                  <li className="flex items-center gap-3"><div className="w-1.5 h-1.5 rounded-full bg-orange-600" /> Cloud-based secure document vault</li>
+                  <li className="flex items-center gap-3"><div className="w-1.5 h-1.5 rounded-full bg-orange-600" /> Consolidated revenue across branches</li>
+                  <li className="flex items-center gap-3"><div className="w-1.5 h-1.5 rounded-full bg-orange-600" /> Branch-level occupancy analytics</li>
+                  <li className="flex items-center gap-3"><div className="w-1.5 h-1.5 rounded-full bg-orange-600" /> Staff access scoped per property</li>
                 </ul>
               </div>
               <div className="flex-1 w-full relative">
                 <div className="relative min-h-[280px] sm:min-h-[320px] lg:min-h-[360px] bg-slate-50 rounded-2xl sm:rounded-3xl overflow-hidden flex items-center justify-center p-3 sm:p-6 border border-slate-100">
-                  <div className="w-full max-w-sm">
-                    <div className="bg-white p-6 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] relative overflow-hidden">
-                      <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
-                        <div className="flex items-center gap-3">
+                  <div className="w-full max-w-sm space-y-3">
+                    <div className="bg-white p-5 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] relative overflow-hidden">
+                      <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+                        <div className="flex items-center gap-2.5">
                           <div className="w-8 h-8 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center">
-                            <FileText className="w-4 h-4" />
+                            <Building2 className="w-4 h-4" />
                           </div>
-                          <div className="font-bold text-slate-900 text-sm">Rent Agreement</div>
+                          <div className="font-bold text-slate-900 text-sm">My Properties</div>
                         </div>
-                        <div className="px-2.5 py-1 bg-emerald-50 text-emerald-600 text-[10px] font-bold uppercase tracking-wider rounded-md">Signed</div>
+                        <div className="px-2.5 py-1 bg-orange-50 text-orange-600 text-[10px] font-bold uppercase tracking-wider rounded-md">3 Active</div>
                       </div>
-                      <div className="space-y-3 mb-6">
-                        <div className="w-full h-2 bg-slate-100 rounded-full" />
-                        <div className="w-5/6 h-2 bg-slate-100 rounded-full" />
-                        <div className="w-4/6 h-2 bg-slate-100 rounded-full" />
-                        <div className="w-full h-2 bg-slate-100 rounded-full mt-4" />
-                        <div className="w-3/4 h-2 bg-slate-100 rounded-full" />
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-100">
+                          <div>
+                            <div className="text-xs font-bold text-slate-800">Laxmi Niwas</div>
+                            <div className="text-[10px] text-slate-400 mt-0.5">Delhi • 142 beds</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-sm font-bold text-emerald-600">₹ 6.4L</div>
+                            <div className="text-[9px] text-slate-400 mt-0.5">This Month</div>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-100">
+                          <div>
+                            <div className="text-xs font-bold text-slate-800">Shri Ram PG</div>
+                            <div className="text-[10px] text-slate-400 mt-0.5">Noida • 88 beds</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-sm font-bold text-emerald-600">₹ 2.4L</div>
+                            <div className="text-[9px] text-slate-400 mt-0.5">This Month</div>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-100">
+                          <div>
+                            <div className="text-xs font-bold text-slate-800">Casa Stays</div>
+                            <div className="text-[10px] text-slate-400 mt-0.5">Delhi • 64 beds</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-sm font-bold text-emerald-600">98%</div>
+                            <div className="text-[9px] text-slate-400 mt-0.5">Occupancy</div>
+                          </div>
+                        </div>
                       </div>
-                      <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 border-dashed">
-                        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Student Signature</div>
-                        <div className="font-[Caveat,cursive] text-2xl text-slate-800 -rotate-2">Rahul Sharma</div>
-                        <div className="text-[10px] text-slate-400 mt-1 font-medium">Verified via OTP • Today, 10:42 AM</div>
+                    </div>
+                    <div className="bg-white p-3 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-6 h-6 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                          <TrendingUp className="w-3 h-3" />
+                        </div>
+                        <div className="text-xs font-bold text-slate-700">Total revenue · All branches</div>
                       </div>
+                      <div className="text-sm font-bold text-slate-900">₹ 9.5L</div>
                     </div>
                   </div>
                 </div>
@@ -869,23 +770,1029 @@ export default function StudentHomePage() {
           <TabletStackedCards />
         </section>
 
-        {/* CLEAN CTA */}
+        {/* NEW FEATURE GRID (Replacing Clean CTA) */}
         <section className="py-24 md:py-32 bg-slate-50">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-            <h2 className="text-3xl md:text-5xl font-bold text-slate-900 mb-6 leading-tight">
-              Start managing your hostel better today.
-            </h2>
-            <p className="text-xl text-slate-600 mb-10 max-w-2xl mx-auto font-normal">
-              Join hundreds of property owners who have modernized their operations and improved their students' living experience.
-            </p>
-            <button
-              onClick={() => {}}
-              className="inline-flex items-center justify-center px-10 py-5 rounded-full bg-slate-900 text-white font-medium hover:bg-slate-800 transition-colors duration-200 shadow-[0_8px_30px_rgb(0,0,0,0.12)]"
-            >
-              Get Started for Free
-            </button>
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="text-center max-w-3xl mx-auto mb-16">
+              <h2 className="text-3xl md:text-5xl font-display font-bold text-orange-500 mb-6 tracking-tight">
+                The Ultimate Hostel Toolkit
+              </h2>
+              <p className="text-lg md:text-xl font-body font-bold text-orange-400">
+                From revenue to residents, manage your entire property with precision and ease.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Card 1 */}
+              <div className="bg-white p-8 md:p-10 rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-shadow group">
+                <div className="w-16 h-16 rounded-2xl bg-orange-50 flex items-center justify-center mb-6 relative overflow-hidden">
+                  <div className="absolute top-0 right-0 w-8 h-8 bg-orange-200 rounded-bl-full transition-transform group-hover:scale-110" />
+                  <IndianRupee className="text-orange-500 relative z-10" size={32} />
+                </div>
+                <h3 className="text-2xl font-bold text-slate-900 mb-4">Financial Control</h3>
+                <p className="text-slate-500 leading-relaxed">
+                  Engineered to make all fee collections, dues, and financial operations seamless and hassle-free.
+                </p>
+              </div>
+
+              {/* Card 2 */}
+              <div className="bg-white p-8 md:p-10 rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-shadow group">
+                <div className="w-16 h-16 rounded-2xl bg-orange-50 flex items-center justify-center mb-6 relative overflow-hidden">
+                  <div className="absolute top-0 right-0 w-8 h-8 bg-orange-200 rounded-bl-full transition-transform group-hover:scale-110" />
+                  <TrendingUp className="text-orange-500 relative z-10" size={32} />
+                </div>
+                <h3 className="text-2xl font-bold text-slate-900 mb-4">Occupancy Growth</h3>
+                <p className="text-slate-500 leading-relaxed">
+                  Equips your team with powerful insights to drive bookings, convert leads, and maximize revenue.
+                </p>
+              </div>
+
+              {/* Card 3 */}
+              <div className="bg-white p-8 md:p-10 rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-shadow group">
+                <div className="w-16 h-16 rounded-2xl bg-orange-50 flex items-center justify-center mb-6 relative overflow-hidden">
+                  <div className="absolute top-0 right-0 w-8 h-8 bg-orange-200 rounded-bl-full transition-transform group-hover:scale-110" />
+                  <MonitorCheck className="text-orange-500 relative z-10" size={32} />
+                </div>
+                <h3 className="text-2xl font-bold text-slate-900 mb-4">Operational Mastery</h3>
+                <p className="text-slate-500 leading-relaxed">
+                  Guarantees efficient, precise, and effortless execution of all daily maintenance and operational tasks.
+                </p>
+              </div>
+
+              {/* Card 4 */}
+              <div className="bg-white p-8 md:p-10 rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-shadow group">
+                <div className="w-16 h-16 rounded-2xl bg-orange-50 flex items-center justify-center mb-6 relative overflow-hidden">
+                  <div className="absolute top-0 right-0 w-8 h-8 bg-orange-200 rounded-bl-full transition-transform group-hover:scale-110" />
+                  <Users className="text-orange-500 relative z-10" size={32} />
+                </div>
+                <h3 className="text-2xl font-bold text-slate-900 mb-4">Student Engagement</h3>
+                <p className="text-slate-500 leading-relaxed">
+                  Transforms the resident experience by keeping communication active and making everyday living smooth.
+                </p>
+              </div>
+            </div>
           </div>
         </section>
+        <Suspense fallback={<div className="h-40 flex items-center justify-center">Loading...</div>}>
+          <TenantManagementSection />
+        </Suspense>
+
+{/* OPERATION MANAGEMENT SECTION */}
+        <section className="py-16 sm:py-24 bg-white relative">
+          <div className="absolute inset-0 bg-slate-50/50 pointer-events-none" />
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+            
+            {/* Header */}
+            <div className="text-center max-w-3xl mx-auto mb-12 sm:mb-16 flex flex-col items-center">
+              <div className="inline-block px-4 py-1.5 bg-orange-500 text-white font-bold rounded-sm text-sm mb-6 uppercase tracking-wider">
+                Operation Management
+              </div>
+              <h2 className="text-3xl sm:text-4xl font-display font-bold text-slate-900 tracking-tight mb-4 leading-tight">
+                Everything you need to <br className="sm:hidden"/><span className="text-orange-500">run your hostel</span>
+              </h2>
+              <p className="text-slate-500 text-sm sm:text-base leading-relaxed max-w-2xl mx-auto">
+                From handling student complaints to managing the mess menu, digitize your daily workflows and boost operational efficiency.
+              </p>
+            </div>
+
+            {/* Masonry Layout */}
+            <div className="flex flex-col md:flex-row gap-6 lg:gap-8">
+              
+              {/* LEFT COLUMN */}
+              <div className="flex-1 flex flex-col gap-6 lg:gap-8">
+                
+                {/* Card 1: Complaint Management */}
+                <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-[0_8px_30px_rgba(0,0,0,0.04)] border border-slate-100 flex flex-col xl:flex-row gap-8 items-center transition-transform hover:-translate-y-1 duration-300">
+                  {/* Illustration */}
+                  <div className="w-full xl:w-1/2 bg-orange-50/50 rounded-2xl p-6 relative flex items-center justify-center min-h-[220px]">
+                    <div className="absolute top-4 right-4 bg-[#FEF08A] text-[#854D0E] text-[10px] font-bold px-2 py-1.5 rounded-lg flex items-center gap-1 shadow-sm">
+                      <div className="w-3 h-3 bg-green-500 rounded-sm flex items-center justify-center">
+                        <svg className="w-2 h-2 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
+                      </div>
+                      Mark as resolved
+                    </div>
+                    <div className="bg-white rounded-2xl p-4 w-full max-w-[240px] shadow-sm relative mt-4">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                          <div className="w-7 h-7 rounded-lg bg-orange-100 flex items-center justify-center">
+                            <ClipboardList className="w-3.5 h-3.5 text-orange-600" />
+                          </div>
+                          <div className="text-[10px] font-bold text-slate-800">Open Ticket</div>
+                        </div>
+                        <div className="bg-[#FEF08A] text-[#854D0E] text-[8px] font-bold px-2 py-0.5 rounded">New</div>
+                      </div>
+                      <div className="flex items-center gap-3 mb-3">
+                        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Felix" alt="avatar" className="w-8 h-8 rounded-full bg-slate-100" />
+                        <div>
+                          <div className="text-xs font-bold text-slate-800">Himanshu Saini</div>
+                          <div className="text-[9px] text-slate-400">Room 3 • Laxmi Niwas</div>
+                        </div>
+                      </div>
+                      <div className="bg-slate-50 border border-slate-100 rounded-lg p-2.5">
+                        <div className="text-[10px] font-bold text-slate-800 mb-0.5">Fridge not working</div>
+                        <div className="text-[9px] text-slate-400">Repairs & maintenance • 10:42 AM</div>
+                      </div>
+                    </div>
+                  </div>
+                  {/* Text */}
+                  <div className="w-full xl:w-1/2">
+                    <h3 className="text-xl font-display font-semibold text-[#ea580c] mb-3">Complaints & Issues</h3>
+                    <p className="text-slate-500 leading-relaxed text-sm">
+                      Resolve tenant complaints seamlessly. Our automated system tracks and manages maintenance issues from raised tickets to resolution, boosting tenant satisfaction.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Card 3: Food Management */}
+                <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-[0_8px_30px_rgba(0,0,0,0.04)] border border-slate-100 flex flex-col-reverse xl:flex-row gap-8 items-center transition-transform hover:-translate-y-1 duration-300">
+                  {/* Text */}
+                  <div className="w-full xl:w-1/2">
+                    <h3 className="text-xl font-display font-semibold text-[#ea580c] mb-3">Mess Menu & Food</h3>
+                    <p className="text-slate-500 leading-relaxed text-sm">
+                      Share weekly mess menus, manage daily meal options, and allow students to opt-in or opt-out. Reduce food waste with efficient, real-time meal planning.
+                    </p>
+                  </div>
+                  {/* Illustration */}
+                  <div className="w-full xl:w-1/2 bg-orange-50/50 rounded-2xl p-6 relative flex items-center justify-center min-h-[220px]">
+                    <div className="absolute top-4 left-1/2 -translate-x-1/2 flex flex-wrap justify-center gap-1 bg-white/50 backdrop-blur-sm p-1 rounded-full text-[8px] font-bold text-slate-500">
+                        <div className="bg-orange-100 text-orange-600 px-2.5 py-1 rounded-full">ALL</div>
+                        <div className="px-2.5 py-1 rounded-full">TUESDAY</div>
+                        <div className="px-2.5 py-1 rounded-full">WEDNESDAY</div>
+                      </div>
+                    <div className="bg-white rounded-xl p-3 w-full shadow-sm mt-8 relative max-w-[220px]">
+                      <div className="text-xs font-bold text-slate-800 mb-2 flex items-center gap-1.5">
+                        <div className="w-5 h-5 bg-[#FEF08A] rounded flex items-center justify-center"><Utensils className="w-3 h-3 text-orange-600" /></div>
+                        Lunch
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <div className="flex items-center gap-1 text-[9px] text-green-600 font-bold mb-0.5">
+                            <div className="w-2 h-2 border border-green-600 rounded-sm flex items-center justify-center"><div className="w-1 h-1 bg-green-600 rounded-full" /></div> Veg
+                          </div>
+                          <div className="text-[9px] text-slate-400">Vada, Idli, Sambhar,</div>
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-1 text-[9px] text-red-500 font-bold mb-0.5">
+                            <div className="w-2 h-2 border border-red-500 rounded-sm flex items-center justify-center"><div className="w-1 h-1 bg-red-500 rounded-full" /></div> Non-veg
+                          </div>
+                          <div className="text-[9px] text-slate-400">Omelette, Boiled egg</div>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="absolute bottom-4 left-4 bg-[#FEF08A] text-[#854D0E] text-[8px] font-bold px-2 py-1 rounded">
+                      + 88889 tenants opt for this variety
+                    </div>
+                  </div>
+                </div>
+
+                {/* Card 5: Community */}
+                <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-[0_8px_30px_rgba(0,0,0,0.04)] border border-slate-100 flex flex-col xl:flex-row gap-8 items-start transition-transform hover:-translate-y-1 duration-300">
+                  {/* Illustration */}
+                  <div className="w-full xl:w-1/2 bg-orange-50/50 rounded-2xl p-4 relative min-h-[220px]">
+                    <div className="bg-white rounded-xl p-3 w-full shadow-sm">
+                      <div className="flex items-center gap-2 mb-2">
+                        <div className="w-6 h-6 rounded-full bg-orange-500 text-white flex items-center justify-center text-[8px] font-bold">YB</div>
+                        <div className="text-[10px] font-bold text-slate-700">YourBrand</div>
+                        <MoreVertical className="w-3 h-3 text-slate-400 ml-auto" />
+                      </div>
+                      <p className="text-[9px] text-slate-600 mb-2">We've arranged a small get-together at club house today @6pm</p>
+                      <div className="w-full h-20 bg-slate-200 rounded-lg overflow-hidden relative">
+                         <div className="absolute inset-0 bg-gradient-to-tr from-amber-100 to-orange-100"></div>
+                         <div className="absolute inset-0 flex items-center justify-center text-xl">🎉🧁</div>
+                      </div>
+                    </div>
+                    <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-[#FEF08A] text-[#854D0E] text-[8px] font-bold px-2 py-1 rounded shadow-sm whitespace-nowrap">
+                      + 88889 tenants joined
+                    </div>
+                  </div>
+                  {/* Text */}
+                  <div className="w-full xl:w-1/2 pt-2">
+                    <h3 className="text-xl font-display font-semibold text-[#ea580c] mb-3">Announcements</h3>
+                    <p className="text-slate-500 leading-relaxed text-sm">
+                      Broadcast important hostel announcements, policies, and upcoming events. Keep your tenants informed instantly via digital notice boards.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Card 6: Room Allocation */}
+                <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-[0_8px_30px_rgba(0,0,0,0.04)] border border-slate-100 flex flex-col xl:flex-row gap-8 items-start transition-transform hover:-translate-y-1 duration-300">
+                  {/* Illustration */}
+                  <div className="w-full xl:w-1/2 bg-orange-50/50 rounded-2xl p-4 relative min-h-[220px] flex items-center justify-center">
+                    <div className="bg-white rounded-xl p-4 w-full max-w-[240px] shadow-sm">
+                      <div className="flex items-center justify-between mb-4">
+                        <div className="text-xs font-bold text-slate-800">1st Floor Overview</div>
+                        <div className="bg-orange-50 text-orange-600 px-2 py-0.5 rounded text-[9px] font-bold">2 Vacant</div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        {/* Room 101 */}
+                        <div className="border border-slate-100 rounded-lg p-2">
+                          <div className="text-[10px] font-bold text-slate-700 mb-2">Room 101</div>
+                          <div className="flex gap-1.5">
+                            <div className="flex-1 h-6 bg-red-100 rounded flex items-center justify-center relative group">
+                               <div className="w-2 h-2 bg-red-500 rounded-full"></div>
+                            </div>
+                            <div className="flex-1 h-6 bg-red-100 rounded flex items-center justify-center relative">
+                               <div className="w-2 h-2 bg-red-500 rounded-full"></div>
+                            </div>
+                          </div>
+                        </div>
+                        {/* Room 102 */}
+                        <div className="border border-slate-100 rounded-lg p-2">
+                          <div className="text-[10px] font-bold text-slate-700 mb-2">Room 102</div>
+                          <div className="flex gap-1.5">
+                            <div className="flex-1 h-6 bg-red-100 rounded flex items-center justify-center relative">
+                               <div className="w-2 h-2 bg-red-500 rounded-full"></div>
+                            </div>
+                            <div className="flex-1 h-6 bg-green-100 rounded flex items-center justify-center relative">
+                               <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="absolute top-4 left-4 bg-white/80 backdrop-blur shadow-sm p-1.5 rounded-lg flex items-center gap-1.5 z-10">
+                      <BedDouble className="w-3.5 h-3.5 text-orange-600" />
+                      <span className="text-[9px] font-bold text-slate-900">Inventory</span>
+                    </div>
+                  </div>
+                  {/* Text */}
+                  <div className="w-full xl:w-1/2 pt-2">
+                    <h3 className="text-xl font-display font-semibold text-[#ea580c] mb-3">Enquiries & Pre-Booking</h3>
+                    <p className="text-slate-500 leading-relaxed text-sm">
+                      Manage prospective leads efficiently. Track walk-in enquiries, handle pre-bookings, and convert leads into tenants seamlessly with our digital onboarding flow.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Card 9: QR Logs & Security */}
+                <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-[0_8px_30px_rgba(0,0,0,0.04)] border border-slate-100 flex flex-col-reverse md:flex-col gap-6 transition-transform hover:-translate-y-1 duration-300">
+                  {/* Text */}
+                  <div>
+                    <h3 className="text-xl font-display font-semibold text-[#ea580c] mb-3">QR Logs & Security</h3>
+                    <p className="text-slate-500 leading-relaxed text-sm">
+                      Monitor entry and exit logs in real-time. Secure your premises with digital QR-based check-ins for students and staff, complete with instant notifications.
+                    </p>
+                  </div>
+                  {/* Illustration */}
+                  <div className="w-full bg-orange-50/50 rounded-2xl p-6 relative flex flex-col items-center justify-center min-h-[220px]">
+                    <div className="bg-white rounded-xl p-4 w-full shadow-sm relative max-w-[260px]">
+                      <div className="flex items-center justify-between mb-4">
+                         <div className="flex items-center gap-2">
+                           <div className="w-7 h-7 rounded-full bg-orange-100 flex items-center justify-center">
+                             <QrCode className="w-3.5 h-3.5 text-orange-600" />
+                           </div>
+                           <div className="text-[10px] font-bold text-slate-800">Recent Scans</div>
+                         </div>
+                         <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse shadow-[0_0_8px_rgba(34,197,94,0.6)]"></div>
+                      </div>
+                      
+                      <div className="space-y-3">
+                        {/* Log 1 */}
+                        <div className="flex justify-between items-center bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                          <div>
+                            <div className="text-[10px] font-bold text-slate-700">Ravi Sharma</div>
+                            <div className="text-[8px] text-slate-400 mt-0.5">Main Gate Entry</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-[9px] text-green-600 font-bold bg-green-100 px-1.5 py-0.5 rounded">Granted</div>
+                            <div className="text-[7px] text-slate-400 mt-1">10:42 AM</div>
+                          </div>
+                        </div>
+                        {/* Log 2 */}
+                        <div className="flex justify-between items-center bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                          <div>
+                            <div className="text-[10px] font-bold text-slate-700">Sita Devi</div>
+                            <div className="text-[8px] text-slate-400 mt-0.5">Staff Exit</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-[9px] text-slate-600 font-bold bg-slate-200 px-1.5 py-0.5 rounded">Logged</div>
+                            <div className="text-[7px] text-slate-400 mt-1">09:15 AM</div>
+                          </div>
+                        </div>
+                      </div>
+                      <button className="w-full mt-3 bg-orange-50 text-orange-600 text-[9px] font-bold py-1.5 rounded-lg flex items-center justify-center gap-1 hover:bg-orange-100 transition-colors">
+                        View All Logs
+                        <ArrowRight className="w-2.5 h-2.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+
+              {/* RIGHT COLUMN */}
+              <div className="flex-1 flex flex-col gap-6 lg:gap-8">
+
+                {/* Card 2: Attendance & Outpass */}
+                <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-[0_8px_30px_rgba(0,0,0,0.04)] border border-slate-100 flex flex-col-reverse md:flex-col gap-6 transition-transform hover:-translate-y-1 duration-300">
+                  {/* Text */}
+                  <div>
+                    <h3 className="text-xl font-display font-semibold text-[#ea580c] mb-3">Leaves & Visitor Passes</h3>
+                    <p className="text-slate-500 leading-relaxed text-sm">
+                      Digitize leave requests and visitor approvals. Maintain accurate attendance logs and handle outpass requests seamlessly, ensuring complete security.
+                    </p>
+                  </div>
+                  {/* Illustration */}
+                  <div className="w-full bg-orange-50/50 rounded-2xl p-6 relative flex flex-col items-center justify-center min-h-[220px] gap-3">
+                    <div className="flex gap-1 bg-white/50 backdrop-blur-sm p-1 rounded-full text-[8px] font-bold text-slate-500">
+                      <div className="bg-orange-100 text-orange-600 px-2.5 py-1 rounded-full">ALL</div>
+                      <div className="px-2.5 py-1 rounded-full">NEW</div>
+                      <div className="px-2.5 py-1 rounded-full">APPROVED</div>
+                    </div>
+
+                    {/* Leave Request Card */}
+                    <div className="bg-white rounded-xl p-3.5 w-full shadow-sm relative max-w-[280px] border-l-4 border-amber-400">
+                      <div className="flex justify-between items-center mb-2.5">
+                        <div className="flex items-center gap-2">
+                          <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Mia" alt="avatar" className="w-6 h-6 rounded-full bg-pink-50" />
+                          <div>
+                            <div className="text-[10px] font-bold text-slate-800">Weekend Leave</div>
+                            <div className="text-[8px] text-slate-400">Rahul Sharma • Room 204</div>
+                          </div>
+                        </div>
+                        <div className="bg-amber-100 text-amber-700 text-[8px] font-bold px-1.5 py-0.5 rounded-md">Pending</div>
+                      </div>
+                      <div className="flex gap-2">
+                        <button className="flex-1 py-1.5 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 rounded-lg text-center text-[9px] font-bold text-slate-600 transition-colors">Reject</button>
+                        <button className="flex-1 py-1.5 bg-orange-600 hover:bg-orange-700 rounded-lg text-center text-[9px] font-bold text-white shadow-sm shadow-orange-600/30 transition-all active:scale-95">Approve</button>
+                      </div>
+                    </div>
+
+                    {/* Visitor Pass Card */}
+                    <div className="bg-white rounded-xl p-3.5 w-full shadow-sm relative max-w-[280px] border-l-4 border-emerald-500">
+                      <div className="flex justify-between items-center mb-2.5">
+                        <div className="flex items-center gap-2">
+                          <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Amit" alt="avatar" className="w-6 h-6 rounded-full bg-emerald-50" />
+                          <div>
+                            <div className="text-[10px] font-bold text-slate-800">Visitor Pass</div>
+                            <div className="text-[8px] text-slate-400">Amit Kumar (Father) • 2 Hrs</div>
+                          </div>
+                        </div>
+                        <div className="bg-emerald-100 text-emerald-700 text-[8px] font-bold px-1.5 py-0.5 rounded-md">Approved</div>
+                      </div>
+                      <div className="flex items-center justify-between bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-100">
+                        <div className="flex items-center gap-1.5">
+                          <QrCode className="w-3 h-3 text-orange-600" />
+                          <span className="text-[8px] font-semibold text-slate-600">Gate Entry: 9:30 AM</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          <span className="text-[8px] font-bold text-emerald-600">Live</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Card 4: Electricity Management */}
+                <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-[0_8px_30px_rgba(0,0,0,0.04)] border border-slate-100 flex flex-col-reverse md:flex-col gap-6 transition-transform hover:-translate-y-1 duration-300">
+                  {/* Text */}
+                  <div>
+                    <h3 className="text-xl font-display font-semibold text-[#ea580c] mb-3">Utilities & Petty Cash</h3>
+                    <p className="text-slate-500 leading-relaxed text-sm">
+                      Track operational expenses with precision. Manage utility bills, electricity metering, and maintain detailed petty cash logs to eliminate financial leakages.
+                    </p>
+                  </div>
+                  {/* Illustration */}
+                  <div className="w-full bg-orange-50/50 rounded-2xl pt-6 pb-0 px-6 relative flex flex-col items-center justify-end min-h-[220px] overflow-hidden">
+                    <div className="absolute top-4 w-[75%] h-12 bg-white/40 rounded-t-xl"></div>
+                    <div className="bg-white rounded-t-xl w-full shadow-sm overflow-hidden z-10 max-w-[280px]">
+                      <div className="p-4 relative">
+                        <div className="flex justify-between items-start mb-3">
+                          <div className="w-7 h-7 rounded-lg bg-orange-50 flex items-center justify-center">
+                            <Zap className="w-3.5 h-3.5 text-orange-600" />
+                          </div>
+                          <div className="bg-green-100 text-green-600 text-[9px] font-bold px-2 py-0.5 rounded-full">Bill generated</div>
+                        </div>
+                        <div className="text-[9px] text-slate-400 mb-1">Number of tenants</div>
+                        <div className="flex justify-between items-end">
+                          <div className="text-lg font-bold text-slate-900">02</div>
+                          <div className="bg-slate-50 border border-slate-100 text-slate-500 text-[10px] font-bold px-2.5 py-1 rounded-md">G-001</div>
+                        </div>
+                        <div className="mt-4">
+                          <div className="flex justify-between items-center mb-1">
+                            <div className="text-[8px] font-bold text-slate-400">MAY USAGE</div>
+                            <div className="text-[8px] font-bold text-orange-600">184 kWh</div>
+                          </div>
+                          <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div className="h-full w-[84%] bg-orange-500 rounded-full"></div>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#EFF6FF] px-3 py-2 flex justify-between items-center">
+                        <div className="flex items-center gap-1 text-[8px] text-blue-600 font-bold">
+                          <Zap className="w-2.5 h-2.5 fill-current" />
+                          Electricity bill for May 01 - May 31, 24
+                        </div>
+                        <button className="bg-orange-500 text-white text-[9px] font-bold px-3 py-1 rounded-full hover:bg-orange-600 transition-colors">
+                          Pay Now
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Card 7: Rent & Invoicing */}
+                <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-[0_8px_30px_rgba(0,0,0,0.04)] border border-slate-100 flex flex-col-reverse md:flex-col gap-6 transition-transform hover:-translate-y-1 duration-300">
+                  {/* Text */}
+                  <div>
+                    <h3 className="text-xl font-display font-semibold text-[#ea580c] mb-3">Ledger & Overdues</h3>
+                    <p className="text-slate-500 leading-relaxed text-sm">
+                      Automate cash collection and ledgers. Easily track overdue payments, apply late penalties, and maintain transparent financial records for every tenant.
+                    </p>
+                  </div>
+                  {/* Illustration */}
+                  <div className="w-full bg-orange-50/50 rounded-2xl p-6 relative flex flex-col items-center justify-center min-h-[220px]">
+                    <div className="bg-white rounded-xl p-4 w-full max-w-[260px] shadow-sm relative">
+                       <div className="flex items-center justify-between mb-4">
+                         <div className="flex items-center gap-2">
+                           <div className="w-7 h-7 rounded-full bg-green-100 flex items-center justify-center">
+                             <IndianRupee className="w-3.5 h-3.5 text-green-600" />
+                           </div>
+                           <div>
+                             <div className="text-[10px] font-bold text-slate-400">Total Collection</div>
+                             <div className="text-sm font-bold text-slate-800">₹ 2,45,000</div>
+                           </div>
+                         </div>
+                         <div className="text-[9px] text-green-600 font-bold bg-green-50 px-2 py-1 rounded">
+                           85% Collected
+                         </div>
+                       </div>
+                       <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden mb-4">
+                         <div className="h-full w-[85%] bg-green-500 rounded-full"></div>
+                       </div>
+                       
+                       <div className="space-y-3">
+                         {/* Tenant 1 */}
+                         <div className="flex items-center justify-between border-t border-slate-50 pt-3">
+                           <div className="flex items-center gap-2">
+                             <div className="w-5 h-5 rounded-full bg-orange-100 flex items-center justify-center text-[8px] font-bold text-orange-600">RK</div>
+                             <div>
+                               <div className="text-[10px] font-bold text-slate-700">Rahul Kumar</div>
+                               <div className="text-[8px] text-slate-400">Room 101</div>
+                             </div>
+                           </div>
+                           <div className="text-right">
+                             <div className="text-[10px] font-bold text-slate-700">₹ 8,500</div>
+                             <div className="text-[8px] text-green-500 font-bold">Paid</div>
+                           </div>
+                         </div>
+                         {/* Tenant 2 */}
+                         <div className="flex items-center justify-between border-t border-slate-50 pt-2">
+                           <div className="flex items-center gap-2">
+                             <div className="w-5 h-5 rounded-full bg-orange-100 flex items-center justify-center text-[8px] font-bold text-orange-600">AK</div>
+                             <div>
+                               <div className="text-[10px] font-bold text-slate-700">Amit Kumar</div>
+                               <div className="text-[8px] text-slate-400">Room 205</div>
+                             </div>
+                           </div>
+                           <div className="text-right">
+                             <div className="text-[10px] font-bold text-slate-700">₹ 8,500</div>
+                             <div className="text-[8px] text-orange-500 font-bold">Pending</div>
+                           </div>
+                         </div>
+                       </div>
+                       <button className="w-full mt-4 bg-orange-50 text-orange-600 text-[10px] font-bold py-1.5 rounded-lg flex items-center justify-center gap-1 hover:bg-orange-100 transition-colors">
+                         Send Reminders
+                       </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Card 8: Staff & Payroll */}
+                <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-[0_8px_30px_rgba(0,0,0,0.04)] border border-slate-100 flex flex-col-reverse md:flex-col gap-6 transition-transform hover:-translate-y-1 duration-300">
+                  {/* Text */}
+                  <div>
+                    <h3 className="text-xl font-display font-semibold text-[#ea580c] mb-3">Staff Directory & Salary</h3>
+                    <p className="text-slate-500 leading-relaxed text-sm">
+                      Manage your hostel staff effortlessly. Track daily attendance, monitor staff flow, and automate salary calculations from a secure, centralized directory.
+                    </p>
+                  </div>
+                  {/* Illustration */}
+                  <div className="w-full bg-orange-50/50 rounded-2xl p-6 relative flex flex-col items-center justify-center min-h-[220px]">
+                    <div className="bg-white rounded-xl p-4 w-full shadow-sm relative max-w-[260px]">
+                      <div className="flex items-center justify-between mb-4">
+                        <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                           <Users className="w-3.5 h-3.5 text-orange-600" />
+                           Active Staff
+                        </h4>
+                        <div className="bg-[#FEF08A] text-[#854D0E] text-[8px] font-bold px-2 py-0.5 rounded">3 On Duty</div>
+                      </div>
+                      <div className="space-y-3">
+                        {/* Staff 1 */}
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Ramu" alt="avatar" className="w-6 h-6 rounded-full bg-slate-100" />
+                            <div>
+                              <div className="text-[10px] font-bold text-slate-700">Ramesh</div>
+                              <div className="text-[8px] text-slate-400">Security Guard</div>
+                            </div>
+                          </div>
+                          <div className="flex flex-col items-end">
+                             <div className="flex items-center gap-1 text-[8px] text-green-600 font-bold">
+                               <div className="w-1.5 h-1.5 bg-green-500 rounded-full"></div> Clocked in
+                             </div>
+                             <div className="text-[7px] text-slate-400">08:00 AM</div>
+                          </div>
+                        </div>
+                        {/* Staff 2 */}
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Sita" alt="avatar" className="w-6 h-6 rounded-full bg-slate-100" />
+                            <div>
+                              <div className="text-[10px] font-bold text-slate-700">Sita Devi</div>
+                              <div className="text-[8px] text-slate-400">Housekeeping</div>
+                            </div>
+                          </div>
+                          <div className="flex flex-col items-end">
+                             <div className="flex items-center gap-1 text-[8px] text-slate-400 font-bold">
+                               <div className="w-1.5 h-1.5 bg-slate-300 rounded-full"></div> Offline
+                             </div>
+                             <div className="text-[7px] text-slate-400">Ended 05:00 PM</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* THE AAVASTAY ADVANTAGE SECTION */}
+        <section className="py-16 lg:py-24 bg-gradient-to-b from-slate-50/60 via-orange-50/20 to-white relative overflow-hidden">
+          {/* Subtle background glow blobs */}
+          <div className="absolute top-1/3 -left-32 w-80 h-80 bg-orange-200/20 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute bottom-10 -right-32 w-80 h-80 bg-indigo-200/20 rounded-full blur-3xl pointer-events-none" />
+
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+            {/* Section Header */}
+            <div className="text-center max-w-3xl mx-auto mb-12 sm:mb-16">
+              <h2 className="text-3xl sm:text-4xl lg:text-5xl font-display font-extrabold text-slate-900 tracking-tight mb-4">
+                Our Powerful <span className="relative inline-block text-orange-500">
+                  Internal System
+                  <svg className="absolute -bottom-2 left-0 w-full h-2 text-orange-500/30" viewBox="0 0 200 8" fill="none" preserveAspectRatio="none">
+                    <path d="M2 6 C 60 1, 140 1, 198 6" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                  </svg>
+                </span>
+              </h2>
+              <p className="text-base sm:text-lg text-slate-600 font-body leading-relaxed">
+                Experience the beautifully designed internal ecosystem that makes your hostel stay completely seamless, digital, and connected.
+              </p>
+            </div>
+
+            {/* 6 Feature Cards Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+
+              {/* Card 1: Automated Push Alerts */}
+              <div className="group relative overflow-hidden bg-white rounded-3xl p-5 sm:p-6 shadow-[0_8px_30px_rgba(0,0,0,0.04)] hover:shadow-[0_20px_40px_rgba(249,115,22,0.12)] border border-slate-100/90 hover:border-orange-200 transition-all duration-300 transform hover:-translate-y-1.5 text-center flex flex-col items-center">
+                <div className="w-20 h-20 rounded-2xl bg-white border border-slate-100/80 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300 relative shadow-sm">
+                  {/* Custom SVG Icon - Notification Bell */}
+                  <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-14 h-14">
+                    {/* Glow rings */}
+                    <circle cx="32" cy="34" r="21" fill="#FEF08A" opacity="0.5"/>
+                    <circle cx="32" cy="34" r="13.5" fill="#FED7AA" opacity="0.4"/>
+                    {/* Bell body */}
+                    <path d="M32 16.5C25.6 16.5 20.5 21.6 20.5 28V34.2C20.5 35.6 19.6 36.9 18.2 37.4C16.8 38 16.6 39.3 16.6 40.7C16.6 42.6 18.1 44 19.6 44H44.4C45.9 44 47.4 42.6 47.4 40.7C47.4 39.3 47.2 38 45.8 37.4C44.4 36.9 43.5 35.6 43.5 34.2V28C43.5 21.6 38.4 16.5 32 16.5Z" fill="#1E293B"/>
+                    {/* Bell accent rim */}
+                    <path d="M21.7 42.4H42.3" stroke="#F97316" strokeWidth="2.2" strokeLinecap="round"/>
+                    {/* Clapper */}
+                    <path d="M29 47.4C29 49.8 30.4 51.4 32 51.4C33.6 51.4 35 49.8 35 47.4H29Z" fill="#F97316"/>
+                    {/* Notification dot */}
+                    <circle cx="44.6" cy="20.4" r="4.8" fill="#F97316"/>
+                    <circle cx="44.6" cy="20.4" r="8.4" stroke="#F97316" strokeOpacity="0.35" strokeWidth="1.6"/>
+                    {/* Sound waves */}
+                    <path d="M49.8 27.2C52.9 29.6 54.8 32.6 54.8 35.5" stroke="#F59E0B" strokeWidth="2.2" strokeLinecap="round"/>
+                    <path d="M54.5 21.5C56.6 24.5 57.8 28 57.8 32" stroke="#F59E0B" strokeWidth="2.2" strokeLinecap="round" opacity="0.6"/>
+                  </svg>
+                </div>
+                <h3 className="text-xl font-display font-bold text-slate-900 mb-3 group-hover:text-orange-600 transition-colors">
+                  Automated Push Alerts
+                </h3>
+                <p className="text-sm text-slate-500 font-medium leading-relaxed">
+                  Send instant notifications and SMS reminders for rent dues, events, or critical updates to keep everyone informed automatically.
+                </p>
+              </div>
+
+              {/* Card 2: Room & Asset Inventory */}
+              <div className="group relative overflow-hidden bg-white rounded-3xl p-5 sm:p-6 shadow-[0_8px_30px_rgba(0,0,0,0.04)] hover:shadow-[0_20px_40px_rgba(249,115,22,0.12)] border border-slate-100/90 hover:border-orange-200 transition-all duration-300 transform hover:-translate-y-1.5 text-center flex flex-col items-center">
+                <div className="w-20 h-20 rounded-2xl bg-white border border-slate-100/80 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300 relative shadow-sm">
+                  {/* Custom SVG Icon - Room & Bed Inventory */}
+                  <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-14 h-14">
+                    {/* Glow */}
+                    <rect x="10" y="10" width="44" height="44" rx="10" fill="#FEF08A" opacity="0.5"/>
+                    <rect x="10" y="10" width="44" height="44" rx="10" fill="#FED7AA" opacity="0.35"/>
+                    {/* Bed frame (side view) */}
+                    <path d="M9 40.5H55" stroke="#1E293B" strokeWidth="4" strokeLinecap="round"/>
+                    {/* Bed legs */}
+                    <rect x="14" y="42.5" width="3.5" height="8" rx="1.5" fill="#1E293B"/>
+                    <rect x="46.5" y="42.5" width="3.5" height="8" rx="1.5" fill="#1E293B"/>
+                    {/* Mattress */}
+                    <rect x="11" y="32" width="42" height="10" rx="3" fill="#334155"/>
+                    {/* Pillow */}
+                    <rect x="15" y="23" width="14" height="8" rx="3.5" fill="#F97316"/>
+                    {/* Blanket */}
+                    <path d="M30 23H47C49.2 23 51 24.8 51 27V31H30V23Z" fill="#F59E0B"/>
+                    {/* Blanket fold detail */}
+                    <path d="M35 27V30.5M40 27V30.5M45 27V30.5" stroke="#FDE047" strokeWidth="1.6" strokeLinecap="round"/>
+                    {/* Headboard */}
+                    <rect x="13" y="16" width="4" height="24" rx="2" fill="#1E293B"/>
+                    {/* Occupancy check badge */}
+                    <circle cx="49.5" cy="17.5" r="6.5" fill="#10B981" stroke="white" strokeWidth="2"/>
+                    <path d="M46.6 17.5L48.6 19.5L52.2 15.6" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+                  </svg>
+                </div>
+                <h3 className="text-xl font-display font-bold text-slate-900 mb-3 group-hover:text-orange-600 transition-colors">
+                  Room & Asset Inventory
+                </h3>
+                <p className="text-sm text-slate-500 font-medium leading-relaxed">
+                  Effortlessly manage bed allocations, track room shifting, and monitor hostel assets like furniture in real-time.
+                </p>
+              </div>
+
+              {/* Card 3: One-Tap Payments */}
+              <div className="group relative overflow-hidden bg-white rounded-3xl p-5 sm:p-6 shadow-[0_8px_30px_rgba(0,0,0,0.04)] hover:shadow-[0_20px_40px_rgba(249,115,22,0.12)] border border-slate-100/90 hover:border-orange-200 transition-all duration-300 transform hover:-translate-y-1.5 text-center flex flex-col items-center">
+                <div className="w-20 h-20 rounded-2xl bg-white border border-slate-100/80 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300 relative shadow-sm">
+                  {/* Custom SVG Icon - One-Tap Payments */}
+                  <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-14 h-14">
+                    {/* Glow */}
+                    <circle cx="32" cy="32" r="22" fill="#FEF08A" opacity="0.5"/>
+                    <circle cx="32" cy="32" r="14" fill="#FED7AA" opacity="0.35"/>
+                    {/* Phone body */}
+                    <rect x="26" y="9" width="12" height="42" rx="5" fill="#1E293B"/>
+                    {/* Phone screen */}
+                    <rect x="28.2" y="12.5" width="7.6" height="31" rx="2.5" fill="#334155"/>
+                    {/* Status bar dot */}
+                    <circle cx="32" cy="15" r="1.2" fill="#F59E0B"/>
+                    {/* Success check on screen */}
+                    <circle cx="32" cy="25.5" r="5" fill="#10B981"/>
+                    <path d="M29.6 25.5L31.2 27.1L34.4 23.9" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                    {/* Card rows */}
+                    <rect x="29.8" y="33" width="4.5" height="2.2" rx="1.1" fill="#F97316"/>
+                    <rect x="29.8" y="37" width="3.2" height="2.2" rx="1.1" fill="#FDE047"/>
+                    {/* Home button */}
+                    <rect x="30.2" y="45.5" width="3.6" height="1" rx="0.5" fill="#475569"/>
+                    {/* Floating Rupee coin */}
+                    <circle cx="17" cy="20" r="6.5" fill="#F59E0B" stroke="#FDE047" strokeWidth="2"/>
+                    <path d="M17 16.8V23.2" stroke="#1E293B" strokeWidth="1.6" strokeLinecap="round"/>
+                    <path d="M14.8 18.2H19.2" stroke="#1E293B" strokeWidth="1.6" strokeLinecap="round"/>
+                    <path d="M14.8 21H19.2" stroke="#1E293B" strokeWidth="1.6" strokeLinecap="round"/>
+                    {/* Floating card */}
+                    <rect x="40" y="42" width="15" height="10" rx="2.5" fill="#1E293B" transform="rotate(-8 47 47)"/>
+                    <rect x="42" y="44.5" width="6" height="4.5" rx="1" fill="#F97316" transform="rotate(-8 47 47)"/>
+                  </svg>
+                </div>
+                <h3 className="text-xl font-display font-bold text-slate-900 mb-3 group-hover:text-orange-600 transition-colors">
+                  One-Tap Payments
+                </h3>
+                <p className="text-sm text-slate-500 font-medium leading-relaxed">
+                  Pay your rent, mess bills, and security deposits securely through our integrated digital payment gateway.
+                </p>
+              </div>
+
+              {/* Card 4: Community Connect */}
+              <div className="group relative overflow-hidden bg-white rounded-3xl p-5 sm:p-6 shadow-[0_8px_30px_rgba(0,0,0,0.04)] hover:shadow-[0_20px_40px_rgba(249,115,22,0.12)] border border-slate-100/90 hover:border-orange-200 transition-all duration-300 transform hover:-translate-y-1.5 text-center flex flex-col items-center">
+                <div className="w-20 h-20 rounded-2xl bg-white border border-slate-100/80 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300 relative shadow-sm">
+                  {/* Custom SVG Icon - Community Connect */}
+                  <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-14 h-14">
+                    {/* Glow */}
+                    <circle cx="32" cy="33" r="23" fill="#FEF08A" opacity="0.5"/>
+                    {/* Back person (left) */}
+                    <circle cx="17" cy="25" r="7" fill="#334155"/>
+                    <path d="M6 48C6 36.9 10.9 32 17 32C23.1 32 28 36.9 28 48V50H6V48Z" fill="#334155"/>
+                    {/* Back person (right) */}
+                    <circle cx="47" cy="25" r="7" fill="#334155"/>
+                    <path d="M36 48C36 36.9 40.9 32 47 32C53.1 32 58 36.9 58 48V50H36V48Z" fill="#334155"/>
+                    {/* Front person */}
+                    <circle cx="32" cy="30" r="9" fill="#F97316"/>
+                    <path d="M19 50C19 38.5 24.8 33.5 32 33.5C39.2 33.5 45 38.5 45 50V55H19V50Z" fill="#1E293B"/>
+                    {/* Beaming smile dots + sparkle */}
+                    <path d="M28.4 31.5C29.2 32.3 30.2 32.3 31 31.5" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round"/>
+                    <path d="M33 31.5C33.8 32.3 34.8 32.3 35.6 31.5" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round"/>
+                    {/* Heart */}
+                    <path d="M51.5 9.5C51.5 6.9 49.4 6.5 49 6.5C48.2 6.5 46.5 6.6 46.5 8.2C46.5 6.6 44.8 6.5 44 6.5C43.6 6.5 42.5 6.9 42.5 8.8C42.5 10.3 46.5 12 46.5 12C46.5 12 51.5 10.4 51.5 9.5Z" fill="#F97316" transform="rotate(8 47 9)"/>
+                  </svg>
+                </div>
+                <h3 className="text-xl font-display font-bold text-slate-900 mb-3 group-hover:text-orange-600 transition-colors">
+                  Community Connect
+                </h3>
+                <p className="text-sm text-slate-500 font-medium leading-relaxed">
+                  Stay updated with hostel notices, upcoming events, and connect seamlessly with your fellow residents.
+                </p>
+              </div>
+
+              {/* Card 5: Smart Gatepass */}
+              <div className="group relative overflow-hidden bg-white rounded-3xl p-5 sm:p-6 shadow-[0_8px_30px_rgba(0,0,0,0.04)] hover:shadow-[0_20px_40px_rgba(249,115,22,0.12)] border border-slate-100/90 hover:border-orange-200 transition-all duration-300 transform hover:-translate-y-1.5 text-center flex flex-col items-center">
+                <div className="w-20 h-20 rounded-2xl bg-white border border-slate-100/80 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300 relative shadow-sm">
+{/* Custom SVG Icon - Smart Gatepass */}
+                  <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-14 h-14">
+                    {/* Glow */}
+                    <circle cx="32" cy="33" r="22" fill="#FEF08A" opacity="0.5"/>
+                    {/* Gatepass card */}
+                    <rect x="16" y="12" width="32" height="40" rx="6" fill="#1E293B" transform="rotate(-5 32 32)"/>
+                    {/* Screen */}
+                    <rect x="19.5" y="16" width="25" height="32" rx="3.5" fill="#334155" transform="rotate(-5 32 32)"/>
+                    {/* QR code */}
+                    <g transform="rotate(-5 32 32)">
+                      <rect x="22.5" y="19" width="6" height="6" rx="1" fill="#F97316"/>
+                      <rect x="32" y="19" width="6" height="6" rx="1" fill="#F97316"/>
+                      <rect x="22.5" y="29" width="6" height="6" rx="1" fill="#F97316"/>
+                      <rect x="32" y="29" width="3" height="3" rx="0.8" fill="#F59E0B"/>
+                      <rect x="37" y="29" width="3" height="3" rx="0.8" fill="#F59E0B"/>
+                      <rect x="22.5" y="38" width="3" height="3" rx="0.8" fill="#F59E0B"/>
+                      <rect x="27" y="38" width="3" height="3" rx="0.8" fill="#F59E0B"/>
+                      <rect x="32" y="38" width="6" height="3" rx="0.8" fill="#F97316"/>
+                    </g>
+                    {/* Scan line */}
+                    <path d="M19 27H45" stroke="#F59E0B" strokeWidth="1.4" strokeDasharray="3 2.5" transform="rotate(-5 32 32)" opacity="0.8"/>
+                    {/* Passed stamp badge */}
+                    <circle cx="50" cy="50" r="7" fill="#10B981" stroke="white" strokeWidth="2"/>
+                    <path d="M46.8 50L48.9 52.1L53 47.8" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+                  </svg>
+                </div>
+                <h3 className="text-xl font-display font-bold text-slate-900 mb-3 group-hover:text-orange-600 transition-colors">
+                  Smart Gatepass
+                </h3>
+                <p className="text-sm text-slate-500 font-medium leading-relaxed">
+                  Generate digital gatepasses for late entries or leaves, directly linked to our automated security system.
+                </p>
+              </div>
+
+              {/* Card 6: Centralized Dashboard */}
+              <div className="group relative overflow-hidden bg-white rounded-3xl p-5 sm:p-6 shadow-[0_8px_30px_rgba(0,0,0,0.04)] hover:shadow-[0_20px_40px_rgba(249,115,22,0.12)] border border-slate-100/90 hover:border-orange-200 transition-all duration-300 transform hover:-translate-y-1.5 text-center flex flex-col items-center">
+                <div className="w-20 h-20 rounded-2xl bg-white border border-slate-100/80 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300 relative shadow-sm">
+{/* Custom SVG Icon - Centralized Dashboard */}
+                  <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-14 h-14">
+                    {/* Glow */}
+                    <rect x="8" y="8" width="48" height="48" rx="10" fill="#FEF08A" opacity="0.45"/>
+                    {/* Monitor body */}
+                    <rect x="10" y="14" width="44" height="30" rx="4" fill="#1E293B"/>
+                    {/* Screen */}
+                    <rect x="13" y="17" width="38" height="24" rx="2.5" fill="#334155"/>
+                    {/* Chart bars */}
+                    <rect x="18" y="32" width="6" height="6" rx="1.5" fill="#F97316"/>
+                    <rect x="28" y="27" width="6" height="11" rx="1.5" fill="#F59E0B"/>
+                    <rect x="38" y="23" width="6" height="15" rx="1.5" fill="#10B981"/>
+                    {/* Trend line */}
+                    <path d="M16 35.5L24 33L33 29.5L42 25.5" stroke="#FDE047" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+                    <circle cx="42" cy="25.5" r="2" fill="#FDE047"/>
+                    {/* Screen shine */}
+                    <path d="M14 17.5L19.5 14.5" stroke="#FFFFFF" strokeOpacity="0.25" strokeWidth="2" strokeLinecap="round"/>
+                    {/* Stand */}
+                    <rect x="28" y="44" width="8" height="4" fill="#1E2937"/>
+                    <rect x="24" y="48" width="16" height="3" rx="1.5" fill="#1E2937"/>
+                  </svg>
+                </div>
+                <h3 className="text-xl font-display font-bold text-slate-900 mb-3 group-hover:text-orange-600 transition-colors">
+                  Centralized Dashboard
+                </h3>
+                <p className="text-sm text-slate-500 font-medium leading-relaxed">
+                  Access all your stay-related information, digital receipts, and documents in one beautifully organized place.
+                </p>
+              </div>
+
+            </div>
+          </div>
+        </section>
+
+        
+{/* DOWNLOAD APP BANNER CARD */}
+        <section className="py-8 sm:py-10 bg-white">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div 
+              className="relative overflow-hidden rounded-3xl sm:rounded-[2rem] border border-orange-200/70 shadow-[0_16px_40px_rgba(249,115,22,0.12)] p-5 sm:p-8 lg:p-10"
+              style={{ background: 'linear-gradient(135deg, #FFF9F5 0%, #FFF3EA 45%, #FFE9DA 100%)' }}
+            >
+              {/* Soft Glows */}
+              <div className="absolute -top-24 -right-24 w-64 h-64 bg-orange-300/25 rounded-full blur-3xl pointer-events-none" />
+              <div className="absolute -bottom-24 -left-16 w-64 h-64 bg-amber-200/30 rounded-full blur-3xl pointer-events-none" />
+
+              <div className="relative z-10">
+
+                {/* Top Row: Logo Left, Rating Badge Right */}
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-2">
+                    <img src="/assets/logo.svg" alt="Aavastay" className="h-6 sm:h-8" />
+                    <span className="text-base sm:text-xl font-black text-slate-900 tracking-tight">Aavastay</span>
+                  </div>
+                  <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 border border-orange-200/70 shadow-sm">
+                    <svg className="w-3.5 h-3.5 fill-amber-400 text-amber-400" viewBox="0 0 24 24">
+                      <polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26" />
+                    </svg>
+                    <span className="text-[11px] font-bold text-slate-800">
+                      4.9 <span className="text-slate-400 font-medium">· 2,000+ reviews</span>
+                    </span>
+                  </div>
+                </div>
+
+                {/* Main Content: Left Text + Right Device Mockup */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 items-center mt-5 sm:mt-7">
+
+                  {/* Left: Text Content */}
+                  <div className="text-center lg:text-left space-y-3 sm:space-y-4 w-full">
+
+                    {/* Badge */}
+                    <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-orange-300/60 bg-white/80 backdrop-blur-sm shadow-sm">
+                      <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-pulse" />
+                      <span className="text-[10px] sm:text-[11px] font-bold text-orange-600 uppercase tracking-wider">All platforms. One experience.</span>
+                    </div>
+
+                    {/* Main Heading */}
+                    <h2 className="text-3xl sm:text-4xl font-black text-slate-900 leading-[1.05] font-display tracking-tight">
+                      Aavastay <span className="relative inline-block text-orange-500">
+                        App
+                        <svg className="absolute -bottom-1.5 left-0 w-full h-1.5 text-orange-500/30" viewBox="0 0 60 6" fill="none" preserveAspectRatio="none">
+                          <path d="M2 4.5 C 20 1, 40 1, 58 4.5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                        </svg>
+                      </span>
+                    </h2>
+
+                    {/* Description */}
+                    <p className="text-sm text-slate-600 font-medium leading-relaxed max-w-md mx-auto lg:mx-0">
+                      Handle rent, gatepasses, leaves and messaging from one beautiful app — on every device your team uses.
+                    </p>
+
+                    {/* CTA + Platform Row */}
+                    <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-1">
+                      <button className="group bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-black text-xs sm:text-sm px-5 py-2.5 rounded-xl shadow-[0_8px_18px_rgba(249,115,22,0.3)] flex items-center justify-center gap-2 transition-all duration-300 active:scale-95 cursor-pointer w-full sm:w-auto">
+                        <div className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                          <svg className="w-3 h-3 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                            <circle cx="12" cy="12" r="10"/>
+                            <polyline points="12,6 12,12 16,14"/>
+                          </svg>
+                        </div>
+                        <span className="tracking-wide">COMING SOON</span>
+                      </button>
+
+                      {/* Platform Icons */}
+                      <div className="flex items-center justify-center divide-x divide-orange-200/70 rounded-xl bg-white/90 border border-orange-100 shadow-sm">
+                        {/* iOS */}
+                        <div className="flex items-center gap-2 px-3 py-2">
+                          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/>
+                          </svg>
+                          <div className="text-left">
+                            <div className="text-[11px] font-black text-slate-900 leading-none">iOS</div>
+                            <div className="text-[8px] text-slate-500 font-medium mt-0.5">iPhone & iPad</div>
+                          </div>
+                        </div>
+                        {/* Android */}
+                        <div className="flex items-center gap-2 px-3 py-2">
+                          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24">
+                            <path fill="#4285F4" d="M3.609 1.814L13.792 12 3.61 22.186a.996.996 0 0 1-.61-.92V2.734a1 1 0 0 1 .609-.92z"/>
+                            <path fill="#34A853" d="M14.5 12.7l2.3 2.3-10.9 6.3 8.6-8.6z"/>
+                            <path fill="#FBBC05" d="M16.8 9.5l2.3 2.3-2.3 2.3-2.9-2.3 2.9-2.3z"/>
+                            <path fill="#EA4335" d="M5.9 3.5l10.9 6.3-2.3 2.3-8.6-8.6z"/>
+                          </svg>
+                          <div className="text-left">
+                            <div className="text-[11px] font-black text-slate-900 leading-none">Android</div>
+                            <div className="text-[8px] text-slate-500 font-medium mt-0.5">Phones & Tablets</div>
+                          </div>
+                        </div>
+                        {/* Web App */}
+                        <div className="flex items-center gap-2 px-3 py-2">
+                          <svg className="w-3.5 h-3.5 text-slate-800" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <circle cx="12" cy="12" r="10"/>
+                            <line x1="2" y1="12" x2="22" y2="12"/>
+                            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+                          </svg>
+                          <div className="text-left">
+                            <div className="text-[11px] font-black text-slate-900 leading-none">Web App</div>
+                            <div className="text-[8px] text-slate-500 font-medium mt-0.5">Access Anywhere</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right: Device Mockup */}
+                  <div className="relative flex items-end justify-center w-full min-h-[150px] sm:min-h-[190px] lg:min-h-[220px]">
+                    {/* Decorative Glow Disc */}
+                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[70%] aspect-square bg-gradient-to-br from-orange-400/25 via-orange-300/15 to-amber-200/25 rounded-full blur-xl pointer-events-none" />
+                    {/* Ground Shadow for depth */}
+                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[45%] h-3 bg-orange-500/15 rounded-full blur-md pointer-events-none" />
+
+                    <img 
+                      src="/playstoremockup.png" 
+                      alt="Aavastay App on Laptop and Mobile Devices" 
+                      className="relative w-full max-w-[200px] sm:max-w-[260px] lg:max-w-[340px] h-auto max-h-[150px] sm:max-h-[200px] lg:max-h-[250px] object-contain drop-shadow-[0_20px_30px_rgba(249,115,22,0.25)]"
+                    />
+
+                    {/* Chip: Rating */}
+                    <div className="absolute top-0 left-0 sm:top-4 sm:left-2 bg-white rounded-xl shadow-[0_8px_20px_rgba(249,115,22,0.15)] border border-orange-100 px-2.5 py-1.5 flex items-center gap-2">
+                      <div className="w-6 h-6 rounded-lg bg-orange-50 text-orange-500 flex items-center justify-center border border-orange-100 shrink-0">
+                        <svg className="w-3 h-3 fill-amber-400 text-amber-400" viewBox="0 0 24 24">
+                          <polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26" />
+                        </svg>
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-black text-slate-900 leading-none">4.9 Rating</div>
+                        <div className="text-[8px] text-slate-400 font-medium mt-0.5 leading-none">2,000+ reviews</div>
+                      </div>
+                    </div>
+
+                    {/* Chip: Live Alerts */}
+                    <div className="absolute bottom-0 right-0 sm:bottom-4 sm:right-2 bg-white rounded-xl shadow-[0_8px_20px_rgba(249,115,22,0.15)] border border-orange-100 px-2.5 py-1.5 flex items-center gap-2">
+                      <div className="w-6 h-6 rounded-lg bg-orange-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-orange-500/30">
+                        <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                          <polygon points="13,2 3,14 12,14 11,22 21,10 12,10"/>
+                        </svg>
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-black text-slate-900 leading-none">Live Alerts</div>
+                        <div className="text-[8px] text-slate-400 font-medium mt-0.5 leading-none">Instant updates</div>
+                      </div>
+                    </div>
+                  </div>
+
+                </div>
+
+                {/* Bottom Feature Strip */}
+                <div className="mt-5 sm:mt-6 grid grid-cols-2 lg:grid-cols-5 gap-2.5 bg-white/95 backdrop-blur-md rounded-2xl p-3 sm:p-3.5 border border-orange-100/80 shadow-[0_4px_12px_rgba(0,0,0,0.04)]">
+
+                  {/* Unified Platform */}
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-orange-50 text-orange-500 flex items-center justify-center shrink-0 border border-orange-100">
+                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+                        <polyline points="2 17 12 22 22 17"/>
+                        <polyline points="2 12 12 22 12"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-bold text-slate-900 leading-tight">Unified Platform</div>
+                      <div className="text-[9px] text-slate-500 font-medium leading-tight">Seamless experience</div>
+                    </div>
+                  </div>
+
+                  {/* Secure & Reliable */}
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-orange-50 text-orange-500 flex items-center justify-center shrink-0 border border-orange-100">
+                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-bold text-slate-900 leading-tight">Secure & Reliable</div>
+                      <div className="text-[9px] text-slate-500 font-medium leading-tight">Data always safe</div>
+                    </div>
+                  </div>
+
+                  {/* Real-time Updates */}
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-orange-50 text-orange-500 flex items-center justify-center shrink-0 border border-orange-100">
+                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <polygon points="13,2 3,14 12,14 11,22 21,10 12,10"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-bold text-slate-900 leading-tight">Real-time Updates</div>
+                      <div className="text-[9px] text-slate-500 font-medium leading-tight">Stay updated on go</div>
+                    </div>
+                  </div>
+
+                  {/* For Everyone */}
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-orange-50 text-orange-500 flex items-center justify-center shrink-0 border border-orange-100">
+                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                        <circle cx="9" cy="7" r="4"/>
+                        <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-bold text-slate-900 leading-tight">For Everyone</div>
+                      <div className="text-[9px] text-slate-500 font-medium leading-tight">Staff & Tenants</div>
+                    </div>
+                  </div>
+
+                  {/* Cloud Download Box */}
+                  <div className="col-span-2 lg:col-span-1 flex items-center justify-center lg:justify-start gap-2 pt-2.5 lg:pt-0 border-t border-slate-100 lg:border-t-0 lg:pl-3.5 lg:border-l">
+                    <div className="relative shrink-0 flex items-center justify-center w-8 h-6.5">
+                      <svg className="w-8 h-6.5 text-orange-400" viewBox="0 0 64 48" fill="none">
+                        <path d="M18 38 C10 38 4 32 4 24 C4 17 9 11 16 10 C19 4 26 0 34 0 C43 0 50 6 52 14 C58 15 62 20 62 26 C62 33 56 38 48 38 Z" fill="#E2E8F0" opacity="0.6"/>
+                        <path d="M16 36 C9 36 4 31 4 24 C4 18 8 13 14 12 C17 6 24 2 31 2 C39 2 46 7 48 14 C54 15 58 20 58 25 C58 31 53 36 46 36 Z" fill="#F8FAFC"/>
+                        <path d="M26 20 L32 26 L38 20 M32 10 L32 26" stroke="#F97316" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
+                        <path d="M22 32 H42" stroke="#F97316" strokeWidth="3" strokeLinecap="round"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <div className="text-[10px] sm:text-xs font-bold text-slate-900 leading-tight">Everything,</div>
+                      <div className="text-[10px] sm:text-xs font-bold text-orange-500 leading-tight">anytime, anywhere.</div>
+                    </div>
+                  </div>
+
+                </div>
+
+              </div>
+            </div>
+          </div>
+        </section>
+
       </main>
 
       <Footer />

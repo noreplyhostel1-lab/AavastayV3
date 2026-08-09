@@ -204,7 +204,7 @@ export function useComplaints(options = {}) {
     return () => {
       isMountedRef.current = false;
       if (realtimeChannelRef.current) {
-        complaintsService.unsubscribe(realtimeChannelRef.current);
+        realtimeChannelRef.current();
       }
     };
   }, []); // Only run once on mount

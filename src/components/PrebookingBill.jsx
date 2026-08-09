@@ -1,6 +1,6 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Printer, Building2, User, CalendarDays, ReceiptText, CreditCard, Phone, MapPin, Download } from 'lucide-react';
+import { X, Printer, Building2, User, CalendarDays, ReceiptText, CreditCard, Phone, MapPin, Download, Loader2 } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
@@ -8,6 +8,7 @@ export default function PrebookingBill({ isOpen, onClose, data }) {
     if (!data) return null;
 
     const downloadingRef = useRef(false);
+    const [isDownloading, setIsDownloading] = useState(false);
 
     // Simple handler to trigger browser print
     const handlePrint = () => {
@@ -23,6 +24,8 @@ export default function PrebookingBill({ isOpen, onClose, data }) {
             downloadingRef.current = false;
             return;
         }
+        
+        setIsDownloading(true);
 
         // Clone the bill into an OFF-SCREEN desktop-width container.
         // NOTE: the clone must stay fully visible (no opacity tricks) —
@@ -81,6 +84,7 @@ export default function PrebookingBill({ isOpen, onClose, data }) {
         } finally {
             document.body.removeChild(clone);
             downloadingRef.current = false;
+            setIsDownloading(false);
         }
     };
 
@@ -113,10 +117,11 @@ export default function PrebookingBill({ isOpen, onClose, data }) {
                             <div className="flex items-center gap-2">
                                 <button
                                     onClick={handleDownload}
-                                    className="p-2 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-xl transition-colors cursor-pointer"
+                                    disabled={isDownloading}
+                                    className="p-2 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
                                     title="Download PDF"
                                 >
-                                    <Download size={20} />
+                                    {isDownloading ? <Loader2 size={20} className="animate-spin text-emerald-600" /> : <Download size={20} />}
                                 </button>
                                 <button
                                     onClick={handlePrint}
@@ -174,9 +179,23 @@ export default function PrebookingBill({ isOpen, onClose, data }) {
                                         if (phones.length === 0) return null;
 
                                         return (
-                                            <div className="flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-slate-700 font-mono">
-                                                <Phone size={14} className="text-orange-500 shrink-0" />
-                                                <span>{phones.map(p => `+91 ${p}`).join('  |  ')}</span>
+                                            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-extrabold text-slate-700 font-mono">
+                                                <div className="flex items-center gap-1.5 whitespace-nowrap">
+                                                    <Phone size={14} className="text-orange-500 shrink-0" />
+                                                    <span>+91 {phones[0].replace('+91', '').trim()}</span>
+                                                </div>
+                                                {phones.length > 1 && (
+                                                    <div className="flex items-center gap-1.5 sm:gap-2 whitespace-nowrap">
+                                                        <span className="hidden sm:inline text-slate-300">|</span>
+                                                        <span>+91 {phones[1].replace('+91', '').trim()}</span>
+                                                    </div>
+                                                )}
+                                                {phones.length > 2 && (
+                                                    <div className="flex items-center gap-1.5 sm:gap-2 whitespace-nowrap">
+                                                        <span className="hidden sm:inline text-slate-300">|</span>
+                                                        <span>+91 {phones[2].replace('+91', '').trim()}</span>
+                                                    </div>
+                                                )}
                                             </div>
                                         );
                                     })()}

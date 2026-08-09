@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '@/services/supabase';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useSubscriptionGuard } from '@/hooks/useSubscriptionGuard';
 
 const SecurityAuthContext = createContext({});
 
@@ -159,6 +160,11 @@ export const SecurityAuthProvider = ({ children }) => {
             authSub.unsubscribe();
         };
     }, [isSecurityRoute, navigate]);
+
+    // SUBSCRIPTION BLOCK GUARD: backend-validated check on login + realtime
+    // instant logout when the master admin blocks one of their hostels
+    const guardHostelIds = securityData?.hostels?.map(h => h.id) || (securityData?.hostel_id ? [securityData.hostel_id] : []);
+    const blockedBySubscription = useSubscriptionGuard({ hostelIds: guardHostelIds });
 
     return (
         <SecurityAuthContext.Provider value={{ user, securityData, loading }}>

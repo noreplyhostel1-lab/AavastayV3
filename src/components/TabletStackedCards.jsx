@@ -6,7 +6,6 @@ import {
   Smartphone,
   BedDouble,
   Building2,
-  FileText,
   Megaphone,
   Utensils
 } from 'lucide-react'
@@ -57,7 +56,7 @@ export default function TabletStackedCards() {
       title: "Ironclad security & attendance",
       desc: "Ditch the paper registers. Our dynamic QR code system logs every entry and exit with timestamp precision. You always know exactly who is inside the premises.",
       bullets: ["Rotating QR codes prevent sharing", "Live attendance dashboard", "Visitor tracking and approval"],
-      topOffset: "top-[8vh] sm:top-[13vh]",
+      topOffset: "top-[6vh] sm:top-[10vh]",
       bgColor: "bg-white/95",
       mockup: (
         <div className="w-40 h-[240px] sm:w-44 sm:h-[260px] shrink-0 bg-white rounded-[1.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.08)] border-[4px] sm:border-[5px] border-slate-900 p-3 sm:p-4 relative overflow-hidden flex flex-col items-center justify-between">
@@ -88,7 +87,7 @@ export default function TabletStackedCards() {
       title: "Live capacity tracking",
       desc: "Never double-book a bed again. Our intelligent room mapping gives you a bird's-eye view of your entire property. Track vacant beds, room types, and amenities in real-time.",
       bullets: ["Visual floor plan mapping", "Granular bed-level availability", "Dynamic pricing per room type"],
-      topOffset: "top-[10vh] sm:top-[16vh]",
+      topOffset: "top-[6vh] sm:top-[10vh]",
       bgColor: "bg-slate-50/95",
       mockup: (
         <div className="w-full max-w-sm space-y-3">
@@ -124,7 +123,7 @@ export default function TabletStackedCards() {
       title: "Empower your wardens",
       desc: "Give your staff the tools they need to operate efficiently. From one-tap outpass approvals to assigning maintenance complaints, everything is handled digitally.",
       bullets: ["Digital leave/outpass requests", "Maintenance ticketing system", "Parent notification triggers"],
-      topOffset: "top-[12vh] sm:top-[19vh]",
+      topOffset: "top-[6vh] sm:top-[10vh]",
       bgColor: "bg-white/95",
       mockup: <WardenOpsMockup />
     },
@@ -134,7 +133,7 @@ export default function TabletStackedCards() {
       title: "A vibrant student community",
       desc: "Management software shouldn't just be for operators. We give students a beautiful app to interact with the hostel, order late-night food, and connect with their peers.",
       bullets: ["Anonymous confessions board", "Internal student marketplace", "Night Owl cafe ordering"],
-      topOffset: "top-[14vh] sm:top-[22vh]",
+      topOffset: "top-[6vh] sm:top-[10vh]",
       bgColor: "bg-slate-50/95",
       mockup: (
         <div className="w-40 h-[230px] sm:w-44 sm:h-[250px] shrink-0 bg-white rounded-[1.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.06)] border-[4px] border-slate-900 p-3 flex flex-col relative overflow-hidden">
@@ -154,32 +153,43 @@ export default function TabletStackedCards() {
     },
     {
       id: 6,
-      icon: <FileText className="w-6 h-6 sm:w-7 sm:h-7 text-orange-600" />,
-      title: "Digital rent agreements",
-      desc: "Eliminate paperwork entirely. Generate, send, and securely store legally binding rent agreements with integrated e-signatures. Onboarding a student now takes seconds, not hours.",
-      bullets: ["One-click agreement generation", "Secure digital e-signatures", "Cloud-based secure document vault"],
-      topOffset: "top-[16vh] sm:top-[25vh]",
+      icon: <Building2 className="w-6 h-6 sm:w-7 sm:h-7 text-orange-600" />,
+      title: "One dashboard, every property",
+      desc: "Run a single PG or a whole chain of hostels without juggling logins. See consolidated revenue and occupancy across every branch, then dive into any property in one click.",
+      bullets: ["Unified owner dashboard for all branches", "Branch-level revenue & occupancy analytics", "Staff access permissions scoped per property"],
+      topOffset: "top-[6vh] sm:top-[10vh]",
       bgColor: "bg-white/95",
       mockup: (
         <div className="w-full max-w-sm">
           <div className="bg-white p-4 sm:p-5 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] relative overflow-hidden">
-            <div className="flex items-center justify-between mb-3 pb-3 border-b border-slate-100">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center">
-                  <FileText className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                  <Building2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 </div>
-                <div className="font-bold text-slate-900 text-xs">Rent Agreement</div>
+                <div className="font-bold text-slate-900 text-xs">My Properties</div>
               </div>
-              <div className="px-2 py-0.5 bg-emerald-50 text-emerald-600 text-[8px] sm:text-[9px] font-bold uppercase tracking-wider rounded">Signed</div>
+              <div className="px-2 py-0.5 bg-orange-50 text-orange-600 text-[8px] sm:text-[9px] font-bold uppercase tracking-wider rounded">3 Active</div>
             </div>
-            <div className="space-y-1.5 sm:space-y-2 mb-3">
-              <div className="w-full h-1.5 bg-slate-100 rounded-full" />
-              <div className="w-5/6 h-1.5 bg-slate-100 rounded-full" />
-              <div className="w-4/6 h-1.5 bg-slate-100 rounded-full" />
-            </div>
-            <div className="bg-slate-50 p-2.5 sm:p-3 rounded-lg border border-slate-200 border-dashed">
-              <div className="text-[8px] sm:text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-1">Student Signature</div>
-              <div className="font-[Caveat,cursive] text-lg sm:text-xl text-slate-800 -rotate-2">Rahul Sharma</div>
+            <div className="space-y-2.5 sm:space-y-3">
+              <div className="bg-slate-50 p-2.5 sm:p-3 rounded-xl border border-slate-100">
+                <div className="flex justify-between items-center mb-1.5">
+                  <div className="text-[10px] sm:text-xs font-bold text-slate-800">Laxmi Niwas</div>
+                  <div className="text-[9px] font-bold text-emerald-600">92% occupied</div>
+                </div>
+                <div className="h-1 bg-slate-200 rounded-full overflow-hidden">
+                  <div className="w-[92%] h-full bg-emerald-500 rounded-full" />
+                </div>
+              </div>
+              <div className="bg-slate-50 p-2.5 sm:p-3 rounded-xl border border-slate-100">
+                <div className="flex justify-between items-center mb-1.5">
+                  <div className="text-[10px] sm:text-xs font-bold text-slate-800">Shri Ram PG</div>
+                  <div className="text-[9px] font-bold text-orange-600">₹ 2.4L this month</div>
+                </div>
+                <div className="h-1 bg-slate-200 rounded-full overflow-hidden">
+                  <div className="w-[64%] h-full bg-orange-500 rounded-full" />
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -191,7 +201,7 @@ export default function TabletStackedCards() {
       title: "Keep everyone in the loop",
       desc: "Broadcast important updates instantly and keep your students informed about daily dining. No more messy WhatsApp groups or unread notice boards.",
       bullets: ["Push notification announcements", "Interactive daily mess menus", "Student voting on food items"],
-      topOffset: "top-[18vh] sm:top-[28vh]",
+      topOffset: "top-[6vh] sm:top-[10vh]",
       bgColor: "bg-slate-50/95",
       mockup: (
         <div className="w-full max-w-sm space-y-3">
@@ -225,7 +235,7 @@ export default function TabletStackedCards() {
   ]
 
   return (
-    <div className="block lg:hidden max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12 relative z-10 space-y-8 sm:space-y-12">
+    <div className="block lg:hidden max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-16 relative z-10 space-y-8 sm:space-y-12">
       {cards.map((card, index) => (
         <motion.div
           key={card.id}

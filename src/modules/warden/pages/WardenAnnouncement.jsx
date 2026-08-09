@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useWardenAuth } from '../../../context/WardenAuthContext';
 import { useNotifications } from '../../../context/NotificationContext';
 import { supabase } from '@/services/supabase';
+import { getAnnouncements, getAnnouncementStats, manageAnnouncement, deleteAnnouncement } from '@/services/announcementService';
 import Toast from '../../admin/components/Toast';
 import ConfirmationModal from '../../../components/ConfirmationModal';
 import {
@@ -24,6 +25,13 @@ export default function WardenAnnouncement() {
     const [stats, setStats] = useState({ active: 0, history: 0, total: 0 });
     const [loadingAnnouncements, setLoadingAnnouncements] = useState(true);
     const [viewMode, setViewMode] = useState('active'); // active | history
+
+    // Pagination states (server-side: rpc_get_announcements(limit, offset))
+    const PAGE_SIZE = 20;
+    const offsetRef = useRef(0);
+    const [hasMore, setHasMore] = useState(true);
+    const [isFetchingMore, setIsFetchingMore] = useState(false);
+    const observerRef = useRef();
 
     // Form States
     const [title, setTitle] = useState('');
@@ -47,46 +55,66 @@ export default function WardenAnnouncement() {
         setEndDate(nextWeek.toISOString().split('T')[0]);
     };
 
-    const fetchData = async (silent = false) => {
-        if (!silent) setLoadingAnnouncements(true);
+    const fetchData = async (initial = true, silent = false) => {
+        if (initial && !silent) setLoadingAnnouncements(true);
+        if (!initial) setIsFetchingMore(true);
         try {
-            const [annRes, statsRes] = await Promise.all([
-                supabase.rpc('rpc_get_announcements', { p_view_mode: viewMode }),
-                supabase.rpc('rpc_get_announcement_stats')
+            const currentOffset = initial ? 0 : offsetRef.current;
+            const [annList, statsRes] = await Promise.all([
+                getAnnouncements(viewMode, PAGE_SIZE, currentOffset),
+                getAnnouncementStats()
             ]);
 
-            if (annRes.error && annRes.error.code !== '42883') throw annRes.error;
-            setAnnouncements(annRes.data || []);
+            setHasMore(Array.isArray(annList) && annList.length === PAGE_SIZE);
+            if (annList) {
+                setAnnouncements(prev => initial ? annList : [...prev, ...annList]);
+                offsetRef.current = currentOffset + annList.length;
+            }
 
-            if (statsRes.data && !statsRes.error) {
-                setStats(statsRes.data);
+            if (statsRes) {
+                setStats(statsRes);
             }
         } catch (error) {
             console.error('Failed to load announcements:', error);
             if (!silent) showToast('Failed to load announcements', 'error');
         } finally {
-            if (!silent) setLoadingAnnouncements(false);
+            if (initial && !silent) setLoadingAnnouncements(false);
+            setIsFetchingMore(false);
         }
     };
+
+    const loadMore = useCallback(() => {
+        if (isFetchingMore || !hasMore || loadingAnnouncements) return;
+        fetchData(false, true);
+    }, [isFetchingMore, hasMore, loadingAnnouncements]);
+
+    const lastElementRef = useCallback(node => {
+        if (loadingAnnouncements || isFetchingMore) return;
+        if (observerRef.current) observerRef.current.disconnect();
+        observerRef.current = new IntersectionObserver(entries => {
+            if (entries[0].isIntersecting && hasMore) loadMore();
+        });
+        if (node) observerRef.current.observe(node);
+    }, [loadingAnnouncements, isFetchingMore, hasMore, loadMore]);
 
     useEffect(() => {
         if (!wardenData) return;
 
         setDefaultDates();
 
-        fetchData(announcements.length > 0);
+        fetchData(true, announcements.length > 0);
 
         const channelId = `warden_announcement_realtime_${Math.random().toString(36).substring(7)}`;
         const channel = supabase.channel(channelId)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'announcements' }, () => {
-                fetchData(true);
+                fetchData(true, true);
             }).subscribe();
 
         const handleVisibility = () => {
-            if (document.visibilityState === 'visible') fetchData(true);
+            if (document.visibilityState === 'visible') fetchData(true, true);
         };
         document.addEventListener('visibilitychange', handleVisibility);
-        const handleFocus = () => fetchData(true);
+        const handleFocus = () => fetchData(true, true);
         window.addEventListener('focus', handleFocus);
 
         return () => {
@@ -119,41 +147,37 @@ export default function WardenAnnouncement() {
         if (!isAnnounceToAll && selectedHostels.size === 0) {
             return showToast('Please select at least one target property', 'error');
         }
+        // Mirror the server rule: Valid Until cannot be in the past
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        if (!endDate) {
+            return showToast('Please choose a Valid Until date', 'error');
+        }
+        if (new Date(endDate) < today) {
+            return showToast('Valid Until cannot be in the past', 'error');
+        }
 
         setSubmitting(true);
         try {
             const targetHostelIds = isAnnounceToAll ? [] : Array.from(selectedHostels);
 
-            const { data, error } = await supabase.rpc('rpc_manage_announcement', {
-                p_announcement_id: null,
-                p_title: trimmedTitle,
-                p_content: trimmedContent,
-                p_end_date: endDate,
-                p_is_all_hostels: isAnnounceToAll,
-                p_target_hostel_ids: targetHostelIds
+            const data = await manageAnnouncement({
+                id: null,
+                title: trimmedTitle,
+                content: trimmedContent,
+                endDate: endDate,
+                isAllHostels: isAnnounceToAll,
+                targetHostelIds: targetHostelIds
             });
-
-            if (error) {
-                if (error.code === '42P01') {
-                    showToast('Database table "announcements" does not exist yet!', 'error');
-                } else {
-                    throw error;
-                }
-                return;
-            }
-
-            if (!data.success) {
-                throw new Error(data.error);
-            }
 
             showToast(data.message, 'success');
             setTitle('');
             setContent('');
             setDefaultDates();
-            await fetchData(true);
+            await fetchData(true, true);
         } catch (err) {
             console.error(err);
-            showToast('Failed to publish announcement', 'error');
+            showToast(err.message || 'Failed to publish announcement', 'error');
         } finally {
             setSubmitting(false);
         }
@@ -168,15 +192,13 @@ export default function WardenAnnouncement() {
         if (!announcementToDelete) return;
         setIsDeleting(true);
         try {
-            const { data, error } = await supabase.rpc('rpc_delete_announcement', { p_announcement_id: announcementToDelete });
-            if (error) throw error;
-            if (data && !data.success) throw new Error(data.error);
+            await deleteAnnouncement(announcementToDelete);
 
             showToast('Announcement deleted', 'success');
-            fetchData(true);
+            fetchData(true, true);
         } catch (err) {
             console.error(err);
-            showToast('Failed to delete', 'error');
+            showToast(err.message || 'Failed to delete', 'error');
         } finally {
             setIsDeleting(false);
             setIsDeleteModalOpen(false);
@@ -386,10 +408,11 @@ export default function WardenAnnouncement() {
                                     <p className="text-slate-600 dark:text-slate-400 font-bold">No {viewMode} announcements</p>
                                 </div>
                             ) : (
-                                <AnimatePresence>
-                                    {announcements.map(ann => {
-                                        const isExpired = new Date(ann.end_date) < new Date().setHours(0, 0, 0, 0);
-                                        return (
+                                <>
+                                    <AnimatePresence>
+                                        {announcements.map(ann => {
+                                            const isExpired = new Date(ann.end_date) < new Date().setHours(0, 0, 0, 0);
+                                            return (
                                             <motion.div
                                                 key={ann.id}
                                                 initial={{ opacity: 0, scale: 0.98 }}
@@ -430,7 +453,23 @@ export default function WardenAnnouncement() {
                                             </motion.div>
                                         );
                                     })}
-                                </AnimatePresence>
+                                    </AnimatePresence>
+
+                                    {/* Pagination: infinite scroll sentinel + end marker */}
+                                    {isFetchingMore && (
+                                        <div className="flex justify-center py-6">
+                                            <Loader2 size={24} className="animate-spin text-orange-500" />
+                                        </div>
+                                    )}
+                                    {hasMore && !isFetchingMore && announcements.length > 0 && (
+                                        <div ref={lastElementRef} className="h-4" aria-hidden="true" />
+                                    )}
+                                    {!hasMore && announcements.length > 0 && (
+                                        <div className="text-center py-4 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">
+                                            You have reached the end
+                                        </div>
+                                    )}
+                                </>
                             )}
                         </div>
                     </div>

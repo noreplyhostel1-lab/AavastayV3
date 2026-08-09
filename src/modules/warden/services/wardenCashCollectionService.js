@@ -13,6 +13,8 @@ export async function searchTenantForPaymentRPC(term) {
 
 /**
  * Processes cash payment via RPC
+ * billingMonths: optional per-month breakdown (from due_data.arrears) for
+ * multi-month captures - one payment row is recorded per billing month.
  */
 export async function processWardenCashPaymentRPC({
     tenantId,
@@ -24,7 +26,8 @@ export async function processWardenCashPaymentRPC({
     penaltyAmount,
     prebookingDeduction,
     rentAmount,
-    securityDepositAmount
+    securityDepositAmount,
+    billingMonths
 }) {
     const { data, error } = await supabase.rpc('process_warden_cash_payment', {
         p_tenant_id: tenantId,
@@ -36,7 +39,8 @@ export async function processWardenCashPaymentRPC({
         p_penalty_amount: penaltyAmount || 0,
         p_prebooking_deduction_amount: prebookingDeduction || 0,
         p_rent_amount: rentAmount || 0,
-        p_security_deposit_amount: securityDepositAmount || 0
+        p_security_deposit_amount: securityDepositAmount || 0,
+        p_billing_months: billingMonths || null
     });
     if (error) throw error;
     return data;

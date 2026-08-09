@@ -104,7 +104,7 @@ export function useWardenComplaints() {
     fetchStats();
     
     const hostelId = selectedHostelId || (assignedHostels?.[0]?.id || null);
-    const channel = complaintsService.subscribeToComplaints(
+    const unsubscribe = complaintsService.subscribeToComplaints(
       () => {
         fetchComplaints(true);
         fetchStats(true);
@@ -113,7 +113,7 @@ export function useWardenComplaints() {
       hostelId
     );
     
-    return () => complaintsService.unsubscribe(channel);
+    return unsubscribe;
   }, [assignedHostels]); // On mount or when assignedHostels change
 
   // Fetch stats when hostel selection changes

@@ -1,11 +1,10 @@
 import { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, Link, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  X, Menu, Home, MapPin, LayoutDashboard,
-  LogOut, LogIn, UserPlus, ChevronRight,
-  Shield, User, Mail, Sparkles, Smartphone, Building2
+  X, Menu, Home, LayoutDashboard,
+  UserPlus, ChevronRight, User, Building2
 } from 'lucide-react'
 import LogoSection from './LogoSection'
 import RegistrationRoleModal from './RegistrationRoleModal'
@@ -31,6 +30,15 @@ export default function Navbar({
 
   const { isLoggedIn, dashboardRoute, loading: authLoading } = useAuthNavbar()
   const navigate = useNavigate()
+  const location = useLocation()
+
+  const navItems = useMemo(() => [
+    { to: '/', label: 'Home' },
+    { to: '/for-owners', label: 'For Owners' },
+    { to: '/student-experience', label: 'Student Experience' },
+  ], [])
+
+  const isNavActive = (path) => path === '/' ? location.pathname === '/' : location.pathname.startsWith(path)
 
   useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth)
@@ -87,10 +95,9 @@ export default function Navbar({
 
   return (
     <>
-      <header className={`fixed top-0 left-0 right-0 w-screen z-[9999] transition-all duration-500 overflow-x-hidden overflow-y-visible ${isScrolled ? 'py-2 sm:py-3 bg-white/95 backdrop-blur-md shadow-2xl shadow-orange-600/5 border-b border-slate-200/50' : 'py-2 sm:py-3 lg:py-4 bg-white/80 backdrop-blur-md border-b border-slate-200/50 shadow-sm'
-        }`}>
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">
-          {/* Logo Section - Responsive sizes */}
+      <header className={`fixed top-0 left-0 right-0 z-[9999] flex justify-center w-full transition-all duration-500 px-4 ${isScrolled ? 'pt-2 sm:pt-4' : 'pt-4 sm:pt-6'}`}>
+        <div className={`w-full max-w-[1200px] flex items-center justify-between transition-all duration-500 bg-white/80 backdrop-blur-2xl border border-white/60 shadow-[0_8px_30px_rgba(0,0,0,0.06)] rounded-[2rem] px-4 sm:px-6 ${isScrolled ? 'py-2.5 sm:py-3 shadow-[0_15px_40px_rgba(0,0,0,0.08)]' : 'py-3 sm:py-4'}`}>
+          {/* Logo Section */}
           <LogoSection
             size="md"
             showTagline={false}
@@ -126,107 +133,69 @@ export default function Navbar({
             }
           />
 
-
-          {/* Desktop Navigation */}
-
-          <nav className="hidden lg:flex items-center gap-8 xl:gap-12 bg-white/50 backdrop-blur-md px-6 xl:px-10 py-3 xl:py-4 rounded-full border border-white/20 shadow-sm">
-            <Link
-              to="/"
-              className="text-[11px] sm:text-[12px] lg:text-[13px] font-black uppercase tracking-widest text-slate-500 hover:text-orange-600 transition-all duration-300 relative group"
-            >
-              Home
-              <span className="absolute -bottom-1.5 left-0 w-0 h-1 bg-orange-600 rounded-full transition-all duration-500 group-hover:w-full" />
-            </Link>
-            <Link
-              to="/features"
-              className="text-[11px] sm:text-[12px] lg:text-[13px] font-black uppercase tracking-widest text-slate-500 hover:text-orange-600 transition-all duration-300 relative group"
-            >
-              Features
-              <span className="absolute -bottom-1.5 left-0 w-0 h-1 bg-orange-600 rounded-full transition-all duration-500 group-hover:w-full" />
-            </Link>
-            <Link
-              to="/for-owners"
-              className="text-[11px] sm:text-[12px] lg:text-[13px] font-black uppercase tracking-widest text-slate-500 hover:text-orange-600 transition-all duration-300 relative group"
-            >
-              For Owners
-              <span className="absolute -bottom-1.5 left-0 w-0 h-1 bg-orange-600 rounded-full transition-all duration-500 group-hover:w-full" />
-            </Link>
-            <Link
-              to="/student-experience"
-              className="text-[11px] sm:text-[12px] lg:text-[13px] font-black uppercase tracking-widest text-slate-500 hover:text-orange-600 transition-all duration-300 relative group"
-            >
-              Student Experience
-              <span className="absolute -bottom-1.5 left-0 w-0 h-1 bg-orange-600 rounded-full transition-all duration-500 group-hover:w-full" />
-            </Link>
+          {/* Desktop Navigation - Minimalist Clean Links */}
+          <nav className="hidden lg:flex items-center gap-8">
+            {navItems.map((item) => {
+              const active = isNavActive(item.to)
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className="relative group py-2"
+                >
+                  <span className={`text-[14px] font-bold tracking-tight transition-colors duration-200 ${active ? 'text-slate-900' : 'text-slate-500 group-hover:text-slate-900'}`}>
+                    {item.label}
+                  </span>
+                  {active && (
+                    <motion.div 
+                      layoutId="nav-indicator"
+                      className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-orange-500 rounded-full"
+                    />
+                  )}
+                </Link>
+              )
+            })}
           </nav>
 
           {/* Action Area */}
-          <div className="flex items-center gap-3 sm:gap-5">
-            {/* {showSearch && (
-              <div className="hidden md:flex items-center bg-white rounded-full shadow-xl shadow-black/[0.03] border border-slate-200 max-sm:scale-90 shadow-none border-none">
-                {globalSearchQuery && (
-                  <div className="flex items-center gap-2 pl-4 pr-2 py-2.5 md:py-3 animate-fadeInScale">
-                    <span className="text-xs md:text-sm font-bold text-slate-700 max-w-[100px] md:max-w-[140px] truncate">{globalSearchQuery}</span>
-                    <button
-                      onClick={() => onGlobalSearch('')}
-                      className="w-5 h-5 rounded-full bg-slate-100 hover:bg-orange-100 text-slate-500 hover:text-orange-600 flex items-center justify-center transition-all active:scale-95"
-                    >
-                      <span className="material-symbols-outlined text-[14px]">close</span>
-                    </button>
-                  </div>
-                )}
-
-                <button
-                  onClick={() => setIsSearchOpen(true)}
-                  className={`w-10 h-10 md:w-12 md:h-12 flex items-center justify-center bg-orange-600 text-white hover:bg-orange-700 transition-all active:scale-95 ${globalSearchQuery ? 'rounded-full m-1' : 'rounded-full'
-                    }`}
-                >
-                  <span className="material-symbols-outlined text-[18px] md:text-[20px]">search</span>
-                </button>
-              </div>
-            )} */}
-
+          <div className="flex items-center gap-3 sm:gap-4">
             <div className="hidden lg:flex items-center gap-3">
               {authLoading ? (
-                <div className="w-24 h-10 bg-slate-100 animate-pulse rounded-xl" />
+                <div className="w-24 h-10 bg-slate-100 animate-pulse rounded-full" />
               ) : isLoggedIn ? (
                 <button
-                  className="flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 via-orange-600 to-orange-500 bg-size-200 bg-pos-0 hover:bg-pos-100 text-white text-sm font-bold shadow-lg shadow-orange-500/30 hover:shadow-xl hover:shadow-orange-600/40 transition-all duration-300 active:scale-95 relative cursor-pointer"
+                  className="flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 transition-all duration-200 active:scale-[0.97] shadow-[0_8px_20px_rgba(0,0,0,0.12)] cursor-pointer"
                   onClick={() => navigate(dashboardRoute)}
-                  style={{ backgroundSize: '200% 100%' }}
                 >
-                  <LayoutDashboard size={18} />
+                  <LayoutDashboard size={16} />
                   Dashboard
                 </button>
               ) : (
                 <>
                   <button
-                    className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white text-slate-700 text-sm font-bold border-2 border-slate-200 hover:border-orange-500 hover:text-orange-600 hover:bg-orange-50/50 transition-all duration-300 active:scale-95 shadow-sm hover:shadow-md relative cursor-pointer"
+                    className="flex items-center justify-center px-4 py-2.5 rounded-full text-sm font-bold text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition-all duration-200 active:scale-[0.97] cursor-pointer"
                     onClick={() => navigate('/login')}
                   >
-                    <span className="material-symbols-outlined text-[18px]">login</span>
-                    Login
+                    Log in
                   </button>
                   <button
-                    className="flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 via-orange-600 to-orange-500 bg-size-200 bg-pos-0 hover:bg-pos-100 text-white text-sm font-bold shadow-lg shadow-orange-500/30 hover:shadow-xl hover:shadow-orange-600/40 transition-all duration-300 active:scale-95 relative cursor-pointer"
+                    className="flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 transition-all duration-200 active:scale-[0.97] shadow-[0_8px_20px_rgba(0,0,0,0.12)] cursor-pointer"
                     onClick={() => setIsRoleModalOpen(true)}
-                    style={{ backgroundSize: '200% 100%' }}
                   >
-                    <span className="material-symbols-outlined text-[18px]">person_add</span>
-                    Register
+                    Get Started
                   </button>
                 </>
               )}
             </div>
 
             {/* Mobile Actions Area */}
-            <div className="flex lg:hidden items-center gap-1 sm:gap-2">
+            <div className="flex lg:hidden items-center gap-2">
               <button
                 onClick={() => setMobileMenuOpen(true)}
-                className="w-9 h-9 flex items-center justify-center rounded-xl text-slate-900 hover:text-orange-600 transition-all duration-300 active:scale-90"
+                className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-50 border border-slate-200/60 text-slate-900 hover:text-orange-600 hover:border-orange-200 transition-all active:scale-90 shadow-sm"
                 aria-label="Toggle mobile menu"
               >
-                <span className="material-symbols-outlined text-[22px] font-bold">menu</span>
+                <Menu size={18} />
               </button>
             </div>
           </div>
@@ -257,7 +226,7 @@ export default function Navbar({
                     duration: 0.18,
                     ease: [0.25, 0.1, 0.25, 1], // Custom cubic-bezier for smooth feel
                   }}
-                  className={`absolute top-0 right-0 h-[100dvh] bg-white shadow-[-10px_0_30px_rgba(0,0,0,0.1)] flex flex-col items-stretch overflow-hidden ${isXS ? 'w-[85%]' : 'w-[60%] sm:w-[40%]'}`}
+                  className={`absolute top-0 right-0 h-[100dvh] bg-white rounded-l-3xl shadow-[-10px_0_30px_rgba(0,0,0,0.1)] flex flex-col items-stretch overflow-hidden ${isXS ? 'w-[85%]' : 'w-[60%] sm:w-[40%]'}`}
                   style={{
                     willChange: 'transform, opacity',
                     transform: 'translateZ(0)', // Force GPU acceleration
@@ -266,13 +235,13 @@ export default function Navbar({
                   }}
                 >
                   {/* Header */}
-                  <div className={`flex items-center justify-between border-b border-slate-100 bg-slate-50/50 ${isXS ? 'p-3' : 'p-5'}`}>
+                  <div className={`flex items-center justify-between border-b border-slate-100 bg-white ${isXS ? 'p-3' : 'p-5'}`}>
                     <div className={`${isXS ? 'scale-[0.75]' : 'scale-90'} origin-left`}>
                       <LogoSection />
                     </div>
                     <button
                       onClick={() => setMobileMenuOpen(false)}
-                      className={`flex items-center justify-center rounded-xl text-slate-500 hover:text-orange-600 transition-all hover:rotate-90 active:scale-90 ${isXS ? 'w-8 h-8' : 'w-9 h-9'}`}
+                      className={`flex items-center justify-center rounded-xl text-slate-500 hover:text-orange-600 hover:bg-orange-50 transition-all hover:rotate-90 active:scale-90 ${isXS ? 'w-8 h-8' : 'w-9 h-9'}`}
                     >
                       <X size={isXS ? 18 : 20} alt="Close" />
                     </button>
@@ -292,53 +261,30 @@ export default function Navbar({
                     <div className="space-y-7">
                       <div>
                         <h4 className={`px-4 font-black uppercase tracking-[0.2em] text-slate-400 flex items-center gap-2 ${isXS ? 'text-[9px] mb-2' : 'text-[10px] mb-4'}`}>
-                          <Sparkles size={isXS ? 10 : 12} className="text-orange-500 fill-orange-500/20" /> Navigation
+                          <span className="w-1.5 h-1.5 rounded-[3px] bg-orange-500" /> Menu
                         </h4>
                         <nav className="flex flex-col gap-1.5">
-                          <Link
-                            to="/"
-                            onClick={() => setMobileMenuOpen(false)}
-                            className="flex items-center justify-between px-4 py-3 rounded-2xl text-[11px] font-black text-slate-600 hover:text-orange-600 hover:bg-orange-50 transition-all group active:scale-[0.97]"
-                          >
-                            <div className="flex items-center gap-3.5">
-                              <Home size={18} strokeWidth={2.5} />
-                              <span>Home</span>
-                            </div>
-                            <ChevronRight size={14} className="opacity-0 group-hover:opacity-100 transition-all -translate-x-2 group-hover:translate-x-0" />
-                          </Link>
-                          <Link
-                            to="/features"
-                            onClick={() => setMobileMenuOpen(false)}
-                            className="flex items-center justify-between px-4 py-3 rounded-2xl text-[11px] font-black text-slate-600 hover:text-orange-600 hover:bg-orange-50 transition-all group active:scale-[0.97]"
-                          >
-                            <div className="flex items-center gap-3.5">
-                              <Sparkles size={18} strokeWidth={2.5} />
-                              <span>Features</span>
-                            </div>
-                            <ChevronRight size={14} className="opacity-0 group-hover:opacity-100 transition-all -translate-x-2 group-hover:translate-x-0" />
-                          </Link>
-                          <Link
-                            to="/for-owners"
-                            onClick={() => setMobileMenuOpen(false)}
-                            className="flex items-center justify-between px-4 py-3 rounded-2xl text-[11px] font-black text-slate-600 hover:text-orange-600 hover:bg-orange-50 transition-all group active:scale-[0.97]"
-                          >
-                            <div className="flex items-center gap-3.5">
-                              <Building2 size={18} strokeWidth={2.5} />
-                              <span>For Owners</span>
-                            </div>
-                            <ChevronRight size={14} className="opacity-0 group-hover:opacity-100 transition-all -translate-x-2 group-hover:translate-x-0" />
-                          </Link>
-                          <Link
-                            to="/student-experience"
-                            onClick={() => setMobileMenuOpen(false)}
-                            className="flex items-center justify-between px-4 py-3 rounded-2xl text-[11px] font-black text-slate-600 hover:text-orange-600 hover:bg-orange-50 transition-all group active:scale-[0.97]"
-                          >
-                            <div className="flex items-center gap-3.5">
-                              <User size={18} strokeWidth={2.5} />
-                              <span>Student Experience</span>
-                            </div>
-                            <ChevronRight size={14} className="opacity-0 group-hover:opacity-100 transition-all -translate-x-2 group-hover:translate-x-0" />
-                          </Link>
+                          {navItems.map((item) => {
+                            const active = isNavActive(item.to)
+                            const icon = item.to === '/for-owners' ? <Building2 size={18} strokeWidth={2.5} /> : item.to === '/student-experience' ? <User size={18} strokeWidth={2.5} /> : <Home size={18} strokeWidth={2.5} />
+                            return (
+                              <Link
+                                key={item.to}
+                                to={item.to}
+                                onClick={() => setMobileMenuOpen(false)}
+                                className={`flex items-center justify-between px-4 py-3 rounded-xl text-[13px] font-bold transition-all group active:scale-[0.97] ${active
+                                  ? 'bg-orange-50 text-orange-700 border border-orange-200/70'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                                }`}
+                              >
+                                <div className="flex items-center gap-3.5">
+                                  {icon}
+                                  <span>{item.label}</span>
+                                </div>
+                                <ChevronRight size={14} className={`transition-all ${active ? 'text-orange-500' : 'opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0'}`} />
+                              </Link>
+                            )
+                          })}
                         </nav>
                       </div>
 
@@ -349,30 +295,30 @@ export default function Navbar({
                   {/* Footer fixed section */}
                   <div className="p-4 sm:p-6 border-t border-slate-100 bg-white shadow-[0_-10px_30px_rgba(0,0,0,0.02)]">
                     {authLoading ? (
-                      <div className="w-full h-12 bg-slate-100 animate-pulse rounded-2xl" />
+                      <div className="w-full h-12 bg-slate-100 animate-pulse rounded-xl" />
                     ) : isLoggedIn ? (
                       <button
                         onClick={() => navigate(dashboardRoute)}
-                        className="w-full flex items-center justify-center gap-3 bg-gradient-to-r from-orange-500 to-amber-500 text-white text-[11px] font-black py-4 rounded-2xl hover:brightness-110 transition-all uppercase tracking-[0.1em] shadow-xl shadow-orange-500/30 active:scale-[0.98] cursor-pointer"
+                        className="w-full flex items-center justify-center gap-3 bg-slate-900 text-white text-[13px] font-bold py-4 rounded-xl hover:bg-slate-700 transition-all active:scale-[0.98] cursor-pointer shadow-sm"
                       >
-                        <LayoutDashboard size={18} strokeWidth={2.5} fill="white" />
+                        <LayoutDashboard size={18} strokeWidth={2.5} />
                         Dashboard
                       </button>
                     ) : (
                       <div className="flex flex-col gap-3">
                         <button
                           onClick={() => { setMobileMenuOpen(false); navigate('/login'); }}
-                          className="w-full flex items-center justify-center gap-3 bg-white border-2 border-slate-200 text-slate-700 text-[11px] font-black py-4 rounded-2xl hover:bg-slate-50 hover:border-orange-500 hover:text-orange-600 transition-all uppercase tracking-[0.1em] active:scale-[0.98] cursor-pointer shadow-sm"
+                          className="w-full flex items-center justify-center gap-3 bg-white border border-slate-200 text-slate-700 text-[13px] font-bold py-4 rounded-xl hover:bg-slate-50 hover:border-slate-300 hover:text-slate-900 transition-all active:scale-[0.98] cursor-pointer shadow-sm"
                         >
                           <span className="material-symbols-outlined text-[18px]">login</span>
                           Login
                         </button>
                         <button
                           onClick={() => { setMobileMenuOpen(false); setIsRoleModalOpen(true); }}
-                          className="w-full flex items-center justify-center gap-3 bg-gradient-to-r from-orange-500 to-amber-500 text-white text-[11px] font-black py-4 rounded-2xl hover:brightness-110 transition-all uppercase tracking-[0.1em] shadow-xl shadow-orange-500/30 active:scale-[0.98] cursor-pointer"
+                          className="w-full flex items-center justify-center gap-3 bg-orange-600 text-white text-[13px] font-bold py-4 rounded-xl hover:bg-orange-700 transition-all active:scale-[0.98] cursor-pointer shadow-sm"
                         >
-                          <Sparkles size={18} strokeWidth={2.5} fill="white" />
-                          Get Started
+                          <UserPlus size={18} strokeWidth={2.5} />
+                          Register
                         </button>
                       </div>
                     )}
@@ -520,7 +466,7 @@ export default function Navbar({
                           <div className="mt-6 pt-6 border-t border-slate-200">
                             <button
                               onClick={handleGlobalSearchSubmit}
-                              className="w-full py-4 bg-gradient-to-r from-orange-50 to-orange-100 hover:from-orange-100 hover:to-orange-200 rounded-2xl transition-all group"
+                              className="w-full py-4 bg-slate-100 hover:bg-slate-200/70 rounded-2xl transition-all group border border-slate-200/60"
                             >
                               <div className="flex items-center justify-center gap-2">
                                 <span className="text-slate-700 font-bold text-base">

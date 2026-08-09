@@ -86,7 +86,7 @@ export function useAdminComplaints(initialConfig = {}) {
   // Realtime subscription
   useEffect(() => {
     const hostelId = selectedHostelId || null;
-    const channel = complaintsService.subscribeToComplaints(
+    const unsubscribe = complaintsService.subscribeToComplaints(
       () => {
         fetchComplaints(true, false);
         fetchStats(true);
@@ -99,9 +99,7 @@ export function useAdminComplaints(initialConfig = {}) {
     fetchComplaints(false, true);
     fetchStats(false);
 
-    return () => {
-      complaintsService.unsubscribe(channel);
-    };
+    return unsubscribe;
   }, []); // Only on mount
 
   // Fetch stats when hostel selection changes

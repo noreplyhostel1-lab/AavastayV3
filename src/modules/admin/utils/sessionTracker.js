@@ -70,6 +70,12 @@ export const recordCurrentAdminSession = async (user) => {
         if (error) {
             console.error('Failed to record session via RPC:', error);
         }
+
+        // Remember THIS device's session id locally so a realtime "session
+        // revoked" event from another device can force a logout on this device
+        if (data && data.ok && data.session_id) {
+            localStorage.setItem('admin_session_id', data.session_id);
+        }
         return data;
     } catch (err) {
         console.error('Session record error:', err);

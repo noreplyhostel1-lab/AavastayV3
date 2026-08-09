@@ -45,6 +45,7 @@ export function useWardenPreBooking() {
     const [prebookingsList, setPrebookingsList] = useState(() => cachedRecords);
     const [loadingRecords, setLoadingRecords] = useState(false);
     const [selectedBill, setSelectedBill] = useState(null);
+    const [viewLoadingId, setViewLoadingId] = useState(null);
 
     // Fetch Prebookings Records with SWR Cache update
     const fetchPrebookings = useCallback(async (showLoader = false) => {
@@ -132,11 +133,14 @@ export function useWardenPreBooking() {
     // Bill Details View Handler
     const handleViewBill = useCallback(async (bookingId) => {
         try {
+            setViewLoadingId(bookingId);
             const data = await fetchPrebookingBillDetails(bookingId);
             if (data) setSelectedBill(data);
         } catch (err) {
             console.error("RPC Error:", err);
             setToastConfig({ message: "Failed to load secure bill details.", type: "error" });
+        } finally {
+            setViewLoadingId(null);
         }
     }, []);
 
@@ -215,8 +219,8 @@ export function useWardenPreBooking() {
         setToastConfig,
         prebookingsList,
         loadingRecords,
-        selectedBill,
-        setSelectedBill,
+        selectedBill, setSelectedBill,
+        viewLoadingId, setViewLoadingId,
         handleViewBill,
         handleSubmit,
     };

@@ -51,10 +51,10 @@ export function useComplaints(selectedHostelId) {
 
     useEffect(() => {
         fetchComplaints();
-        const channel = complaintsService.subscribeToComplaints(() => {
+        const unsubscribe = complaintsService.subscribeToComplaints(() => {
             fetchComplaints(true);
         }, 'admin', selectedHostelId);
-        return () => { complaintsService.unsubscribe(channel); };
+        return unsubscribe;
     }, [fetchComplaints, selectedHostelId]);
 
     // Reset page and tab when view mode or filters change
