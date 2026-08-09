@@ -50,3 +50,6 @@ backend/.env.example
 
 zimplementation
 
+
+# Super Admin Module
+src/modules/super-admin/
