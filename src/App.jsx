@@ -95,11 +95,20 @@ const Leave            = lazy(() => import('./modules/student/pages/Leave'));
 const VisitorPass      = lazy(() => import('./modules/student/pages/VisitorPass'));
 
 // ============================================================
-// SUPER ADMIN MODULE
+// SUPER ADMIN MODULE (Safe Dynamic Import for Vercel builds)
 // ============================================================
-const MasterLogin      = lazy(() => import('./modules/super-admin/pages/MasterLogin'));
-const MasterDashboard  = lazy(() => import('./modules/super-admin/pages/MasterDashboard'));
-const MasterAdminList  = lazy(() => import('./modules/super-admin/pages/MasterAdminList'));
+const superAdminGlob = import.meta.glob('./modules/super-admin/pages/*.jsx');
+const getSuperAdminComponent = (fileName) => {
+    const key = `./modules/super-admin/pages/${fileName}.jsx`;
+    if (superAdminGlob[key]) {
+        return lazy(superAdminGlob[key]);
+    }
+    return lazy(() => Promise.resolve({ default: () => <NotFound /> }));
+};
+
+const MasterLogin      = getSuperAdminComponent('MasterLogin');
+const MasterDashboard  = getSuperAdminComponent('MasterDashboard');
+const MasterAdminList  = getSuperAdminComponent('MasterAdminList');
 
 // ============================================================
 // WARDEN MODULE 
