@@ -77,6 +77,10 @@ app.use(cors({
     // Without this, browsers hide custom response headers from fetch - the
     // frontend could never see X-Cache and would misreport Redis hits.
     exposedHeaders: ['X-Cache', 'X-Admin-Id'],
+    // Authorization triggers a CORS preflight; caching it for 24h means the
+    // browser skips the OPTIONS round trip on every subsequent request
+    // (otherwise every fetch pays a double network hop).
+    maxAge: 86400,
 }));
 app.use(express.json());
 
@@ -100,16 +104,15 @@ const requireAuth = async (req, res, next) => {
 };
 
 // Per-user sliding-window rate limit, counted in Redis (shared across
-// instances, so it is safe no matter how many Render replicas run).
-const rateLimit = (req, res, next) => {
-    const key = keyRateLimit(req.uid);
-    redis.incr(key).then(async (count) => {
-        if (count === 1) await redis.expire(key, 60);
-        if (count > Number(RATE_LIMIT_PER_MIN)) {
-            return res.status(429).json({ error: 'Too many requests. Please try again in a minute.' });
-        }
-        next();
-    }).catch(() => next());
+// instances, so it is safe no matter how many Render replicas run). Applied
+// only on cache MISSES (the DB path) - Redis hits are cheap and read-only,
+// so the hot path skips this extra Upstash round trip.
+const enforceRateLimit = async (uid) => {
+    const count = await redis.incr(keyRateLimit(uid));
+    if (count === 1) await redis.expire(keyRateLimit(uid), 60);
+    if (count > Number(RATE_LIMIT_PER_MIN)) {
+        throw Object.assign(new Error('Too many requests. Please try again in a minute.'), { status: 429 });
+    }
 };
 
 // Constant-time compare for the webhook secret (never leaks via timing).
@@ -135,7 +138,7 @@ app.get('/health', async (_req, res) => {
 // Subscription for the authenticated admin. ?refresh=1 skips the Redis read
 // and rewrites the cache (used by the frontend right after usage-changing
 // actions so counts are never stale for long).
-app.get('/api/v1/subscription/me', requireAuth, rateLimit, async (req, res) => {
+app.get('/api/v1/subscription/me', requireAuth, async (req, res) => {
     const uid = req.uid;
     const refresh = req.query.refresh === '1';
     const cacheKey = keySubscription(uid);
@@ -156,6 +159,16 @@ app.get('/api/v1/subscription/me', requireAuth, rateLimit, async (req, res) => {
                 }
                 // Corrupted payload - fall through and refetch from the DB.
             }
+        }
+
+        // Only the DB path is rate limited (Redis hits are cheap + read-only).
+        try {
+            await enforceRateLimit(uid);
+        } catch (err) {
+            if (err.status === 429) {
+                return res.status(429).json({ error: err.message });
+            }
+            throw err;
         }
 
         const { data, error } = await supabase.rpc('rpc_server_get_subscription', {

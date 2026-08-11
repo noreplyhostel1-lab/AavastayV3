@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useCallback, useEffect, useRef, useState } from 'react';
-import { getMySubscription, invalidateSubscriptionCache, planCan, planHasCapacity } from '@/services/subscriptionService';
+import { getMySubscription, getSubscriptionSnapshot, invalidateSubscriptionCache, planCan, planHasCapacity } from '@/services/subscriptionService';
 import UpgradeSubscriptionModal from '@/components/UpgradeSubscriptionModal';
 
 const SubscriptionContext = createContext({});
@@ -97,12 +97,27 @@ export const SubscriptionProvider = ({ children }) => {
     }, []);
 
     useEffect(() => {
+        // INSTANT RENDER: the sidebar lock icons and route gates must appear
+        // immediately, not after the network round trip. If the last-known
+        // plan exists (per admin, in localStorage), apply it at once...
+        let cancelled = false;
+        (async () => {
+            const snap = await getSubscriptionSnapshot();
+            if (cancelled || !snap) return;
+            setSubscription(snap);
+            setLoading(false);
+        })();
+
+        // ...then fetch the fresh plan from Redis / DB in the background. The
+        // UI updates the moment it arrives (single-flight dedupes this with
+        // any read already in progress).
         refresh();
+
+        return () => { cancelled = true; };
     }, [refresh]);
 
     const invalidate = useCallback(() => {
-        invalidateSubscriptionCache();
-        refresh({ force: true });
+        invalidateSubscriptionCache().finally(() => refresh({ force: true }));
     }, [refresh]);
 
     const can = useCallback((feature) => planCan(subscription, feature), [subscription]);

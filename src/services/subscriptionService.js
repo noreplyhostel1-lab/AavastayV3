@@ -8,18 +8,26 @@ import { supabase } from '@/services/supabase';
 // usage-changing action (student added, hostel added, announcement posted,
 // staff added, ...). Anonymous visitors get a local Uday fallback so the
 // rate-limited RPC is never fired by public marketing pages.
+//
+// INSTANT-RENDER SNAPSHOT: on reload the sidebar locks and route gates would
+// otherwise wait on the network. To keep them instant, the LAST successful
+// read is also mirrored to localStorage (per admin, 10-minute TTL). It is a
+// pure UX layer - the plan data itself always comes from Redis/DB, and the
+// snapshot is refreshed in the background the moment the app mounts.
 
 // Console tracing (multi-tenant proof): every read logs its data source in a
 // visually distinct way -
 //   [REDIS CACHE HIT]        green  - served from Upstash Redis, NO database call
 //   [RPC -> DATABASE]        blue   - backend read the database, then cached in Redis
 //   [RPC DIRECT FALLBACK]    orange - API unreachable, direct Supabase call
+//   [INSTANT SNAPSHOT]       purple - last-known plan, instant render while fresh data loads
 // The admin id + plan are logged so you can verify two admins on different
 // plans always receive their OWN data from the shared Redis.
 const LOG_STYLES = {
     REDIS: { label: 'REDIS CACHE HIT', bg: '#059669', desc: 'Served from Upstash Redis - NO database query happened' },
     'RPC-DB': { label: 'RPC -> DATABASE', bg: '#2563eb', desc: 'Fresh read from the database via the backend RPC - result is now cached in Redis' },
     RPC: { label: 'RPC DIRECT FALLBACK', bg: '#d97706', desc: 'API unavailable - read straight from Supabase database' },
+    SNAPSHOT: { label: 'INSTANT SNAPSHOT', bg: '#7c3aed', desc: 'Last-known plan from localStorage - rendered instantly, fresh data loading in background' },
 };
 
 const logSubscriptionSource = (source, userId, data, note = '') => {
@@ -78,6 +86,45 @@ const UDAY_FALLBACK = {
 
 let inflight = null; // single-flight: one network read at a time
 
+// --- Instant-render snapshot (localStorage, per admin, 10 min TTL) -----------
+const SNAPSHOT_TTL_MS = 10 * 60_000;
+const snapshotKey = (userId) => `aavastay:subscription:${userId}`;
+
+// Returns the last-known subscription for the signed-in user (or null). UX
+// only - the real enforcement lives in the DB triggers.
+export const getSubscriptionSnapshot = async () => {
+    const userId = await getUserId();
+    if (userId === 'anon') return null;
+    try {
+        const raw = localStorage.getItem(snapshotKey(userId));
+        if (!raw) return null;
+        const { data, at } = JSON.parse(raw);
+        if (!data || Date.now() - at > SNAPSHOT_TTL_MS) return null;
+        logSubscriptionSource('SNAPSHOT', userId, data);
+        return data;
+    } catch {
+        return null;
+    }
+};
+
+const writeSnapshot = (userId, data) => {
+    try {
+        localStorage.setItem(snapshotKey(userId), JSON.stringify({ data, at: Date.now() }));
+    } catch {
+        // Private mode / storage full - the snapshot is optional.
+    }
+};
+
+const clearSnapshot = async () => {
+    const userId = await getUserId();
+    if (userId === 'anon') return;
+    try {
+        localStorage.removeItem(snapshotKey(userId));
+    } catch {
+        // ignore
+    }
+};
+
 const getUserId = async () => {
     try {
         const { data: { session } } = await supabase.auth.getSession();
@@ -107,6 +154,7 @@ export const getMySubscription = async ({ force = false } = {}) => {
         try {
             const backendSub = await fetchBackendSubscription(userId, force || forceBackendRefresh);
             forceBackendRefresh = false;
+            writeSnapshot(userId, backendSub);
             return backendSub;
         } catch (backendErr) {
             if (API_BASE) console.warn('Subscription API unavailable, using direct RPC:', backendErr?.message);
@@ -117,6 +165,7 @@ export const getMySubscription = async ({ force = false } = {}) => {
         if (error) throw error;
 
         logSubscriptionSource('RPC', userId, data);
+        writeSnapshot(userId, data);
         return data;
     })();
 
@@ -150,9 +199,10 @@ const fetchBackendSubscription = async (userId, refresh) => {
     return data;
 };
 
-export const invalidateSubscriptionCache = () => {
-    // No client cache to drop - just make the next read skip the backend's
-    // Redis cache (fresh data from the database).
+export const invalidateSubscriptionCache = async () => {
+    // Drop the instant-render snapshot and make the next read skip the
+    // backend's Redis cache (fresh data from the database).
+    await clearSnapshot();
     forceBackendRefresh = true;
 };
 
