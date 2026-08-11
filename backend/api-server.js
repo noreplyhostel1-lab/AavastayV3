@@ -144,14 +144,17 @@ app.get('/api/v1/subscription/me', requireAuth, rateLimit, async (req, res) => {
         if (!refresh) {
             const cached = await redis.get(cacheKey);
             if (cached) {
-                try {
+                // @upstash/redis auto-deserializes JSON, so `cached` is
+                // already a JS object (not a string). Handle both cases
+                // defensively in case behaviour ever changes.
+                const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
+                if (parsed && typeof parsed === 'object') {
                     res.set('X-Cache', 'HIT');
                     res.set('X-Admin-Id', uid);
                     console.log(`[API] GET /me uid=${uid} cache=HIT (Redis, TTL ${CACHE_TTL_SECONDS}s)`);
-                    return res.json(JSON.parse(cached));
-                } catch {
-                    // Corrupted payload - fall through and refetch from the DB.
+                    return res.json(parsed);
                 }
+                // Corrupted payload - fall through and refetch from the DB.
             }
         }
 
@@ -161,7 +164,10 @@ app.get('/api/v1/subscription/me', requireAuth, rateLimit, async (req, res) => {
         if (error) throw new Error(error.message);
         if (!data?.ok) throw new Error(data?.error || 'Subscription lookup failed.');
 
-        await redis.setex(cacheKey, Number(CACHE_TTL_SECONDS), JSON.stringify(data));
+        // @upstash/redis accepts objects directly (serialises internally).
+        // Storing the object (not a pre-stringified string) keeps the read
+        // path consistent - redis.get() returns the same object shape.
+        await redis.setex(cacheKey, Number(CACHE_TTL_SECONDS), data);
 
         // Track which admin ids are on which plan, so a plan change can
         // invalidate every affected admin in one shot. TTL-bounded (1 day) so
