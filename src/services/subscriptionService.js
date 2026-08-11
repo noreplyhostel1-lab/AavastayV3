@@ -12,6 +12,38 @@ import { supabase } from '@/services/supabase';
 
 const CACHE_TTL_MS = 60_000;
 
+// Console tracing (multi-tenant proof): every read logs its data source in a
+// visually distinct way -
+//   [REDIS CACHE HIT]        green  - served from Upstash Redis, NO database call
+//   [RPC -> DATABASE]        blue   - backend read the database, then cached in Redis
+//   [RPC DIRECT FALLBACK]    orange - API unreachable, direct Supabase call
+//   [CLIENT MEMORY CACHE]    purple - 60s browser cache, no network
+// The admin id + plan are logged so you can verify two admins on different
+// plans always receive their OWN data from the shared Redis.
+const LOG_STYLES = {
+    REDIS: { label: 'REDIS CACHE HIT', bg: '#059669', desc: 'Served from Upstash Redis - NO database query happened' },
+    'RPC-DB': { label: 'RPC -> DATABASE', bg: '#2563eb', desc: 'Fresh read from the database via the backend RPC - result is now cached in Redis' },
+    RPC: { label: 'RPC DIRECT FALLBACK', bg: '#d97706', desc: 'API unavailable - read straight from Supabase database' },
+    MEMORY: { label: 'CLIENT MEMORY CACHE', bg: '#7c3aed', desc: '60-second browser cache - no network call made' },
+};
+
+const logSubscriptionSource = (source, userId, data, note = '') => {
+    const s = LOG_STYLES[source] ?? { label: source, bg: '#334155', desc: '' };
+    const plan = data?.plan?.code ?? 'no-plan';
+    const limits = data?.plan?.limits;
+    const limitsText = limits
+        ? `hostels: ${limits.max_hostels} | students: ${limits.max_students} | announcements: ${limits.max_announcements} | staff: ${limits.max_staff}`
+        : 'unlimited (master admin) / no plan limits';
+    const title = `[${s.label}] plan=${plan} admin=${userId}`;
+    console.groupCollapsed(`%c${title}`, `background:${s.bg};color:#fff;font-weight:bold;padding:2px 10px;border-radius:3px;`, );
+    console.log(`%c${s.label}`, `color:${s.bg};font-weight:bold;`);
+    console.log('Admin ID  :', userId);
+    console.log('Plan      :', plan);
+    console.log('Limits    :', limitsText);
+    console.log('Detail    :', s.desc, note);
+    console.groupEnd();
+};
+
 // Optional backend API (backend/api-server.js, Upstash Redis-backed). When
 // VITE_API_BASE_URL is set, subscription reads go: memory cache -> backend
 // API (5-min shared Redis cache, instant DB-trigger invalidation) -> direct
@@ -52,6 +84,8 @@ const UDAY_FALLBACK = {
 let cache = null;
 let cacheUserId = null;
 let cacheExpiresAt = 0;
+let inflight = null;          // single-flight: one network read at a time
+let memoryHitLogged = false;  // log CLIENT MEMORY CACHE only once per payload
 
 const getUserId = async () => {
     try {
@@ -65,7 +99,13 @@ const getUserId = async () => {
 export const getMySubscription = async ({ force = false } = {}) => {
     const userId = await getUserId();
 
+    if (userId !== cacheUserId) memoryHitLogged = false;
+
     if (!force && cache && cacheUserId === userId && cacheExpiresAt > Date.now()) {
+        if (!memoryHitLogged) {
+            memoryHitLogged = true;
+            logSubscriptionSource('MEMORY', userId, cache);
+        }
         return cache;
     }
 
@@ -73,31 +113,51 @@ export const getMySubscription = async ({ force = false } = {}) => {
         cache = UDAY_FALLBACK;
         cacheUserId = userId;
         cacheExpiresAt = Date.now() + CACHE_TTL_MS;
+        memoryHitLogged = false;
         return cache;
     }
 
-    // Backend API first (shared Redis cache across devices/instances). The
-    // user id in the cache key comes from the verified JWT server-side - the
-    // client never tells the backend who to look up.
-    try {
-        const backendSub = await fetchBackendSubscription(userId, force || forceBackendRefresh);
-        cache = backendSub;
-        cacheUserId = userId;
-        cacheExpiresAt = Date.now() + CACHE_TTL_MS;
-        forceBackendRefresh = false;
-        return backendSub;
-    } catch (backendErr) {
-        if (API_BASE) console.warn('Subscription API unavailable, using direct RPC:', backendErr?.message);
-        // Fall through to the direct RPC (unchanged behavior).
+    // Single-flight: when many components mount at once, only one network
+    // read is started and everyone shares its result.
+    if (inflight && inflight.userId === userId && !force) {
+        return inflight.promise;
     }
 
-    const { data, error } = await supabase.rpc('rpc_get_my_subscription');
-    if (error) throw error;
+    const read = (async () => {
+        // Backend API first (shared Redis cache across devices/instances). The
+        // user id in the cache key comes from the verified JWT server-side - the
+        // client never tells the backend who to look up.
+        try {
+            const backendSub = await fetchBackendSubscription(userId, force || forceBackendRefresh);
+            cache = backendSub;
+            cacheUserId = userId;
+            cacheExpiresAt = Date.now() + CACHE_TTL_MS;
+            forceBackendRefresh = false;
+            memoryHitLogged = false;
+            return backendSub;
+        } catch (backendErr) {
+            if (API_BASE) console.warn('Subscription API unavailable, using direct RPC:', backendErr?.message);
+            // Fall through to the direct RPC (unchanged behavior).
+        }
 
-    cache = data;
-    cacheUserId = userId;
-    cacheExpiresAt = Date.now() + CACHE_TTL_MS;
-    return data;
+        const { data, error } = await supabase.rpc('rpc_get_my_subscription');
+        if (error) throw error;
+
+        logSubscriptionSource('RPC', userId, data);
+
+        cache = data;
+        cacheUserId = userId;
+        cacheExpiresAt = Date.now() + CACHE_TTL_MS;
+        memoryHitLogged = false;
+        return data;
+    })();
+
+    inflight = { userId, promise: read };
+    try {
+        return await read;
+    } finally {
+        if (inflight?.promise === read) inflight = null;
+    }
 };
 
 // Calls the backend API. `refresh` (=1) skips its Redis read so usage counts
@@ -116,12 +176,16 @@ const fetchBackendSubscription = async (userId, refresh) => {
         const json = await res.json().catch(() => null);
         throw new Error(json?.error || `API error ${res.status}`);
     }
-    return res.json();
+    const data = await res.json();
+    const fromRedis = res.headers.get('x-cache') === 'HIT';
+    logSubscriptionSource(fromRedis ? 'REDIS' : 'RPC-DB', userId, data);
+    return data;
 };
 
 export const invalidateSubscriptionCache = () => {
     cache = null;
     cacheExpiresAt = 0;
+    memoryHitLogged = false;
     forceBackendRefresh = true; // next read also bypasses the backend's Redis
 };
 

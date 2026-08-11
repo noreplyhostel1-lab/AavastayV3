@@ -140,7 +140,16 @@ app.get('/api/v1/subscription/me', requireAuth, rateLimit, async (req, res) => {
     try {
         if (!refresh) {
             const cached = await redis.get(cacheKey);
-            if (cached) return res.json(cached);
+            if (cached) {
+                try {
+                    res.set('X-Cache', 'HIT');
+                    res.set('X-Admin-Id', uid);
+                    console.log(`[API] GET /me uid=${uid} cache=HIT (Redis, TTL ${CACHE_TTL_SECONDS}s)`);
+                    return res.json(JSON.parse(cached));
+                } catch {
+                    // Corrupted payload - fall through and refetch from the DB.
+                }
+            }
         }
 
         const { data, error } = await supabase.rpc('rpc_server_get_subscription', {
@@ -159,6 +168,9 @@ app.get('/api/v1/subscription/me', requireAuth, rateLimit, async (req, res) => {
             await redis.expire(keyPlanMembers(data.plan.id), 86400);
         }
 
+        res.set('X-Cache', 'MISS');
+        res.set('X-Admin-Id', uid);
+        console.log(`[API] GET /me uid=${uid} cache=MISS (RPC -> Supabase DB, cached ${CACHE_TTL_SECONDS}s)`);
         res.json(data);
     } catch (err) {
         res.status(502).json({ error: `Upstream failure: ${err.message}` });
@@ -185,6 +197,7 @@ app.post('/api/v1/subscription/cache/invalidate', (req, res) => {
             }
             deleted.push(keyPlanMembers(planId));
             const result = await redis.del(...deleted.filter(Boolean));
+            console.log(`[INV] plan_id=${planId} admins_affected=${ids.length} keys_deleted=${result}`);
             res.json({ ok: true, deleted: result });
         }).catch((err) => {
             res.status(502).json({ error: err.message });
@@ -195,6 +208,7 @@ app.post('/api/v1/subscription/cache/invalidate', (req, res) => {
     if (deleted.length === 0) return res.status(400).json({ error: 'admin_id or plan_id required.' });
 
     redis.del(...deleted).then((result) => {
+        console.log(`[INV] admin_id=${adminId} keys_deleted=${result}`);
         res.json({ ok: true, deleted: result });
     }).catch((err) => {
         res.status(502).json({ error: err.message });
