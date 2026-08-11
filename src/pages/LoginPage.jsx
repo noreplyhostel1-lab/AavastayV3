@@ -3,10 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Mail, Lock, LogIn, ArrowRight, Loader2, UserX } from 'lucide-react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { supabase } from '@/services/supabase';
-import { setGlobalBlocked } from '@/hooks/subscriptionBlockStore';
-import { setAdminAccountHeld } from '@/hooks/adminAccountHoldStore';
+import { cachedRpc } from '@/services/cachedRpc';
 import Navbar from '../components/Navbar';
-import Footer from '../components/Footer';
 import Seo from '../seo/Seo';
 import { getLoginPageSchema } from '../seo/schemas';
 
@@ -67,7 +65,6 @@ export default function LoginPage({ loginType: propLoginType }) {
 
     // If user is already logged in, redirect based on role
     useEffect(() => {
-        // First: Parse any OAuth error from the URL (both ?query and #hash)
         const parseOAuthErrors = () => {
             const searchParams = new URLSearchParams(window.location.search);
             const hashParams = new URLSearchParams(window.location.hash.replace('#', ''));
@@ -76,7 +73,6 @@ export default function LoginPage({ loginType: propLoginType }) {
             const errorType = searchParams.get('error') || hashParams.get('error');
 
             if (errorType || errorDesc) {
-                // Friendly user message based on the raw OAuth error
                 let friendlyMsg = 'Google sign-in failed. Please try again.';
                 if (errorDesc?.includes('exchange')) {
                     friendlyMsg = 'Google authentication setup error. Please contact support or try email login.';
@@ -84,8 +80,6 @@ export default function LoginPage({ loginType: propLoginType }) {
                     friendlyMsg = decodeURIComponent(errorDesc.replace(/\+/g, ' '));
                 }
                 setError(friendlyMsg);
-
-                // Clean the URL so the error params don't persist on refresh
                 window.history.replaceState({}, document.title, window.location.pathname);
             }
         };
@@ -96,10 +90,9 @@ export default function LoginPage({ loginType: propLoginType }) {
             try {
                 if (!currentSession) return;
 
-                // Parallel pre-flight registration check & role fetch
                 const [{ data: isRegistered, error: regCheckErr }, { data: role }] = await Promise.all([
                     supabase.rpc('rpc_is_fully_registered'),
-                    supabase.rpc('get_my_role')
+                    cachedRpc('get_my_role')
                 ]);
 
                 if (!regCheckErr && isRegistered === false) {
@@ -107,37 +100,6 @@ export default function LoginPage({ loginType: propLoginType }) {
                     setError('The user does not exist in the database. Please register first.');
                     setCheckingSession(false);
                     return;
-                }
-
-                // Blocked tenants/staff never get redirected to their portal -
-                // the "Login Unavailable" modal shows right here instead.
-                if (role !== 'admin' && role !== 'master_admin') {
-                    try {
-                        const { data: subStatus } = await supabase.rpc('check_subscription_status');
-                        if (subStatus && subStatus.blocked) {
-                            setGlobalBlocked(true);
-                            setCheckingSession(false);
-                            return;
-                        }
-                    } catch (err) {
-                        // Fall through to the normal role redirect
-                    }
-                }
-
-                // Held admin accounts never redirect to the dashboard - the
-                // "Account On Hold" modal gates the login page instead.
-                // Master admin account is exempt (self-lockout guard).
-                if (role === 'admin' || role === 'master_admin') {
-                    try {
-                        const { data: subStatus } = await supabase.rpc('check_subscription_status');
-                        if (subStatus && subStatus.type === 'admin_account_hold' && currentSession.user.email !== 'hostelhub312@gmail.com') {
-                            setAdminAccountHeld(true);
-                            setCheckingSession(false);
-                            return;
-                        }
-                    } catch (err) {
-                        // Fall through to the normal role redirect
-                    }
                 }
 
                 if (role === 'admin' || role === 'master_admin') {
@@ -161,7 +123,6 @@ export default function LoginPage({ loginType: propLoginType }) {
             setCheckingSession(false);
         };
 
-        // 1. Initial check (if session is already in local storage)
         supabase.auth.getSession().then(({ data: { session } }) => {
             if (session) {
                 checkSessionAndRedirect(session);
@@ -170,7 +131,6 @@ export default function LoginPage({ loginType: propLoginType }) {
             }
         });
 
-        // 2. Real-time listener for OAuth Redirect completion (Very important for Google Login)
         const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
             if (event === 'SIGNED_IN' && session) {
                 checkSessionAndRedirect(session);
@@ -193,7 +153,6 @@ export default function LoginPage({ loginType: propLoginType }) {
                 }
             });
             if (authError) throw authError;
-            // No need to set loading(false) upon success because the page will redirect to Google
         } catch (err) {
             setError(err.message || 'Failed to initialize Google Login.');
             setLoading(false);
@@ -212,7 +171,6 @@ export default function LoginPage({ loginType: propLoginType }) {
         setError(null);
 
         try {
-            // Step 1: Authenticate with Supabase Auth
             const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
                 email: email.trim(),
                 password,
@@ -220,13 +178,11 @@ export default function LoginPage({ loginType: propLoginType }) {
 
             if (authError) throw authError;
 
-            // Clear any previous temporary password reminder dismissal so modal pops up immediately on login if temp password
             localStorage.removeItem('temp_password_reminder_dismissed_at');
 
-            // Step 2 & 3: Ensure user is fully registered & fetch role in parallel
             const [{ data: isRegistered, error: regError }, { data: role, error: roleError }] = await Promise.all([
                 supabase.rpc('rpc_is_fully_registered'),
-                supabase.rpc('get_my_role')
+                cachedRpc('get_my_role')
             ]);
 
             if (regError) {
@@ -235,7 +191,6 @@ export default function LoginPage({ loginType: propLoginType }) {
             }
 
             if (isRegistered === false) {
-                // Instantly block and drop session
                 await supabase.auth.signOut();
                 throw new Error('The user does not exist in the database. Please register first.');
             }
@@ -250,41 +205,10 @@ export default function LoginPage({ loginType: propLoginType }) {
                 throw new Error('No profile found for this account. Please contact support.');
             }
 
-            // Reset rate limiter on successful authentication
             setFailedAttempts(0);
             setLockoutUntil(null);
 
-            // Step 4: Route based on role. Blocked tenants/staff stay right
-            // here on the login page - the block modal shows instead of the
-            // dashboard redirect.
             const safeRole = role.toLowerCase();
-            if (safeRole !== 'admin' && safeRole !== 'master_admin') {
-                try {
-                    const { data: subStatus } = await supabase.rpc('check_subscription_status');
-                    if (subStatus && subStatus.blocked) {
-                        setGlobalBlocked(true);
-                        return;
-                    }
-                } catch (err) {
-                    // Fall through to the normal role redirect
-                }
-            }
-
-            // Held admin accounts are gated by the "Account On Hold" modal
-            // instead of the dashboard redirect. Master account is exempt.
-            if (safeRole === 'admin' || safeRole === 'master_admin') {
-                try {
-                    const { data: subStatus } = await supabase.rpc('check_subscription_status');
-                    if (subStatus && subStatus.type === 'admin_account_hold' && email.trim() !== 'hostelhub312@gmail.com') {
-                        await supabase.auth.signOut();
-                        setAdminAccountHeld(true);
-                        return;
-                    }
-                } catch (err) {
-                    // Fall through to the normal role redirect
-                }
-            }
-
             if (safeRole === 'admin' || safeRole === 'master_admin') {
                 navigate('/admin', { replace: true });
             } else if (safeRole === 'tenant') {
@@ -312,7 +236,6 @@ export default function LoginPage({ loginType: propLoginType }) {
         }
     };
 
-    // Show nothing while checking existing session
     if (checkingSession) {
         return (
             <div className="min-h-screen bg-slate-50 flex items-center justify-center">
@@ -324,7 +247,7 @@ export default function LoginPage({ loginType: propLoginType }) {
     const isGhostError = error === 'The user does not exist in the database. Please register first.';
 
     return (
-        <div className="flex flex-col min-h-screen bg-slate-50 font-body selection:bg-orange-100 selection:text-orange-600">
+        <div className="flex flex-col min-h-screen bg-slate-50 font-sans selection:bg-slate-200 selection:text-slate-900">
             <Seo
                 title={pageSeo.title}
                 description={pageSeo.description}
@@ -337,7 +260,7 @@ export default function LoginPage({ loginType: propLoginType }) {
             {/* Unregistered Ghost User Modal */}
             <AnimatePresence>
                 {isGhostError && (
-                    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
+                    <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
                         <motion.div
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
@@ -349,32 +272,30 @@ export default function LoginPage({ loginType: propLoginType }) {
                             initial={{ opacity: 0, scale: 0.95, y: 20 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                            className="relative w-full max-w-md bg-white rounded-[2rem] shadow-2xl p-6 sm:p-8 text-center overflow-hidden z-10"
+                            className="relative w-full max-w-sm bg-white rounded-3xl shadow-xl p-6 text-center z-10"
                         >
-                            <div className="absolute top-0 left-0 w-full h-2 bg-rose-500" />
-
-                            <div className="w-20 h-20 bg-rose-50 rounded-full flex items-center justify-center mx-auto mb-6 shadow-inner border border-rose-100">
-                                <UserX size={36} className="text-rose-500" />
+                            <div className="w-16 h-16 bg-rose-50 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-rose-100">
+                                <UserX size={28} className="text-rose-500" />
                             </div>
 
-                            <h3 className="text-2xl font-[1000] text-slate-900 tracking-tight mb-3">
+                            <h3 className="text-xl font-bold text-slate-900 mb-2">
                                 Account Not Found
                             </h3>
 
-                            <p className="text-slate-500 font-medium text-sm leading-relaxed mb-8 px-2">
-                                We couldn't find any user registered with this email address. Please initiate the formal registration process to join Aavastay.
+                            <p className="text-slate-500 font-medium text-sm leading-relaxed mb-6">
+                                We couldn't find any user registered with this email. Please register to join Aavastay.
                             </p>
 
-                            <div className="space-y-3">
+                            <div className="space-y-2">
                                 <button
                                     onClick={() => navigate('/tenant-registration')}
-                                    className="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3.5 px-6 rounded-2xl transition-all shadow-lg shadow-orange-600/30 active:scale-[0.98]"
+                                    className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3 px-4 rounded-xl transition-all"
                                 >
                                     Register as Tenant
                                 </button>
                                 <button
                                     onClick={() => setError(null)}
-                                    className="w-full bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 font-bold py-3.5 px-6 rounded-2xl transition-all active:scale-[0.98]"
+                                    className="w-full bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 font-bold py-3 px-4 rounded-xl transition-all"
                                 >
                                     Try a different account
                                 </button>
@@ -395,20 +316,21 @@ export default function LoginPage({ loginType: propLoginType }) {
                 searchResults={[]}
             />
 
-            <main className="flex-grow flex items-center justify-center p-4 relative pt-24 sm:pt-32 pb-16">
+            <main className="flex-grow flex items-center justify-center px-4 sm:px-6 relative pt-20 pb-10">
                 <motion.div
-                    initial={{ opacity: 0, y: 20 }}
+                    initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.5, ease: 'easeOut' }}
-                    className="w-full max-w-md relative z-10"
+                    transition={{ duration: 0.4 }}
+                    className="w-full max-w-[380px]"
                 >
-                    <div className="bg-white rounded-[2rem] border border-slate-200 p-8 sm:p-10 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.05)]">
-                        <div className="mb-8 text-center">
-                            <div className="w-16 h-16 bg-orange-100 rounded-2xl flex items-center justify-center mx-auto mb-6">
-                                <LogIn size={28} className="text-orange-600" />
+                    <div className="bg-white rounded-[2rem] border border-slate-200 p-6 sm:p-8 shadow-sm">
+                        
+                        <div className="mb-6 text-center">
+                            <div className="w-12 h-12 bg-slate-100 rounded-xl flex items-center justify-center mx-auto mb-4 border border-slate-200">
+                                <LogIn size={22} className="text-slate-700" strokeWidth={2} />
                             </div>
-                            <h1 className="text-3xl font-[1000] text-slate-900 tracking-tight mb-2">Welcome Back</h1>
-                            <p className="text-slate-500 font-medium text-sm">Please sign in to continue</p>
+                            <h1 className="text-2xl font-bold text-slate-900 mb-1">Welcome Back</h1>
+                            <p className="text-slate-500 font-medium text-sm">Sign in to your account</p>
                         </div>
 
                         {/* Google Login Button */}
@@ -416,10 +338,10 @@ export default function LoginPage({ loginType: propLoginType }) {
                             onClick={handleGoogleLogin}
                             disabled={loading}
                             type="button"
-                            className="w-full flex items-center justify-center gap-3 bg-white border-2 border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-bold py-3.5 px-6 rounded-2xl transition-all active:scale-[0.98] disabled:opacity-70 disabled:active:scale-100 mb-6 shadow-sm"
+                            className="w-full flex items-center justify-center gap-2 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold py-3 px-4 rounded-xl transition-colors disabled:opacity-70 mb-5"
                         >
                             {loading ? (
-                                <Loader2 size={20} className="animate-spin text-slate-400" />
+                                <Loader2 size={18} className="animate-spin text-slate-400" />
                             ) : (
                                 <>
                                     <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -433,54 +355,54 @@ export default function LoginPage({ loginType: propLoginType }) {
                             )}
                         </button>
 
-                        <div className="relative mb-6">
+                        <div className="relative mb-5">
                             <div className="absolute inset-0 flex items-center">
-                                <div className="w-full border-t border-slate-200"></div>
+                                <div className="w-full border-t border-slate-100"></div>
                             </div>
-                            <div className="relative flex justify-center text-xs">
-                                <span className="bg-white px-4 font-bold tracking-widest uppercase text-slate-400">
+                            <div className="relative flex justify-center text-[10px]">
+                                <span className="bg-white px-3 font-semibold tracking-wider uppercase text-slate-400">
                                     Or sign in with email
                                 </span>
                             </div>
                         </div>
 
-                        <form onSubmit={handleLogin} className="space-y-5">
+                        <form onSubmit={handleLogin} className="space-y-4">
                             <div className="space-y-1.5">
-                                <label className="text-[11px] font-bold text-slate-400 uppercase tracking-widest ml-1">Email Address</label>
+                                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider ml-1">Email Address</label>
                                 <div className="relative group">
-                                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400 group-focus-within:text-orange-600 transition-colors">
-                                        <Mail size={18} />
+                                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 group-focus-within:text-slate-900 transition-colors">
+                                        <Mail size={16} />
                                     </div>
                                     <input
                                         type="email"
                                         required
                                         value={email}
                                         onChange={(e) => setEmail(e.target.value)}
-                                        className="w-full bg-slate-50 border border-slate-200 rounded-2xl py-4 pl-12 pr-4 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all font-medium"
+                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition-all"
                                         placeholder="you@example.com"
                                     />
                                 </div>
                             </div>
 
                             <div className="space-y-1.5">
-                                <label className="text-[11px] font-bold text-slate-400 uppercase tracking-widest ml-1">Password</label>
+                                <div className="flex justify-between items-center px-1">
+                                    <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Password</label>
+                                    <Link to="/forgot-password" className="text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition-colors">
+                                        Forgot?
+                                    </Link>
+                                </div>
                                 <div className="relative group">
-                                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400 group-focus-within:text-orange-600 transition-colors">
-                                        <Lock size={18} />
+                                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 group-focus-within:text-slate-900 transition-colors">
+                                        <Lock size={16} />
                                     </div>
                                     <input
                                         type="password"
                                         required
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}
-                                        className="w-full bg-slate-50 border border-slate-200 rounded-2xl py-4 pl-12 pr-4 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all font-medium"
+                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition-all"
                                         placeholder="••••••••"
                                     />
-                                </div>
-                                <div className="flex justify-end mt-2">
-                                    <Link to="/forgot-password" className="text-[11px] font-bold text-orange-600 hover:text-orange-700 transition-colors tracking-wide">
-                                        Forgot Password?
-                                    </Link>
                                 </div>
                             </div>
 
@@ -492,35 +414,45 @@ export default function LoginPage({ loginType: propLoginType }) {
                                         exit={{ opacity: 0, height: 0 }}
                                         className="overflow-hidden"
                                     >
-                                        <div className="bg-red-50 border border-red-100 text-red-600 text-sm p-4 rounded-2xl mt-4 font-semibold text-center">
+                                        <div className="bg-red-50 text-red-600 text-xs p-3 rounded-lg mt-3 font-medium text-center border border-red-100">
                                             {error}
                                         </div>
                                     </motion.div>
                                 )}
                             </AnimatePresence>
 
-                            <div className="pt-4">
+                            <div className="pt-2">
                                 <button
                                     type="submit"
                                     disabled={loading}
-                                    className="w-full flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 text-white font-bold py-4 px-6 rounded-2xl shadow-lg shadow-orange-600/20 transition-all active:scale-[0.98] disabled:opacity-70 disabled:active:scale-100"
+                                    className="w-full flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 px-4 rounded-xl transition-colors disabled:opacity-70 group text-sm"
                                 >
                                     {loading ? (
-                                        <Loader2 size={20} className="animate-spin" />
+                                        <Loader2 size={18} className="animate-spin" />
                                     ) : (
                                         <>
                                             Sign In
-                                            <ArrowRight size={18} />
+                                            <ArrowRight size={16} className="group-hover:translate-x-0.5 transition-transform" />
                                         </>
                                     )}
                                 </button>
                             </div>
                         </form>
+
+                        <div className="mt-6 text-center">
+                            <p className="text-[13px] font-medium text-slate-500">
+                                Don't have an account?{' '}
+                                <button 
+                                    onClick={() => navigate('/register')}
+                                    className="text-slate-900 font-semibold hover:underline"
+                                >
+                                    Sign up now
+                                </button>
+                            </p>
+                        </div>
                     </div>
                 </motion.div>
             </main>
-
-            <Footer />
         </div>
     );
 }

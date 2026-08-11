@@ -2,8 +2,11 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { adminRegisterTenant, getHostelDetails } from '@/services/onboardingService';
 import { TENANT_ONBOARDING_STEPS } from '../constants/tenantConstants';
 import { validateTenantStep, sanitizeTenantInput } from '../utils/tenantUtils';
+import { useSubscription } from '@/context/SubscriptionContext';
+import { handlePlanLimitError } from '@/services/subscriptionService';
 
 export function useAddTenantForm(hostels) {
+    const { subscription, hasCapacity, requestUpgrade, invalidate } = useSubscription();
     const [currentStep, setCurrentStep] = useState(0);
     const [showAavaModal, setShowAavaModal] = useState(true);
     const [enlargedImage, setEnlargedImage] = useState(null);
@@ -122,6 +125,10 @@ export function useAddTenantForm(hostels) {
     }, []);
 
     const handleFinalSubmit = useCallback(async () => {
+        if (!hasCapacity('students')) {
+            requestUpgrade('students');
+            return;
+        }
         setIsSubmitting(true);
         setSubmitError('');
         try {
@@ -140,16 +147,18 @@ export function useAddTenantForm(hostels) {
                 shiftingDate
             });
 
+            invalidate();
             setSubmitSuccess(`Registration Complete! Official Stay ID: ${data.stay?.local_tenant_id}`);
             setTimeout(() => {
                 window.location.href = '/admin';
             }, 4000);
         } catch (err) {
+            if (handlePlanLimitError(err, requestUpgrade)) return;
             setSubmitError(err.message || 'An unknown error occurred during registration.');
         } finally {
             setIsSubmitting(false);
         }
-    }, [formData, selectedHostelId, selectedRoomId, calculatedRent, shiftingDate]);
+    }, [formData, selectedHostelId, selectedRoomId, calculatedRent, shiftingDate, hasCapacity, requestUpgrade, invalidate]);
 
     return {
         currentStep,

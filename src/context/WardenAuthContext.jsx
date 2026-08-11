@@ -1,9 +1,9 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '@/services/supabase';
+import { cachedRpc } from '@/services/cachedRpc';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { unregisterPushSubscription } from '@/hooks/usePushNotifications';
-import { useSubscriptionGuard } from '@/hooks/useSubscriptionGuard';
 
 const WardenAuthContext = createContext({});
 
@@ -11,6 +11,7 @@ export const WardenAuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [wardenData, setWardenData] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [appAccessBlocked, setAppAccessBlocked] = useState(false);
 
     const navigate = useNavigate();
     const location = useLocation();
@@ -40,7 +41,7 @@ export const WardenAuthProvider = ({ children }) => {
 
                 // 2. Fetch Warden Specific Data from staff_records using RPC
                 if (isWardenRoute) {
-                    const { data: role } = await supabase.rpc('get_my_role');
+                    const { data: role } = await cachedRpc('get_my_role');
                     if (role) {
                         const r = role.toLowerCase();
                         if (r === 'security') {
@@ -58,6 +59,15 @@ export const WardenAuthProvider = ({ children }) => {
                             if (mounted) setLoading(false);
                             return;
                         }
+                    }
+
+                    // Staff app plan gate: wardens of admins whose plan lacks
+                    // the staff_management feature are blocked from the app.
+                    const { data: accessRes } = await supabase.rpc('rpc_check_staff_app_access');
+                    if (accessRes && accessRes.allowed === false && accessRes.reason !== 'no_staff_profile') {
+                        if (mounted) setAppAccessBlocked(true);
+                        if (mounted) setLoading(false);
+                        return;
                     }
 
                     const { data: rpcData, error: rpcError } = await supabase.rpc('get_my_staff_profile');
@@ -97,10 +107,14 @@ export const WardenAuthProvider = ({ children }) => {
                 if (mounted) {
                     setUser(null);
                     setWardenData(null);
+                    setAppAccessBlocked(false);
                 }
                 if (isWardenRoute) navigate('/login', { replace: true });
             } else if (event === 'SIGNED_IN' && session) {
-                if (isWardenRoute) initializeAuth();
+                if (isWardenRoute) {
+                    if (mounted) setAppAccessBlocked(false);
+                    initializeAuth();
+                }
             }
         });
 
@@ -193,10 +207,34 @@ export const WardenAuthProvider = ({ children }) => {
     // Calculate if warden has cash access systematically across ANY of their hostels
     const hasCashAccess = wardenData?.hostels?.some(h => h.can_collect_payments === true) || false;
 
-    // SUBSCRIPTION BLOCK GUARD: backend-validated check on login + realtime
-    // instant logout when the master admin blocks one of their hostels
-    const guardHostelIds = wardenData?.hostels?.map(h => h.id) || (wardenData?.hostel_id ? [wardenData.hostel_id] : []);
-    const blockedBySubscription = useSubscriptionGuard({ hostelIds: guardHostelIds });
+    // App-access gate: the staff member's admin is on a plan that does not
+    // include staff access. Surface the "ask your property owner" message.
+    if (appAccessBlocked) {
+        return (
+            <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
+                <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-100 p-8 text-center">
+                    <div className="w-16 h-16 mx-auto mb-5 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center ring-8 ring-orange-50">
+                        <svg xmlns="http://www.w3.org/2000/svg" className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                        </svg>
+                    </div>
+                    <h1 className="text-xl font-bold text-slate-900 mb-2 tracking-tight">Staff App Not Activated</h1>
+                    <p className="text-sm text-slate-500 leading-relaxed mb-6">
+                        We are unable to grant you access to the staff app right now.
+                        Please contact your property owner and ask them to upgrade to a paid plan
+                        (Vistaar or Vikas) to activate staff access.
+                    </p>
+                    <button
+                        type="button"
+                        onClick={logout}
+                        className="px-6 py-2.5 rounded-xl font-bold text-sm text-white bg-slate-900 hover:bg-slate-800 shadow-lg transition-all hover:-translate-y-0.5 cursor-pointer"
+                    >
+                        Sign Out
+                    </button>
+                </div>
+            </div>
+        );
+    }
 
     if (loading && isWardenRoute && !wardenData) {
         return (

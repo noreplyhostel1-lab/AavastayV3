@@ -5,11 +5,17 @@
   "type": "module",
   "scripts": {
     "start": "node mqtt-worker.js",
-    "dev": "node mqtt-worker.js"
+    "dev": "node mqtt-worker.js",
+    "api": "node api-server.js",
+    "api:dev": "node api-server.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.43.0",
+    "@upstash/redis": "^1.38.2",
+    "cors": "^2.8.6",
     "dotenv": "^16.4.5",
+    "express": "^5.2.1",
+    "jose": "^6.2.8",
     "mqtt": "^5.10.0",
     "ws": "^8.18.0"
   },

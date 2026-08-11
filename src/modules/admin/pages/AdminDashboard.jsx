@@ -13,7 +13,7 @@ import {
     AlertCircle, Briefcase, TrendingUp, TrendingDown,
     Calendar, CheckCircle, Clock, FileText, ChevronRight,
     PieChart, BarChart3, Settings, ShieldAlert, Phone,
-    Building2, Wrench, Wallet, Zap, Target, RefreshCw, Plus, Timer
+    Building2, Wrench, Wallet, Zap, Target, RefreshCw, Plus, Lock, Timer
 } from 'lucide-react';
 import { 
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
@@ -24,6 +24,7 @@ import FloorManagementTab from '../components/FloorManagementTab';
 import RoomManagementTab from '../components/RoomManagementTab';
 import RentManagementTab from '../components/RentManagementTab';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
+import { useSubscription } from '@/context/SubscriptionContext';
 import AdminActionFab from '../components/AdminActionFab';
 import QRScannerModal from '../components/QRScannerModal';
 import GiveAdvanceModal from '../components/GiveAdvanceModal';
@@ -106,7 +107,9 @@ const SkeletonChart = ({ className = '' }) => (
 
 export default function AdminDashboard() {
     const navigate = useNavigate();
-    const { userName, isAdminBlocked, expiredHostels, logout } = useAdminAuth();
+    const { userName, logout } = useAdminAuth();
+    const { can, requestUpgrade } = useSubscription();
+    const isFinancialLocked = !can('financial_controls');
 
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);    const [isScannerOpen, setIsScannerOpen] = useState(false);
     const [isAdvanceModalOpen, setIsAdvanceModalOpen] = useState(false);
@@ -445,68 +448,7 @@ export default function AdminDashboard() {
                 <AdminNavbar userName={userName} userRole="admin" onToggleSidebar={() => setIsMobileSidebarOpen(true)} />
 
                 <main className="flex-1 p-4 sm:p-6 lg:p-8 w-full max-w-[1400px] mx-auto overflow-x-hidden space-y-6 animate-in fade-in duration-500">
-                    
-                     {/* ================= SUBSCRIPTION EXPIRY WARNING (PARTIAL) ================= */}
-                     {/* Shown when SOME hostels are covered but others have lapsed.
-                         The admin still has access, but their tenants/staff on the
-                         expired hostels are locked out. Lets the admin see WHICH
-                         properties expired + a one-click Renew action. */}
-                     {!isAdminBlocked && expiredHostels && expiredHostels.length > 0 && (
-                         <div className="bg-amber-50 border-2 border-amber-200 rounded-2xl p-5 shadow-sm">
-                             <div className="flex items-start gap-3.5">
-                                 <div className="p-2.5 bg-amber-100 text-amber-600 rounded-full shrink-0">
-                                     <AlertCircle size={22} strokeWidth={2.5} />
-                                 </div>
-                                 <div className="flex-1 min-w-0">
-                                     <h2 className="text-lg font-black text-slate-900">
-                                         {expiredHostels.length} Property{expiredHostels.length > 1 ? 'ies' : ''} Need Renewal
-                                     </h2>
-                                     <p className="text-xs font-semibold text-slate-600 mt-0.5 mb-3">
-                                         Tenants &amp; staff on these properties cannot log in until renewed.
-                                         You can still manage your active properties below.
-                                     </p>
-                                     <div className="space-y-1.5">
-                                         {expiredHostels.map((h) => (
-                                             <div key={h.hostel_id} className="flex items-center justify-between bg-white rounded-lg border border-amber-100 px-3 py-2">
-                                                 <div className="flex flex-col min-w-0">
-                                                     <span className="text-sm font-bold text-slate-900 truncate">{h.name || 'Unnamed Property'}</span>
-                                                     {h.end_date ? (
-                                                         <span className="text-[10px] font-semibold text-slate-500">
-                                                             Expired on {new Date(h.end_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                                                         </span>
-                                                     ) : (
-                                                         <span className="text-[10px] font-semibold text-slate-500">No active subscription</span>
-                                                     )}
-                                                 </div>
-                                                 <button
-                                                     onClick={() => navigate('/admin/profile')}
-                                                     className="ml-3 shrink-0 px-3.5 py-1.5 bg-orange-600 hover:bg-orange-500 text-white rounded-lg text-[11px] font-bold transition-colors"
-                                                 >
-                                                     Renew Now
-                                                 </button>
-                                             </div>
-                                         ))}
-                                     </div>
-                                 </div>
-                             </div>
-                         </div>
-                     )}
-
-                    {/* ================= SUSPENSION BANNER ================= */}
-                    {isAdminBlocked && (
-                        <div className="bg-red-50 border-2 border-red-500 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row items-center gap-4">
-                            <div className="p-3 bg-red-100 text-red-600 rounded-full shrink-0">
-                                <ShieldAlert size={32} strokeWidth={2.5} />
-                            </div>
-                            <div>
-                                <h2 className="text-xl font-black text-slate-900">Account Blocked Due to Subscription Expired</h2>
-                                <p className="text-slate-600 font-medium mt-1">
-                                    Your subscription has expired or your account has been temporarily blocked by the System. You can still view this dashboard, but access to all other pages and features has been disabled.To make Everthing Running Smoother Please Renew Your Subscription.
-                                </p>
-                            </div>
-                        </div>
-                    )}
-
+                     
                     {/* ================= ATTENTION NEEDED ================= */}
                     {!metricsLoading && dashboardData?.follow_ups?.length > 0 && (
                         <div className="bg-orange-50 border-2 border-orange-200 rounded-2xl p-4 sm:p-5 shadow-sm">
@@ -556,18 +498,23 @@ export default function AdminDashboard() {
                                 </span>
                             </p>
                         </div>
-                        {!isAdminBlocked && (
-                            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-                                <button onClick={() => navigate('/admin/add-tenant')} className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-bold hover:bg-slate-800 transition-colors shadow-sm w-full sm:w-auto">
-                                    <Users size={16} />
-                                    <span>New Tenant</span>
+                        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
+                            <button onClick={() => navigate('/admin/add-tenant')} className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-bold hover:bg-slate-800 transition-colors shadow-sm w-full sm:w-auto">
+                                <Users size={16} />
+                                <span>New Tenant</span>
+                            </button>
+                            {isFinancialLocked ? (
+                                <button onClick={() => requestUpgrade('general_ledger')} className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-100 text-slate-500 border border-dashed border-slate-300 rounded-xl text-sm font-bold hover:bg-slate-200 hover:text-slate-700 transition-colors shadow-sm w-full sm:w-auto">
+                                    <Lock size={16} strokeWidth={3} />
+                                    <span>Add Expense</span>
                                 </button>
+                            ) : (
                                 <button onClick={() => setIsAddExpenseModalOpen(true)} className="flex items-center justify-center gap-2 px-4 py-2.5 bg-orange-600 text-white rounded-xl text-sm font-bold hover:bg-orange-500 transition-colors shadow-sm shadow-orange-500/20 w-full sm:w-auto">
                                     <Plus size={16} strokeWidth={3} />
                                     <span>Add Expense</span>
                                 </button>
-                            </div>
-                        )}
+                            )}
+                        </div>
                     </div>
 
                     {/* ================= ERROR STATE ================= */}
@@ -912,8 +859,7 @@ export default function AdminDashboard() {
                             <p className="text-xs font-semibold text-slate-500 mt-1">Manage your physical assets, buildings, rooms, and rent logic here.</p>
                         </div>
                         
-                        {!isAdminBlocked && (
-                            <div className="flex overflow-x-auto hide-scrollbar gap-2 mb-6 bg-white p-2 rounded-2xl border border-slate-200 shadow-sm w-full">
+                        <div className="flex overflow-x-auto hide-scrollbar gap-2 mb-6 bg-white p-2 rounded-2xl border border-slate-200 shadow-sm w-full">
                                 {['hostels', 'floors', 'rooms', 'rent'].map((tab) => (
                                     <button
                                         key={tab}
@@ -927,11 +873,9 @@ export default function AdminDashboard() {
                                     </button>
                                 ))}
                             </div>
-                        )}
 
                         {/* Active Setup Tab Content */}
-                        {!isAdminBlocked && (
-                            <div className="fade-in">
+                        <div className="fade-in">
                                 {activeTab === 'hostels' && (
                                     <HostelManagementTab
                                         hostels={hostels}
@@ -965,13 +909,20 @@ export default function AdminDashboard() {
                                     />
                                 )}
                             </div>
-                        )}
                     </div>
 
                 </main>
             </div>
 
-            {!isAdminBlocked && (
+            {isFinancialLocked ? (
+                <button
+                    onClick={() => requestUpgrade('salary')}
+                    title="Upgrade to unlock quick actions"
+                    className="fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full text-white shadow-xl shadow-orange-500/30 flex items-center justify-center transition-all duration-300 hover:scale-110 bg-slate-800"
+                >
+                    <Lock size={24} />
+                </button>
+            ) : (
                 <AdminActionFab 
                     onScanClick={() => setIsScannerOpen(true)}
                     onAdvanceClick={() => setIsAdvanceModalOpen(true)}

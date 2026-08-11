@@ -6,8 +6,18 @@ export default function Footer() {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="bg-white border-t border-slate-100 pt-20 pb-10 overflow-hidden">
-      <div className="max-w-[1200px] mx-auto px-6 sm:px-8">
+    <footer className="bg-white border-t border-slate-100 pt-20 pb-10 overflow-hidden relative">
+      {/* Giant Outlined Text Background */}
+      <div className="absolute bottom-0 left-0 w-full flex justify-center pointer-events-none select-none opacity-40 translate-y-[25%] z-0">
+        <span 
+          className="text-[18vw] xl:text-[15vw] font-black tracking-normal leading-none text-transparent"
+          style={{ WebkitTextStroke: '1.5px #ea580c' }}
+        >
+          AAVASTAY
+        </span>
+      </div>
+
+      <div className="max-w-[1200px] mx-auto px-6 sm:px-8 relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 lg:gap-8 mb-20">
           
           {/* Brand Column */}
@@ -56,8 +66,8 @@ export default function Footer() {
           </div>
         </div>
 
-        {/* Bottom Bar */}
-        <div className="pt-8 border-t border-slate-100 flex flex-col md:flex-row items-center justify-between gap-6">
+        {/* Bottom Bar Content */}
+        <div className="w-full pt-8 mt-12 border-t border-slate-100 flex flex-col md:flex-row items-center justify-between gap-6 pb-4">
           <div className="text-sm font-medium text-slate-500">
             © {currentYear} Aavastay. All rights reserved.
           </div>

@@ -1,9 +1,9 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '@/services/supabase';
+import { cachedRpc } from '@/services/cachedRpc';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { unregisterPushSubscription } from '@/hooks/usePushNotifications';
-import { useSubscriptionGuard } from '@/hooks/useSubscriptionGuard';
 
 const StudentAuthContext = createContext({});
 
@@ -40,6 +40,7 @@ export const StudentAuthProvider = ({ children }) => {
     const [tenantData, setTenantData] = useState(null);
     const [activeStay, setActiveStay] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [appAccessBlocked, setAppAccessBlocked] = useState(false);
 
     const navigate = useNavigate();
     const location = useLocation();
@@ -89,7 +90,7 @@ export const StudentAuthProvider = ({ children }) => {
 
                 // 3. PARALLEL BACKGROUND FETCH (Only if on student routes)
                 if (isStudentRoute) {
-                    const { data: role } = await supabase.rpc('get_my_role');
+                    const { data: role } = await cachedRpc('get_my_role');
                     if (role && role.toLowerCase() !== 'tenant') {
                         const r = role.toLowerCase();
                         if (r === 'security') {
@@ -101,6 +102,15 @@ export const StudentAuthProvider = ({ children }) => {
                         } else {
                             navigate('/login', { replace: true });
                         }
+                        if (mounted) setLoading(false);
+                        return;
+                    }
+
+                    // Student App plan gate: tenants of admins whose plan
+                    // lacks the student_app feature are blocked from the app.
+                    const { data: accessRes } = await supabase.rpc('rpc_check_student_app_access');
+                    if (accessRes && accessRes.allowed === false && accessRes.reason !== 'no_active_stay') {
+                        if (mounted) setAppAccessBlocked(true);
                         if (mounted) setLoading(false);
                         return;
                     }
@@ -172,6 +182,7 @@ export const StudentAuthProvider = ({ children }) => {
                     setUser(null);
                     setTenantData(null);
                     setActiveStay(null);
+                    setAppAccessBlocked(false);
                     localStorage.removeItem('tenantProfile');
                     localStorage.removeItem('activeStay');
                 }
@@ -200,10 +211,33 @@ export const StudentAuthProvider = ({ children }) => {
 
     const isAssigned = !!activeStay;
 
-    // SUBSCRIPTION BLOCK GUARD: backend-validated check on login + realtime
-    // instant logout when the master admin blocks the tenant's hostel
-    const guardHostelIds = activeStay?.hostel_id ? [activeStay.hostel_id] : [];
-    const blockedBySubscription = useSubscriptionGuard({ hostelIds: guardHostelIds });
+    // App-access gate: the tenant's hostel admin is on a plan that does not
+    // include the student app. Surface the "ask your property owner" message.
+    if (appAccessBlocked) {
+        return (
+            <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
+                <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-100 p-8 text-center">
+                    <div className="w-16 h-16 mx-auto mb-5 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center ring-8 ring-orange-50">
+                        <svg xmlns="http://www.w3.org/2000/svg" className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                        </svg>
+                    </div>
+                    <h1 className="text-xl font-bold text-slate-900 mb-2 tracking-tight">Student App Not Activated</h1>
+                    <p className="text-sm text-slate-500 leading-relaxed mb-6">
+                        We are unable to grant you access to the student app right now.
+                        Please contact your property owner and ask them to activate student access for your hostel.
+                    </p>
+                    <button
+                        type="button"
+                        onClick={logout}
+                        className="px-6 py-2.5 rounded-xl font-bold text-sm text-white bg-slate-900 hover:bg-slate-800 shadow-lg transition-all hover:-translate-y-0.5 cursor-pointer"
+                    >
+                        Sign Out
+                    </button>
+                </div>
+            </div>
+        );
+    }
 
     // Show blocker ONLY if we are actively deep in student routes and still loading absolutely zero cache
     if (loading && isStudentRoute && !tenantData) {

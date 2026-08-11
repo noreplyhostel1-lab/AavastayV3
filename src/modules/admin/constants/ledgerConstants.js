@@ -32,4 +32,13 @@ export const WIDGET_DEFINITIONS = [
   { key: 'penalty', label: 'Penalties Collected' },
   { key: 'maintenance', label: 'Maintenance Spent' },
   { key: 'topExpense', label: 'Top Expense Category' },
+  { key: 'health', label: 'Ledger Health Score' },
+  { key: 'collection', label: 'Collection Rate' },
+  { key: 'avgDaily', label: 'Avg Daily Spend' },
+  { key: 'largestTx', label: 'Largest Transaction' }
+];
+
+/** Search syntax cheat-sheet shown under the smart search box */
+export const SMART_SEARCH_HINTS = [
+  'upi', 'cash', '>500', '<1000', '500-2500', 'jan', '2025-01', 'pending', 'maintenance'
 ];

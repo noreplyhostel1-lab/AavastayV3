@@ -36,6 +36,7 @@ export default function Navbar({
     { to: '/', label: 'Home' },
     { to: '/for-owners', label: 'For Owners' },
     { to: '/student-experience', label: 'Student Experience' },
+    { to: '/pricing', label: 'Pricing' },
   ], [])
 
   const isNavActive = (path) => path === '/' ? location.pathname === '/' : location.pathname.startsWith(path)
@@ -191,11 +192,33 @@ export default function Navbar({
             {/* Mobile Actions Area */}
             <div className="flex lg:hidden items-center gap-2">
               <button
-                onClick={() => setMobileMenuOpen(true)}
-                className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-50 border border-slate-200/60 text-slate-900 hover:text-orange-600 hover:border-orange-200 transition-all active:scale-90 shadow-sm"
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-50 border border-slate-200/60 text-slate-900 hover:text-orange-600 hover:border-orange-200 transition-all active:scale-90 shadow-sm relative overflow-hidden"
                 aria-label="Toggle mobile menu"
               >
-                <Menu size={18} />
+                <AnimatePresence mode="wait">
+                  {mobileMenuOpen ? (
+                    <motion.div
+                      key="close"
+                      initial={{ opacity: 0, rotate: -90 }}
+                      animate={{ opacity: 1, rotate: 0 }}
+                      exit={{ opacity: 0, rotate: 90 }}
+                      transition={{ duration: 0.2 }}
+                    >
+                      <X size={18} />
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="menu"
+                      initial={{ opacity: 0, rotate: 90 }}
+                      animate={{ opacity: 1, rotate: 0 }}
+                      exit={{ opacity: 0, rotate: -90 }}
+                      transition={{ duration: 0.2 }}
+                    >
+                      <Menu size={18} />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </button>
             </div>
           </div>
@@ -205,48 +228,35 @@ export default function Navbar({
         {createPortal(
           <AnimatePresence mode="wait">
             {mobileMenuOpen && (
-              <div className="fixed inset-0 z-[2147483647] lg:hidden">
+              <div className="fixed inset-0 z-[9990] lg:hidden">
                 {/* Backdrop - Optimized */}
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  transition={{ duration: 0.15, ease: 'linear' }}
+                  transition={{ duration: 0.3, ease: 'linear' }}
                   onClick={() => setMobileMenuOpen(false)}
                   className="absolute inset-0 bg-slate-900/60"
-                  style={{ backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)' }}
+                  style={{ backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)' }}
                 />
 
                 {/* Sidebar Panel - GPU Accelerated */}
                 <motion.div
-                  initial={{ x: '100%', opacity: 0 }}
-                  animate={{ x: 0, opacity: 1 }}
-                  exit={{ x: '100%', opacity: 0 }}
+                  initial={{ y: '-100%', opacity: 0.5 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: '-100%', opacity: 0 }}
                   transition={{
-                    duration: 0.18,
-                    ease: [0.25, 0.1, 0.25, 1], // Custom cubic-bezier for smooth feel
+                    duration: 0.5,
+                    ease: [0.16, 1, 0.3, 1], // Very smooth easeOut Expo
                   }}
-                  className={`absolute top-0 right-0 h-[100dvh] bg-white rounded-l-3xl shadow-[-10px_0_30px_rgba(0,0,0,0.1)] flex flex-col items-stretch overflow-hidden ${isXS ? 'w-[85%]' : 'w-[60%] sm:w-[40%]'}`}
+                  className="absolute top-0 left-0 w-full h-[100dvh] bg-white shadow-xl flex flex-col items-stretch overflow-hidden pt-24 sm:pt-28"
                   style={{
                     willChange: 'transform, opacity',
-                    transform: 'translateZ(0)', // Force GPU acceleration
+                    transform: 'translateZ(0)',
                     backfaceVisibility: 'hidden',
                     WebkitBackfaceVisibility: 'hidden'
                   }}
                 >
-                  {/* Header */}
-                  <div className={`flex items-center justify-between border-b border-slate-100 bg-white ${isXS ? 'p-3' : 'p-5'}`}>
-                    <div className={`${isXS ? 'scale-[0.75]' : 'scale-90'} origin-left`}>
-                      <LogoSection />
-                    </div>
-                    <button
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={`flex items-center justify-center rounded-xl text-slate-500 hover:text-orange-600 hover:bg-orange-50 transition-all hover:rotate-90 active:scale-90 ${isXS ? 'w-8 h-8' : 'w-9 h-9'}`}
-                    >
-                      <X size={isXS ? 18 : 20} alt="Close" />
-                    </button>
-                  </div>
-
                   {/* Content Area - Optimized Scrolling */}
                   <div
                     className="flex-1 overflow-y-auto py-6 px-4 space-y-8"

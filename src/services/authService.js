@@ -1,4 +1,5 @@
 import { supabase } from '@/services/supabase';
+import { cachedRpc } from '@/services/cachedRpc';
 
 export const authService = {
     /**
@@ -39,7 +40,7 @@ export const authService = {
      * Fetch the user's role
      */
     getMyRole: async () => {
-        const { data, error } = await supabase.rpc('get_my_role');
+        const { data, error } = await cachedRpc('get_my_role');
         if (error) throw error;
         return data;
     }

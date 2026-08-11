@@ -17,12 +17,15 @@ import WardenPaymentAccessCard from '../components/settings/WardenPaymentAccessC
 import AutomatedLateFeesCard from '../components/settings/AutomatedLateFeesCard';
 import AdvancedSystemControlsCard from '../components/settings/AdvancedSystemControlsCard';
 import RentAgreementCard from '../components/settings/RentAgreementCard';
+import PlanLockedCard from '../components/settings/PlanLockedCard';
+import { useSubscription } from '../../../context/SubscriptionContext';
 
 export default function AdminSettings() {
     const navigate = useNavigate();
 
     const adminAuthContext = useAdminAuth();
     const { userName, logout, hostels } = adminAuthContext;
+    const { can } = useSubscription();
 
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
@@ -263,41 +266,49 @@ export default function AdminSettings() {
                             handleSaveLogo={handleSaveLogo}
                         />
 
-                        <SignatureUploadCard
-                            hostels={hostels}
-                            selectedSignatureHostel={selectedSignatureHostel}
-                            setSelectedSignatureHostel={setSelectedSignatureHostel}
-                            existingSignatureUrl={existingSignatureUrl}
-                            setIsDeleteSignatureModalOpen={setIsDeleteSignatureModalOpen}
-                            isDeletingSignature={isDeletingSignature}
-                            isSavingSignature={isSavingSignature}
-                            handleSignatureFileChange={handleSignatureFileChange}
-                            signaturePreview={signaturePreview}
-                            signatureUploadFile={signatureUploadFile}
-                            handleSaveSignature={handleSaveSignature}
-                        />
+                        {can('digital_signature') && (
+                            <SignatureUploadCard
+                                hostels={hostels}
+                                selectedSignatureHostel={selectedSignatureHostel}
+                                setSelectedSignatureHostel={setSelectedSignatureHostel}
+                                existingSignatureUrl={existingSignatureUrl}
+                                setIsDeleteSignatureModalOpen={setIsDeleteSignatureModalOpen}
+                                isDeletingSignature={isDeletingSignature}
+                                isSavingSignature={isSavingSignature}
+                                handleSignatureFileChange={handleSignatureFileChange}
+                                signaturePreview={signaturePreview}
+                                signatureUploadFile={signatureUploadFile}
+                                handleSaveSignature={handleSaveSignature}
+                            />
+                        )}
 
-                        <FinancialControlsCard 
-                            paymentSettings={paymentSettings}
-                            loadingPayments={loadingPayments}
-                            savingPayment={savingPayment}
-                            handlePaymentClick={handlePaymentClick}
-                        />
+                        <PlanLockedCard feature="financial_controls" title="Financial Controls">
+                            <FinancialControlsCard 
+                                paymentSettings={paymentSettings}
+                                loadingPayments={loadingPayments}
+                                savingPayment={savingPayment}
+                                handlePaymentClick={handlePaymentClick}
+                            />
+                        </PlanLockedCard>
 
-                        <RentAgreementCard
-                            hostels={hostels}
-                            agreementSettings={agreementSettings}
-                            loadingAgreements={loadingAgreements}
-                            savingAgreement={savingAgreement}
-                            handleAgreementToggle={handleAgreementToggle}
-                        />
+                        {can('rent_agreement') && (
+                            <RentAgreementCard
+                                hostels={hostels}
+                                agreementSettings={agreementSettings}
+                                loadingAgreements={loadingAgreements}
+                                savingAgreement={savingAgreement}
+                                handleAgreementToggle={handleAgreementToggle}
+                            />
+                        )}
 
-                        <WardenPaymentAccessCard 
-                            wardenSetups={wardenSetups}
-                            loadingWardens={loadingWardens}
-                            savingWarden={savingWarden}
-                            handleWardenClick={handleWardenClick}
-                        />
+                        <PlanLockedCard feature="warden_payment_access" title="Warden Payment Access">
+                            <WardenPaymentAccessCard 
+                                wardenSetups={wardenSetups}
+                                loadingWardens={loadingWardens}
+                                savingWarden={savingWarden}
+                                handleWardenClick={handleWardenClick}
+                            />
+                        </PlanLockedCard>
 
                         <AutomatedLateFeesCard 
                             isGlobalLateFeeEnabled={isGlobalLateFeeEnabled}
@@ -313,6 +324,7 @@ export default function AdminSettings() {
                         />
 
                         {/* QR Check-In Settings Card */}
+                        <PlanLockedCard feature="qr_checkin" title="QR Check-In Settings">
                         <motion.div
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
@@ -531,12 +543,15 @@ export default function AdminSettings() {
                                 </div>
                             </div>
                         </motion.div>
+                        </PlanLockedCard>
 
-                        <AdvancedSystemControlsCard 
-                            isDemoOnboardingEnabled={isDemoOnboardingEnabled}
-                            isTogglingMode={isTogglingMode}
-                            toggleDemoMode={toggleDemoMode}
-                        />
+                        <PlanLockedCard feature="student_onboarding" title="Student Onboarding Demo Mode">
+                            <AdvancedSystemControlsCard 
+                                isDemoOnboardingEnabled={isDemoOnboardingEnabled}
+                                isTogglingMode={isTogglingMode}
+                                toggleDemoMode={toggleDemoMode}
+                            />
+                        </PlanLockedCard>
 
                     </div>
                 </main>

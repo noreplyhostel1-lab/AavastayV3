@@ -1,12 +1,15 @@
-import { Home, Users, Building, Settings, LogOut, X, UserPlus, ArrowRightLeft, Contact, NotebookText, CreditCard, BellRing, ClipboardCheck, Plane, AlertTriangle, UtensilsCrossed, UserCheck, Wifi, Briefcase, IndianRupee, Network, Wallet, Scale, ScanFace, User, Lock } from 'lucide-react';
+import { Home, Users, Building, Settings, LogOut, X, UserPlus, ArrowRightLeft, Contact, NotebookText, CreditCard, BellRing, ClipboardCheck, Plane, AlertTriangle, UtensilsCrossed, UserCheck, Wifi, Briefcase, IndianRupee, Network, Wallet, Scale, ScanFace, User, Lock, Construction } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAdminNotifications } from '../hooks/useAdminNotifications';
 import { usePushNotifications } from '../../../hooks/usePushNotifications';
+import { useSubscription } from '../../../context/SubscriptionContext';
 
 export default function AdminSidebar({ onLogout, isOpen, setIsOpen }) {
     usePushNotifications();
     const location = useLocation();
     const { unreadCount, moduleBadges } = useAdminNotifications();
+    const { can, loading } = useSubscription();
+    const isLocked = (feature) => !loading && !can(feature);
     const isDashboard = location.pathname === '/admin';
     const isProfile = location.pathname === '/admin/profile';
     const isHostels = location.pathname.startsWith('/admin/hostel');
@@ -123,10 +126,13 @@ export default function AdminSidebar({ onLogout, isOpen, setIsOpen }) {
                     <Link
                         to="/admin/utilities"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${location.pathname.includes('/admin/utilities') ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${location.pathname.includes('/admin/utilities') ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <Wifi size={18} />
-                        Utilities
+                        <div className="flex items-center gap-3">
+                            <Wifi size={18} />
+                            Utilities
+                        </div>
+                        {isLocked('student_app') && <Lock size={14} className="text-slate-400" />}
                     </Link>
                     <Link
                         to="/admin/settings"
@@ -139,10 +145,13 @@ export default function AdminSidebar({ onLogout, isOpen, setIsOpen }) {
                     <Link
                         to="/admin/rent-agreement"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${isRentAgreement ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${isRentAgreement ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <Scale size={18} />
-                        Rent Agreement
+                        <div className="flex items-center gap-3">
+                            <Scale size={18} />
+                            Rent Agreement
+                        </div>
+                        {isLocked('rent_agreement') && <Lock size={14} className="text-slate-400" />}
                     </Link>
 
                     {/* TENANTS */}
@@ -152,17 +161,20 @@ export default function AdminSidebar({ onLogout, isOpen, setIsOpen }) {
                     <Link
                         to="/admin/prebooking"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${isPrebooking ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${isPrebooking ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <UserPlus size={18} />
-                        <span className="relative">
-                            Pre-Booking
-                            {moduleBadges?.prebookings > 0 && (
-                                <span className={getBadgeStyle(isPrebooking)}>
-                                    {moduleBadges.prebookings > 99 ? '99+' : moduleBadges.prebookings}
-                                </span>
-                            )}
-                        </span>
+                        <div className="flex items-center gap-3">
+                            <UserPlus size={18} />
+                            <span className="relative">
+                                Pre-Booking
+                                {moduleBadges?.prebookings > 0 && (
+                                    <span className={getBadgeStyle(isPrebooking)}>
+                                        {moduleBadges.prebookings > 99 ? '99+' : moduleBadges.prebookings}
+                                    </span>
+                                )}
+                            </span>
+                        </div>
+                        {isLocked('pre_booking') && <Lock size={14} className="text-slate-400" />}
                     </Link>
                     <Link
                         to="/admin/enquiries"
@@ -204,7 +216,7 @@ export default function AdminSidebar({ onLogout, isOpen, setIsOpen }) {
                             <ArrowRightLeft size={18} />
                             Room Change
                         </div>
-                        <Lock size={14} className="text-slate-400" />
+                        <Construction size={14} className="text-slate-400" />
                     </Link>
                     <Link
                         to="/admin/attendance"
@@ -217,17 +229,20 @@ export default function AdminSidebar({ onLogout, isOpen, setIsOpen }) {
                     <Link
                         to="/admin/leaves"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${isLeaveRequests ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${isLeaveRequests ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <Plane size={18} className="-rotate-45" />
-                        <span className="relative">
-                            Leave Requests
-                            {moduleBadges?.leaves > 0 && (
-                                <span className={getBadgeStyle(isLeaveRequests)}>
-                                    {moduleBadges.leaves > 99 ? '99+' : moduleBadges.leaves}
-                                </span>
-                            )}
-                        </span>
+                        <div className="flex items-center gap-3">
+                            <Plane size={18} className="-rotate-45" />
+                            <span className="relative">
+                                Leave Requests
+                                {moduleBadges?.leaves > 0 && (
+                                    <span className={getBadgeStyle(isLeaveRequests)}>
+                                        {moduleBadges.leaves > 99 ? '99+' : moduleBadges.leaves}
+                                    </span>
+                                )}
+                            </span>
+                        </div>
+                        {isLocked('student_app') && <Lock size={14} className="text-slate-400" />}
                     </Link>
 
                     {/* STAFF */}
@@ -237,34 +252,46 @@ export default function AdminSidebar({ onLogout, isOpen, setIsOpen }) {
                     <Link
                         to="/admin/staff"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${isStaffDirectory ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${isStaffDirectory ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <Users size={18} />
-                        Staff Profile
+                        <div className="flex items-center gap-3">
+                            <Users size={18} />
+                            Staff Profile
+                        </div>
+                        {isLocked('staff_management') && <Lock size={14} className="text-slate-400" />}
                     </Link>
                     <Link
                         to="/admin/add-staff"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${isAddStaff ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${isAddStaff ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <Briefcase size={18} />
-                        Add Staff
+                        <div className="flex items-center gap-3">
+                            <Briefcase size={18} />
+                            Add Staff
+                        </div>
+                        {isLocked('staff_management') && <Lock size={14} className="text-slate-400" />}
                     </Link>
                     <Link
                         to="/admin/staff-flow"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${isVisualStaff ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${isVisualStaff ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <Network size={18} />
-                        Staff Shift Flow
+                        <div className="flex items-center gap-3">
+                            <Network size={18} />
+                            Staff Shift Flow
+                        </div>
+                        {isLocked('staff_management') && <Lock size={14} className="text-slate-400" />}
                     </Link>
                     <Link
                         to="/admin/staff-salary"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${isStaffSalary ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${isStaffSalary ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <IndianRupee size={18} />
-                        Staff Salary
+                        <div className="flex items-center gap-3">
+                            <IndianRupee size={18} />
+                            Staff Salary
+                        </div>
+                        {isLocked('salary') && <Lock size={14} className="text-slate-400" />}
                     </Link>
 
                     {/* OPERATIONS & FINANCE */}
@@ -274,10 +301,13 @@ export default function AdminSidebar({ onLogout, isOpen, setIsOpen }) {
                     <Link
                         to="/admin/qr-logs"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${isQRLogs ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${isQRLogs ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <ScanFace size={18} />
-                        QR Logs
+                        <div className="flex items-center gap-3">
+                            <ScanFace size={18} />
+                            QR Logs
+                        </div>
+                        {isLocked('qr_checkin') && <Lock size={14} className="text-slate-400" />}
                     </Link>
                     <Link
                         to="/admin/announcements"
@@ -297,55 +327,67 @@ export default function AdminSidebar({ onLogout, isOpen, setIsOpen }) {
                     <Link
                         to="/admin/complaints"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${isComplaints ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${isComplaints ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <AlertTriangle size={18} />
-                        <span className="relative">
-                            Complaints
-                            {moduleBadges?.complaints > 0 && (
-                                <span className={getBadgeStyle(isComplaints)}>
-                                    {moduleBadges.complaints > 99 ? '99+' : moduleBadges.complaints}
-                                </span>
-                            )}
-                        </span>
+                        <div className="flex items-center gap-3">
+                            <AlertTriangle size={18} />
+                            <span className="relative">
+                                Complaints
+                                {moduleBadges?.complaints > 0 && (
+                                    <span className={getBadgeStyle(isComplaints)}>
+                                        {moduleBadges.complaints > 99 ? '99+' : moduleBadges.complaints}
+                                    </span>
+                                )}
+                            </span>
+                        </div>
+                        {isLocked('student_app') && <Lock size={14} className="text-slate-400" />}
                     </Link>
                     <Link
                         to="/admin/penalties"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${location.pathname === '/admin/penalties' ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${location.pathname === '/admin/penalties' ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <AlertTriangle size={18} />
-                        <span className="relative">
-                            Penalties
-                            {moduleBadges?.penalties > 0 && (
-                                <span className={getBadgeStyle(location.pathname === '/admin/penalties')}>
-                                    {moduleBadges.penalties > 99 ? '99+' : moduleBadges.penalties}
-                                </span>
-                            )}
-                        </span>
+                        <div className="flex items-center gap-3">
+                            <AlertTriangle size={18} />
+                            <span className="relative">
+                                Penalties
+                                {moduleBadges?.penalties > 0 && (
+                                    <span className={getBadgeStyle(location.pathname === '/admin/penalties')}>
+                                        {moduleBadges.penalties > 99 ? '99+' : moduleBadges.penalties}
+                                    </span>
+                                )}
+                            </span>
+                        </div>
+                        {isLocked('financial_controls') && <Lock size={14} className="text-slate-400" />}
                     </Link>
                     <Link
                         to="/admin/visitor-passes"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${isVisitorPasses ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${isVisitorPasses ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <Contact size={18} />
-                        <span className="relative">
-                            Visitor Passes
-                            {moduleBadges?.visitors > 0 && (
-                                <span className={getBadgeStyle(isVisitorPasses)}>
-                                    {moduleBadges.visitors > 99 ? '99+' : moduleBadges.visitors}
-                                </span>
-                            )}
-                        </span>
+                        <div className="flex items-center gap-3">
+                            <Contact size={18} />
+                            <span className="relative">
+                                Visitor Passes
+                                {moduleBadges?.visitors > 0 && (
+                                    <span className={getBadgeStyle(isVisitorPasses)}>
+                                        {moduleBadges.visitors > 99 ? '99+' : moduleBadges.visitors}
+                                    </span>
+                                )}
+                            </span>
+                        </div>
+                        {isLocked('visitor_passes') && <Lock size={14} className="text-slate-400" />}
                     </Link>
                     <Link
                         to="/admin/mess-menu"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${isMessMenu ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${isMessMenu ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <UtensilsCrossed size={18} />
-                        Mess Menu
+                        <div className="flex items-center gap-3">
+                            <UtensilsCrossed size={18} />
+                            Mess Menu
+                        </div>
+                        {isLocked('student_app') && <Lock size={14} className="text-slate-400" />}
                     </Link>
 
                     {/* FINANCE */}
@@ -363,18 +405,24 @@ export default function AdminSidebar({ onLogout, isOpen, setIsOpen }) {
                     <Link
                         to="/admin/petty-cash"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${isPettyCash ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${isPettyCash ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <Wallet size={18} />
-                        Petty Cash
+                        <div className="flex items-center gap-3">
+                            <Wallet size={18} />
+                            Petty Cash
+                        </div>
+                        {isLocked('petty_cash') && <Lock size={14} className="text-slate-400" />}
                     </Link>
                     <Link
                         to="/admin/ledger"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${isLedger ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${isLedger ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <NotebookText size={18} />
-                        General Ledger
+                        <div className="flex items-center gap-3">
+                            <NotebookText size={18} />
+                            General Ledger
+                        </div>
+                        {isLocked('financial_controls') && <Lock size={14} className="text-slate-400" />}
                     </Link>
                     <Link
                         to="/admin/overdue-payments"
@@ -394,10 +442,13 @@ export default function AdminSidebar({ onLogout, isOpen, setIsOpen }) {
                     <Link
                         to="/admin/payment-settings"
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 text-sm rounded-xl transition-all ${location.pathname.startsWith('/admin/payment-settings') ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm rounded-xl transition-all ${location.pathname.startsWith('/admin/payment-settings') ? 'bg-orange-50 text-orange-600 font-bold' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold'}`}
                     >
-                        <Settings size={18} />
-                        Payment Gateways
+                        <div className="flex items-center gap-3">
+                            <Settings size={18} />
+                            Payment Gateways
+                        </div>
+                        {isLocked('financial_controls') && <Lock size={14} className="text-slate-400" />}
                     </Link>
                 </nav>
 

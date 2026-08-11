@@ -1,8 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getAnnouncements, getAnnouncementStats, manageAnnouncement, deleteAnnouncement } from '@/services/announcementService';
 import { ANNOUNCEMENT_CONSTANTS } from '../utils/announcementConstants';
+import { useSubscription } from '@/context/SubscriptionContext';
+import { handlePlanLimitError } from '@/services/subscriptionService';
 
 export function useAnnouncements(user) {
+    const { hasCapacity, requestUpgrade, invalidate } = useSubscription();
     // Toast
     const [toastConfig, setToastConfig] = useState(null);
     const showToast = useCallback((message, type = 'success') => setToastConfig({ message, type }), []);
@@ -131,6 +134,11 @@ export function useAnnouncements(user) {
         if (new Date(endDate) < today) {
             return showToast('Valid Until cannot be in the past', 'error');
         }
+        // Plan pre-check: publishing a new announcement while already at the
+        // plan's active-announcement cap opens the upgrade modal.
+        if (!hasCapacity('announcements', Number(stats?.active ?? 0))) {
+            return requestUpgrade('announcements');
+        }
 
         setSubmitting(true);
         try {
@@ -144,6 +152,7 @@ export function useAnnouncements(user) {
                 targetHostelIds: targetHostelIds
             });
 
+            invalidate();
             showToast(data.message || 'Announcement published', 'success');
             setTitle('');
             setContent('');
@@ -152,6 +161,7 @@ export function useAnnouncements(user) {
             await loadStats();
         } catch (err) {
             console.error(err);
+            if (handlePlanLimitError(err, requestUpgrade)) return;
             showToast(err.message || 'Failed to publish announcement', 'error');
         } finally {
             setSubmitting(false);

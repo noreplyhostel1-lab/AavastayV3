@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/services/supabase';
+import { cachedRpc } from '@/services/cachedRpc';
 
 export function useAuthNavbar() {
     const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -14,7 +15,7 @@ export function useAuthNavbar() {
             if (session && mounted) {
                 setIsLoggedIn(true);
                 // Get role to know which dashboard to redirect to
-                const { data: role } = await supabase.rpc('get_my_role');
+                const { data: role } = await cachedRpc('get_my_role');
                 if (mounted) {
                     setUserRole(role);
                 }
@@ -30,7 +31,7 @@ export function useAuthNavbar() {
         const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
             if (session && mounted) {
                 setIsLoggedIn(true);
-                const { data: role } = await supabase.rpc('get_my_role');
+                const { data: role } = await cachedRpc('get_my_role');
                 if (mounted) setUserRole(role);
             } else if (mounted) {
                 setIsLoggedIn(false);

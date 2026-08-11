@@ -5,7 +5,6 @@ import AdminSidebar from '../components/AdminSidebar';
 import AdminNavbar from '../components/AdminNavbar';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { useHostelDetails } from '../hooks/useHostelDetails';
-import RenewSubscriptionModal from '../../../components/RenewSubscriptionModal';
 
 export default function HostelDetails() {
     const { id } = useParams();
@@ -17,7 +16,6 @@ export default function HostelDetails() {
         hostel,
         loading,
         isFetching,
-        subscriptionExpired,
         handleHostelChange,
         stats,
         visibleFloors,
@@ -290,12 +288,6 @@ export default function HostelDetails() {
                     )}
                 </main>
             </div>
-
-            <RenewSubscriptionModal
-                isOpen={subscriptionExpired}
-                hostelName={hostels.find(h => String(h.id) === String(id))?.name || ''}
-                onClose={() => navigate('/admin/hostels')}
-            />
         </div>
     );
 }

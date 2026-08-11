@@ -4,6 +4,7 @@ import { Home, Banknote, ShieldAlert, ArrowUpRight, Clock, CheckCircle2, Circle,
 import { useOutletContext, Link } from 'react-router-dom';
 import { useProfileCompletion } from '../utils/useProfileCompletion';
 import { supabase } from '@/services/supabase';
+import { cachedRpc } from '@/services/cachedRpc';
 import QrScannerModal from '../components/QrScannerModal';
 import Toast from '../../../components/Toast';
 
@@ -151,8 +152,8 @@ export default function StudentDashboard() {
                         setMealTimings(menuResp.meal_timings);
                     }
 
-                    // Fetch WiFi
-                    const { data: wifiResp, error: wifiErr } = await supabase.rpc('rpc_student_get_wifi_settings');
+                    // Fetch WiFi (cached 30s - heavy RPC in pg_stat_statements)
+                    const { data: wifiResp, error: wifiErr } = await cachedRpc('rpc_student_get_wifi_settings', {}, { ttlMs: 30_000 });
                     if (!wifiErr && wifiResp && wifiResp.success && Array.isArray(wifiResp.data)) {
                         setWifiNetworks(wifiResp.data);
                     }

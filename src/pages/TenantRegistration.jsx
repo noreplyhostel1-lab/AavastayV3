@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { User, Phone, Mail, Lock, CheckCircle, ArrowRight, Home, LayoutDashboard, Search, Settings, Loader2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
-import Footer from '../components/Footer';
+
 import OtpModal from '../components/OtpModal';
 import { supabase } from '@/services/supabase';
 
@@ -300,7 +300,7 @@ export default function TenantRegistration() {
                     </div>
                 </motion.div>
             </main>
-            <Footer />
+
         </div>
     );
 }

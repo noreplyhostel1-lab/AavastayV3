@@ -5,7 +5,6 @@ import AdminNavbar from '../components/AdminNavbar';
 import Toast from '../components/Toast';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { useUtilities } from '../hooks/useUtilities';
-import RenewSubscriptionModal from '../../../components/RenewSubscriptionModal';
 
 export default function Utilities() {
     const { userName, logout } = useAdminAuth();
@@ -16,7 +15,6 @@ export default function Utilities() {
         loading,
         saving,
         wifiLoading,
-        subscriptionExpired,
         toast, setToast,
         selectedHostel, setSelectedHostel,
         wifiConnections,
@@ -127,7 +125,7 @@ export default function Utilities() {
                                         </h3>
                                         <button
                                             onClick={handleAddWifi}
-                                            disabled={saving || wifiLoading || subscriptionExpired}
+                                            disabled={saving || wifiLoading}
                                             className="flex items-center justify-center gap-2 px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl shadow-[0_4px_20px_rgb(0,0,0,0.1)] transition-all active:scale-95 disabled:opacity-50"
                                         >
                                             <Plus className="w-4 h-4" />
@@ -258,12 +256,6 @@ export default function Utilities() {
                 message={toast.show ? toast.message : ''}
                 type={toast.type}
                 onClose={() => setToast({ show: false, message: '', type: 'success' })}
-            />
-
-            <RenewSubscriptionModal
-                isOpen={subscriptionExpired}
-                hostelName={hostels.find(h => String(h.id) === String(selectedHostel))?.name || ''}
-                onClose={() => setSelectedHostel('')}
             />
         </div>
     );

@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '@/services/supabase';
 import { hostelService } from '@/services/hostelService';
 
 const INITIAL_FLOOR_COUNT = 2;
@@ -11,7 +10,6 @@ export function useHostelDetails(id, hostels) {
     const [hostel, setHostel] = useState(null);
     const [loading, setLoading] = useState(true);
     const [isFetching, setIsFetching] = useState(false);
-    const [subscriptionExpired, setSubscriptionExpired] = useState(false);
 
     // Infinite Scroll State for Floors
     const [visibleFloorCount, setVisibleFloorCount] = useState(INITIAL_FLOOR_COUNT);
@@ -22,17 +20,7 @@ export function useHostelDetails(id, hostels) {
         const fetchHostelData = async () => {
             try {
                 setIsFetching(true);
-                setSubscriptionExpired(false);
                 if (id) {
-                    // Per-hostel subscription gate: a hostel whose coverage has
-                    // lapsed shows the renewal modal instead of loading details.
-                    const { data: active, error: activeError } = await supabase.rpc('hostel_subscription_active', { p_hostel_id: id });
-                    if (!activeError && active === false) {
-                        setSubscriptionExpired(true);
-                        setHostel(null);
-                        return;
-                    }
-
                     const data = await hostelService.getHostelDetails(id);
                     if (data) {
                         const sortedFloors = (data.floors || [])
@@ -53,12 +41,6 @@ export function useHostelDetails(id, hostels) {
                 }
             } catch (err) {
                 console.error("Error fetching hostel:", id ? err : null);
-                // Server-side guard fired (rpc_get_hostel_details raises when
-                // coverage lapsed) - surface the renewal modal.
-                if (err?.message && (err.message.includes('Subscription Expired') || err.message.includes('SUBSCRIPTION_EXPIRED'))) {
-                    setSubscriptionExpired(true);
-                    setHostel(null);
-                }
             } finally {
                 setLoading(false);
                 setIsFetching(false);
@@ -135,7 +117,6 @@ export function useHostelDetails(id, hostels) {
         hostel,
         loading,
         isFetching,
-        subscriptionExpired,
         handleHostelChange,
         stats,
         visibleFloors,

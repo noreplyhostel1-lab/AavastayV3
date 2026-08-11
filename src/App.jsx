@@ -14,8 +14,8 @@ import { AdminNotificationProvider } from './modules/admin/hooks/useAdminNotific
 import { StudentAuthProvider } from './context/StudentAuthContext';
 import { WardenAuthProvider } from './context/WardenAuthContext';
 import { SecurityAuthProvider } from './context/SecurityAuthContext';
-import SubscriptionBlockHost from './components/SubscriptionBlockHost';
-import AdminAccountHoldHost from './components/AdminAccountHoldHost';
+import { SubscriptionProvider } from './context/SubscriptionContext';
+import PlanFeatureGate from './components/PlanFeatureGate';
 
 // SEO Provider
 import { SeoProvider } from './seo/SeoContext';
@@ -100,9 +100,6 @@ const VisitorPass      = lazy(() => import('./modules/student/pages/VisitorPass'
 const MasterLogin      = lazy(() => import('./modules/super-admin/pages/MasterLogin'));
 const MasterDashboard  = lazy(() => import('./modules/super-admin/pages/MasterDashboard'));
 const MasterAdminList  = lazy(() => import('./modules/super-admin/pages/MasterAdminList'));
-const MasterSubscriptionSettings  = lazy(() => import('./modules/super-admin/pages/MasterSubscriptionSettings'));
-const MasterSubscriptionManager   = lazy(() => import('./modules/super-admin/pages/MasterSubscriptionManager'));
-const MasterAdminSubscriptions    = lazy(() => import('./modules/super-admin/pages/MasterAdminSubscriptions'));
 
 // ============================================================
 // WARDEN MODULE 
@@ -148,8 +145,7 @@ function App() {
               <StudentAuthProvider>
                 <WardenAuthProvider>
                   <SecurityAuthProvider>
-                      <SubscriptionBlockHost />
-                      <AdminAccountHoldHost />
+                  <SubscriptionProvider>
                       <ScrollToTop />
                       <div className="app-container">
                         <main className="w-full">
@@ -180,34 +176,34 @@ function App() {
                         <Route path="/admin"                    element={<AdminDashboard />} />
                         <Route path="/admin/hostels"            element={<HostelDetails />} />
                         <Route path="/admin/hostel/:id"         element={<HostelDetails />} />
-                        <Route path="/admin/prebooking"         element={<PreBooking />} />
+                        <Route path="/admin/prebooking"         element={<PlanFeatureGate feature="pre_booking" title="Pre-Booking"><PreBooking /></PlanFeatureGate>} />
                         <Route path="/admin/add-tenant"         element={<AddTenant />} />
-                        <Route path="/admin/add-staff"          element={<AddStaff />} />
-                        <Route path="/admin/staff"              element={<StaffDirectory />} />
-                        <Route path="/admin/staff/:id"          element={<StaffProfile />} />
+                        <Route path="/admin/add-staff"          element={<PlanFeatureGate feature="staff_management" title="Staff Management"><AddStaff /></PlanFeatureGate>} />
+                        <Route path="/admin/staff"              element={<PlanFeatureGate feature="staff_management" title="Staff Management"><StaffDirectory /></PlanFeatureGate>} />
+                        <Route path="/admin/staff/:id"          element={<PlanFeatureGate feature="staff_management" title="Staff Management"><StaffProfile /></PlanFeatureGate>} />
                         <Route path="/admin/room-change"        element={<RoomChange />} />
                         <Route path="/admin/tenant-profile"     element={<TenantProfile />} />
                         <Route path="/admin/tenants"            element={<TenantList />} />
                         <Route path="/admin/settings"           element={<AdminSettings />} />
-                        <Route path="/admin/rent-agreement"     element={<AdminRentAgreement />} />
-                        <Route path="/admin/complaints"         element={<AdminComplaints />} />
-                        <Route path="/admin/penalties"          element={<AdminPenalties />} />
-                        <Route path="/admin/visitor-passes"     element={<AdminVisitorPasses />} />
-                        <Route path="/admin/payment-settings"   element={<AdminPaymentSettings />} />
+                        <Route path="/admin/rent-agreement"     element={<PlanFeatureGate feature="rent_agreement" title="Rent Agreement System"><AdminRentAgreement /></PlanFeatureGate>} />
+                        <Route path="/admin/complaints"         element={<PlanFeatureGate feature="student_app" title="Complaints" upgradeTitle="Complaints" upgradeMessage="Complaint management is a paid feature. Upgrade your subscription to manage student complaints."><AdminComplaints /></PlanFeatureGate>} />
+                        <Route path="/admin/penalties"          element={<PlanFeatureGate feature="financial_controls" title="Penalties" upgradeTitle="Penalties" upgradeMessage="Penalty management is a paid feature. Upgrade your subscription to manage penalties."><AdminPenalties /></PlanFeatureGate>} />
+                        <Route path="/admin/visitor-passes"     element={<PlanFeatureGate feature="visitor_passes" title="Visitor Passes"><AdminVisitorPasses /></PlanFeatureGate>} />
+                        <Route path="/admin/payment-settings"   element={<PlanFeatureGate feature="financial_controls" title="Payment Gateway" upgradeTitle="Payment Gateway" upgradeMessage="Payment gateway setup is a paid feature. Upgrade your subscription to configure online payments."><AdminPaymentSettings /></PlanFeatureGate>} />
                         <Route path="/admin/cash-payment"       element={<CashPayment />} />
-                        <Route path="/admin/petty-cash"         element={<PettyCash />} />
+                        <Route path="/admin/petty-cash"         element={<PlanFeatureGate feature="petty_cash" title="Petty Cash"><PettyCash /></PlanFeatureGate>} />
                         <Route path="/admin/announcements"      element={<Announcement />} />
                         <Route path="/admin/attendance"         element={<Attendance />} />
-                        <Route path="/admin/leaves"             element={<LeaveRequests />} />
+                        <Route path="/admin/leaves"             element={<PlanFeatureGate feature="student_app" title="Leave Management" upgradeTitle="Leave Management" upgradeMessage="Leave management is a paid feature. Upgrade your subscription to manage leave requests."><LeaveRequests /></PlanFeatureGate>} />
                         <Route path="/admin/overdue-payments"   element={<OverduePayment />} />
-                        <Route path="/admin/mess-menu"          element={<MessMenu />} />
-                        <Route path="/admin/utilities"          element={<Utilities />} />
-                        <Route path="/admin/staff-flow"         element={<StaffFlow />} />
-                        <Route path="/admin/staff-salary"       element={<StaffSalary />} />
-                        <Route path="/admin/ledger"             element={<AdminLedger />} />
+                        <Route path="/admin/mess-menu"          element={<PlanFeatureGate feature="student_app" title="Mess Menu" upgradeTitle="Mess Menu" upgradeMessage="Mess menu management is a paid feature. Upgrade your subscription to manage mess menus."><MessMenu /></PlanFeatureGate>} />
+                        <Route path="/admin/utilities"          element={<PlanFeatureGate feature="student_app" title="Utilities" upgradeTitle="Utilities" upgradeMessage="Utilities (WiFi management) is a paid feature. Upgrade your subscription to manage utilities."><Utilities /></PlanFeatureGate>} />
+                        <Route path="/admin/staff-flow"         element={<PlanFeatureGate feature="staff_management" title="Staff Management"><StaffFlow /></PlanFeatureGate>} />
+                        <Route path="/admin/staff-salary"       element={<PlanFeatureGate feature="salary" title="Staff Salary"><StaffSalary /></PlanFeatureGate>} />
+                        <Route path="/admin/ledger"             element={<PlanFeatureGate feature="financial_controls" title="General Ledger" upgradeTitle="General Ledger" upgradeMessage="The general ledger is a paid feature. Upgrade your subscription to view ledger transactions."><AdminLedger /></PlanFeatureGate>} />
                         <Route path="/admin/enquiries"          element={<AdminEnquiries />} />
                         <Route path="/admin/notifications"      element={<AdminNotifications />} />
-                        <Route path="/admin/qr-logs"            element={<QRLogs />} />
+                        <Route path="/admin/qr-logs"            element={<PlanFeatureGate feature="qr_checkin" title="QR Check-In"><QRLogs /></PlanFeatureGate>} />
                         <Route path="/admin/profile"            element={<AdminProfile />} />
 
                         {/* ---- STUDENT MODULE ---- */}
@@ -261,9 +257,6 @@ function App() {
                                 <Route path="/master-admin" element={<MasterLogin />} />
                                 <Route path="/master-dashboard" element={<MasterDashboard />} />
                                 <Route path="/master-admins" element={<MasterAdminList />} />
-                                <Route path="/master-subscription-settings" element={<MasterSubscriptionSettings />} />
-                                <Route path="/master-subscription-manager" element={<MasterSubscriptionManager />} />
-                                <Route path="/master-admin-subscriptions" element={<MasterAdminSubscriptions />} />
                             </>
                         )}
 
@@ -274,6 +267,7 @@ function App() {
                     </Suspense>
                   </main>
                 </div>
+              </SubscriptionProvider>
               </SecurityAuthProvider>
             </WardenAuthProvider>
           </StudentAuthProvider>

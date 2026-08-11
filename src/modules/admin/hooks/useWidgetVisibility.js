@@ -10,7 +10,11 @@ const DEFAULT_WIDGETS = {
   pending: true,
   penalty: false,
   maintenance: false,
-  topExpense: false
+  topExpense: false,
+  health: true,
+  collection: false,
+  avgDaily: false,
+  largestTx: false
 };
 
 export function useWidgetVisibility() {

@@ -1,12 +1,42 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { User, Building2, X, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
+import { X, ArrowRight } from 'lucide-react';
+import LogoSection from './LogoSection';
+
+const StudentIcon = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className}>
+    {/* Cap top */}
+    <path d="M12 3.5L2 8.5L12 13.5L22 8.5L12 3.5Z" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+    {/* Cap bottom/skull */}
+    <path d="M5 10V15.5C5 17.9853 8.13401 20 12 20C15.866 20 19 17.9853 19 15.5V10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+    {/* Tassel */}
+    <path d="M22 8.5V16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+    <circle cx="22" cy="17" r="1.5" fill="currentColor" />
+  </svg>
+);
+
+const OwnerIcon = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className}>
+    {/* Left Building */}
+    <path d="M4 21V11C4 10.4477 4.44772 10 5 10H10C10.5523 10 11 10.4477 11 11V21" fill="currentColor" fillOpacity="0.1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+    {/* Main Skyscraper */}
+    <path d="M11 21V4C11 3.44772 11.4477 3 12 3H19C19.5523 3 20 3.44772 20 4V21" fill="currentColor" fillOpacity="0.25" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+    {/* Ground */}
+    <path d="M2 21H22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+    {/* Tall Building Windows */}
+    <rect x="14" y="7" width="2.5" height="2.5" rx="0.5" fill="currentColor" />
+    <rect x="14" y="12" width="2.5" height="2.5" rx="0.5" fill="currentColor" />
+    <rect x="14" y="17" width="2.5" height="2.5" rx="0.5" fill="currentColor" />
+    {/* Small Building Windows */}
+    <rect x="6.5" y="14" width="2" height="2" rx="0.5" fill="currentColor" />
+    <rect x="6.5" y="17" width="2" height="2" rx="0.5" fill="currentColor" />
+  </svg>
+);
 
 export default function RegistrationRoleModal({ isOpen, onClose }) {
     const navigate = useNavigate();
 
-    // Do not render anything if modal is not open
     if (!isOpen) return null;
 
     const handleRoleSelect = (role) => {
@@ -20,113 +50,96 @@ export default function RegistrationRoleModal({ isOpen, onClose }) {
 
     return (
         <AnimatePresence>
-            <div className="fixed inset-0 z-[100000] flex items-center justify-center p-3 sm:p-6">
+            <div className="fixed inset-0 z-[100000] flex items-center justify-center p-4 sm:p-6">
                 {/* Backdrop Layer */}
                 <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     onClick={onClose}
-                    className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+                    className="absolute inset-0 bg-slate-900/60 backdrop-blur-md"
                 />
 
-                {/* Main Modal Frame */}
+                {/* Main Modal Frame - Aavastay Centric Design & Mobile Responsive */}
                 <motion.div
-                    initial={{ opacity: 0, scale: 0.95, y: 20 }}
+                    initial={{ opacity: 0, scale: 0.95, y: 15 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                    transition={{ type: "spring", bounce: 0.35, duration: 0.5 }}
-                    className="relative bg-white w-full max-w-[850px] rounded-[2rem] sm:rounded-[3rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.3)] overflow-hidden flex flex-col md:flex-row"
+                    exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                    transition={{ type: "spring", bounce: 0.3, duration: 0.5 }}
+                    className="relative bg-white w-full max-w-[800px] rounded-[2rem] sm:rounded-[2.5rem] shadow-2xl overflow-y-auto max-h-[95vh] p-5 sm:p-8 md:p-10"
                 >
-                    {/* Close Button Float */}
-                    <button
-                        onClick={onClose}
-                        className="absolute top-4 right-4 sm:top-6 sm:right-6 w-10 h-10 flex items-center justify-center rounded-full bg-slate-100/80 hover:bg-slate-200 text-slate-500 hover:text-slate-900 transition-all z-50 active:scale-90"
-                    >
-                        <X size={20} className="font-bold" />
-                    </button>
-
-                    {/* Header Section / Left on Desktop */}
-                    <div className="w-full md:w-[40%] bg-slate-50 p-8 sm:p-10 md:p-12 flex flex-col justify-center relative overflow-hidden">
-                        {/* Decorative background blobs */}
-                        <div className="absolute -top-24 -left-24 w-64 h-64 bg-orange-500/10 rounded-full blur-3xl pointer-events-none" />
-                        <div className="absolute -bottom-24 -right-24 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
-
-                        <div className="relative z-10 text-center md:text-left">
-                            <div className="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 bg-white rounded-3xl shadow-lg border border-slate-100 mb-6 sm:mb-8 mx-auto md:mx-0">
-                                <ShieldCheck size={32} className="text-orange-500" />
-                            </div>
-
-                            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-[1000] text-slate-900 mb-3 sm:mb-4 tracking-tight leading-tight">
-                                Join <br className="hidden md:block" />
-                                <span className="text-orange-600">Aavastay</span>
-                            </h2>
-                            <p className="text-slate-500 font-medium text-sm sm:text-base mb-2">
-                                Please select how you want to use the platform.
-                            </p>
+                    {/* Header Row */}
+                    <div className="flex justify-between items-center mb-6 sm:mb-8 sticky top-0 bg-white/80 backdrop-blur-md z-20 py-2 sm:py-0 sm:bg-transparent -mt-2 sm:mt-0">
+                        <div className="scale-75 sm:scale-90 origin-left">
+                            <LogoSection size="md" showTagline={false} />
                         </div>
+                        <button
+                            onClick={onClose}
+                            className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 transition-colors"
+                        >
+                            <X size={18} strokeWidth={2.5} className="sm:hidden" />
+                            <X size={20} strokeWidth={2.5} className="hidden sm:block" />
+                        </button>
                     </div>
 
-                    {/* Action Section / Right on Desktop */}
-                    <div className="w-full md:w-[60%] p-6 sm:p-8 md:p-12 bg-white flex flex-col justify-center gap-4 sm:gap-6">
+                    {/* Title Area */}
+                    <div className="mb-6 sm:mb-10 mt-2 sm:mt-0">
+                        <h2 className="text-2xl sm:text-4xl font-black text-slate-900 tracking-tight mb-2">
+                            Welcome to Aavastay.
+                        </h2>
+                        <p className="text-slate-500 font-medium text-sm sm:text-lg max-w-lg">
+                            How would you like to use the platform today? Select your persona to continue.
+                        </p>
+                    </div>
 
-                        {/* Tenant Registration Path */}
-                        <motion.div
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
+                    {/* Highly Visual Cards */}
+                    <div className="flex flex-col sm:flex-row gap-4 sm:gap-6">
+                        
+                        {/* Student / Tenant Path (Vibrant Brand Theme) */}
+                        <div
                             onClick={() => handleRoleSelect('tenant')}
-                            className="group relative bg-white border-2 border-slate-100 hover:border-blue-500 rounded-[1.5rem] sm:rounded-[2rem] p-5 sm:p-6 cursor-pointer hover:shadow-xl hover:shadow-blue-500/10 transition-all duration-300 overflow-hidden flex flex-row items-center sm:items-start sm:flex-col gap-4 sm:gap-0"
+                            className="flex-1 relative p-5 sm:p-8 rounded-[1.5rem] sm:rounded-[2.5rem] bg-orange-50/80 border border-orange-100 hover:bg-orange-100 hover:border-orange-200 cursor-pointer transition-all duration-300 group overflow-hidden"
                         >
-                            <div className="absolute top-0 right-0 w-32 h-32 bg-blue-50 rounded-bl-full -z-10 transition-transform group-hover:scale-150 origin-top-right ease-out duration-500 opacity-50 sm:opacity-100" />
-
-                            <div className="w-12 h-12 sm:w-14 sm:h-14 shrink-0 bg-blue-50 sm:bg-white sm:border-2 sm:border-blue-100 text-blue-500 rounded-2xl flex items-center justify-center sm:mb-5 group-hover:bg-blue-500 group-hover:text-white group-hover:border-blue-500 transition-colors">
-                                <User size={24} />
-                            </div>
-
-                            <div className="flex-1">
-                                <h3 className="text-lg sm:text-xl font-bold text-slate-900 mb-1 sm:mb-2">Find a Place (Tenant)</h3>
-                                <p className="text-xs sm:text-sm font-semibold text-slate-500 sm:mb-6 line-clamp-2 sm:line-clamp-none">
-                                    Find rooms, manage monthly rents, and raise complaints digitally.
+                            {/* Decorative Blobs */}
+                            <div className="absolute -top-12 -right-12 w-32 h-32 sm:w-40 sm:h-40 bg-orange-500/10 blur-3xl rounded-full group-hover:bg-orange-500/20 transition-all duration-500" />
+                            
+                            <div className="relative z-10">
+                                <div className="w-12 h-12 sm:w-16 sm:h-16 bg-white shadow-sm border border-orange-100 text-orange-600 rounded-xl sm:rounded-[1.25rem] flex items-center justify-center mb-4 sm:mb-8 group-hover:scale-110 group-hover:-rotate-3 transition-transform duration-300">
+                                    <StudentIcon className="w-7 h-7 sm:w-9 sm:h-9" />
+                                </div>
+                                <h3 className="text-xl sm:text-3xl font-black text-slate-900 mb-2 sm:mb-3 tracking-tight">Student</h3>
+                                <p className="text-xs sm:text-sm font-medium text-slate-600 leading-relaxed mb-6 sm:mb-8">
+                                    Discover verified hostels, pay rent securely, and connect deeply with your campus community.
                                 </p>
-                                <div className="hidden sm:flex items-center gap-2 text-sm font-black text-blue-500 uppercase tracking-wider group-hover:translate-x-2 transition-transform">
-                                    Register Now <ArrowRight size={16} />
+                                <div className="mt-auto flex items-center gap-2 text-xs sm:text-sm font-black text-orange-600 uppercase tracking-widest group-hover:translate-x-1.5 transition-transform">
+                                    Get Started <ArrowRight size={16} strokeWidth={2.5} className="sm:hidden" />
+                                    <ArrowRight size={18} strokeWidth={2.5} className="hidden sm:block" />
                                 </div>
                             </div>
+                        </div>
 
-                            {/* Mobile Arrow exclusively */}
-                            <div className="sm:hidden w-8 h-8 rounded-full bg-blue-50 flex items-center justify-center text-blue-500 group-hover:bg-blue-500 group-hover:text-white transition-colors shrink-0">
-                                <ArrowRight size={16} />
-                            </div>
-                        </motion.div>
-
-                        {/* Admin Registration Path */}
-                        <motion.div
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
+                        {/* Owner / Admin Path (Premium Dark Theme) */}
+                        <div
                             onClick={() => handleRoleSelect('admin')}
-                            className="group relative bg-white border-2 border-slate-100 hover:border-orange-500 rounded-[1.5rem] sm:rounded-[2rem] p-5 sm:p-6 cursor-pointer hover:shadow-xl hover:shadow-orange-500/10 transition-all duration-300 overflow-hidden flex flex-row items-center sm:items-start sm:flex-col gap-4 sm:gap-0"
+                            className="flex-1 relative p-5 sm:p-8 rounded-[1.5rem] sm:rounded-[2.5rem] bg-slate-900 border border-slate-800 hover:bg-slate-800 cursor-pointer transition-all duration-300 group overflow-hidden shadow-[0_15px_40px_rgba(15,23,42,0.2)]"
                         >
-                            <div className="absolute top-0 right-0 w-32 h-32 bg-orange-50 rounded-bl-full -z-10 transition-transform group-hover:scale-150 origin-top-right ease-out duration-500 opacity-50 sm:opacity-100" />
+                            {/* Decorative Blobs */}
+                            <div className="absolute -bottom-12 -left-12 w-32 h-32 sm:w-40 sm:h-40 bg-blue-500/20 blur-3xl rounded-full group-hover:bg-blue-500/30 transition-all duration-500" />
 
-                            <div className="w-12 h-12 sm:w-14 sm:h-14 shrink-0 bg-orange-50 sm:bg-white sm:border-2 sm:border-orange-100 text-orange-600 rounded-2xl flex items-center justify-center sm:mb-5 group-hover:bg-orange-500 group-hover:text-white group-hover:border-orange-500 transition-colors">
-                                <Building2 size={24} />
-                            </div>
-
-                            <div className="flex-1">
-                                <h3 className="text-lg sm:text-xl font-bold text-slate-900 mb-1 sm:mb-2">List Property (Owner)</h3>
-                                <p className="text-xs sm:text-sm font-semibold text-slate-500 sm:mb-6 line-clamp-2 sm:line-clamp-none">
-                                    List hostels, collect rent, manage complaints, and track operations.
+                            <div className="relative z-10">
+                                <div className="w-12 h-12 sm:w-16 sm:h-16 bg-white/10 border border-white/10 text-white rounded-xl sm:rounded-[1.25rem] flex items-center justify-center mb-4 sm:mb-8 group-hover:scale-110 group-hover:rotate-3 transition-transform duration-300 backdrop-blur-md">
+                                    <OwnerIcon className="w-7 h-7 sm:w-9 sm:h-9" />
+                                </div>
+                                <h3 className="text-xl sm:text-3xl font-black text-white mb-2 sm:mb-3 tracking-tight">Property Owner</h3>
+                                <p className="text-xs sm:text-sm font-medium text-slate-400 leading-relaxed mb-6 sm:mb-8">
+                                    List properties, automate rent collection, and scale your hostel business completely digitally.
                                 </p>
-                                <div className="hidden sm:flex items-center gap-2 text-sm font-black text-orange-600 uppercase tracking-wider group-hover:translate-x-2 transition-transform">
-                                    Register Now <ArrowRight size={16} />
+                                <div className="mt-auto flex items-center gap-2 text-xs sm:text-sm font-black text-white uppercase tracking-widest group-hover:translate-x-1.5 transition-transform">
+                                    Get Started <ArrowRight size={16} strokeWidth={2.5} className="sm:hidden" />
+                                    <ArrowRight size={18} strokeWidth={2.5} className="hidden sm:block" />
                                 </div>
                             </div>
-
-                            {/* Mobile Arrow exclusively */}
-                            <div className="sm:hidden w-8 h-8 rounded-full bg-orange-50 flex items-center justify-center text-orange-600 group-hover:bg-orange-600 group-hover:text-white transition-colors shrink-0">
-                                <ArrowRight size={16} />
-                            </div>
-                        </motion.div>
+                        </div>
 
                     </div>
                 </motion.div>
