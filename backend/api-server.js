@@ -74,6 +74,9 @@ app.use(cors({
         ? CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
         : false,
     methods: ['GET', 'POST'],
+    // Without this, browsers hide custom response headers from fetch - the
+    // frontend could never see X-Cache and would misreport Redis hits.
+    exposedHeaders: ['X-Cache', 'X-Admin-Id'],
 }));
 app.use(express.json());
 

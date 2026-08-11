@@ -1,30 +1,25 @@
 import { supabase } from '@/services/supabase';
 
-// Client-side cache for the current user's subscription plan + usage.
-// - Scoped per user id (multi-tenant: one user can never see another's plan).
-// - 60s TTL bounds staleness; invalidateSubscriptionCache() forces a refetch
-//   right after any usage-changing action (student added, hostel added,
-//   announcement posted, staff added, ...).
-// - Cleared automatically on auth state changes.
-// - Reads go through rpc_get_my_subscription() (rate-limited, SECURITY
-//   DEFINER, returns only the caller's own plan) - the cache keeps those
-//   calls rare.
-
-const CACHE_TTL_MS = 60_000;
+// Subscription reads - NO client-side caching by design. Every read goes
+// through exactly one of two sources (visible in the console):
+//   1. Upstash Redis (backend API) - green banner
+//   2. Supabase database (backend RPC, or direct RPC fallback) - blue/orange
+// invalidateSubscriptionCache() forces the next read to skip Redis after any
+// usage-changing action (student added, hostel added, announcement posted,
+// staff added, ...). Anonymous visitors get a local Uday fallback so the
+// rate-limited RPC is never fired by public marketing pages.
 
 // Console tracing (multi-tenant proof): every read logs its data source in a
 // visually distinct way -
 //   [REDIS CACHE HIT]        green  - served from Upstash Redis, NO database call
 //   [RPC -> DATABASE]        blue   - backend read the database, then cached in Redis
 //   [RPC DIRECT FALLBACK]    orange - API unreachable, direct Supabase call
-//   [CLIENT MEMORY CACHE]    purple - 60s browser cache, no network
 // The admin id + plan are logged so you can verify two admins on different
 // plans always receive their OWN data from the shared Redis.
 const LOG_STYLES = {
     REDIS: { label: 'REDIS CACHE HIT', bg: '#059669', desc: 'Served from Upstash Redis - NO database query happened' },
     'RPC-DB': { label: 'RPC -> DATABASE', bg: '#2563eb', desc: 'Fresh read from the database via the backend RPC - result is now cached in Redis' },
     RPC: { label: 'RPC DIRECT FALLBACK', bg: '#d97706', desc: 'API unavailable - read straight from Supabase database' },
-    MEMORY: { label: 'CLIENT MEMORY CACHE', bg: '#7c3aed', desc: '60-second browser cache - no network call made' },
 };
 
 const logSubscriptionSource = (source, userId, data, note = '') => {
@@ -45,9 +40,9 @@ const logSubscriptionSource = (source, userId, data, note = '') => {
 };
 
 // Optional backend API (backend/api-server.js, Upstash Redis-backed). When
-// VITE_API_BASE_URL is set, subscription reads go: memory cache -> backend
-// API (5-min shared Redis cache, instant DB-trigger invalidation) -> direct
-// RPC fallback if the API is unreachable (the app never breaks).
+// VITE_API_BASE_URL is set, subscription reads go: backend API (5-min shared
+// Redis cache, instant DB-trigger invalidation) -> direct RPC fallback if the
+// API is unreachable (the app never breaks).
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 let forceBackendRefresh = false;
 
@@ -81,11 +76,7 @@ const UDAY_FALLBACK = {
     }
 };
 
-let cache = null;
-let cacheUserId = null;
-let cacheExpiresAt = 0;
-let inflight = null;          // single-flight: one network read at a time
-let memoryHitLogged = false;  // log CLIENT MEMORY CACHE only once per payload
+let inflight = null; // single-flight: one network read at a time
 
 const getUserId = async () => {
     try {
@@ -99,22 +90,8 @@ const getUserId = async () => {
 export const getMySubscription = async ({ force = false } = {}) => {
     const userId = await getUserId();
 
-    if (userId !== cacheUserId) memoryHitLogged = false;
-
-    if (!force && cache && cacheUserId === userId && cacheExpiresAt > Date.now()) {
-        if (!memoryHitLogged) {
-            memoryHitLogged = true;
-            logSubscriptionSource('MEMORY', userId, cache);
-        }
-        return cache;
-    }
-
     if (userId === 'anon') {
-        cache = UDAY_FALLBACK;
-        cacheUserId = userId;
-        cacheExpiresAt = Date.now() + CACHE_TTL_MS;
-        memoryHitLogged = false;
-        return cache;
+        return UDAY_FALLBACK;
     }
 
     // Single-flight: when many components mount at once, only one network
@@ -129,11 +106,7 @@ export const getMySubscription = async ({ force = false } = {}) => {
         // client never tells the backend who to look up.
         try {
             const backendSub = await fetchBackendSubscription(userId, force || forceBackendRefresh);
-            cache = backendSub;
-            cacheUserId = userId;
-            cacheExpiresAt = Date.now() + CACHE_TTL_MS;
             forceBackendRefresh = false;
-            memoryHitLogged = false;
             return backendSub;
         } catch (backendErr) {
             if (API_BASE) console.warn('Subscription API unavailable, using direct RPC:', backendErr?.message);
@@ -144,11 +117,6 @@ export const getMySubscription = async ({ force = false } = {}) => {
         if (error) throw error;
 
         logSubscriptionSource('RPC', userId, data);
-
-        cache = data;
-        cacheUserId = userId;
-        cacheExpiresAt = Date.now() + CACHE_TTL_MS;
-        memoryHitLogged = false;
         return data;
     })();
 
@@ -183,16 +151,15 @@ const fetchBackendSubscription = async (userId, refresh) => {
 };
 
 export const invalidateSubscriptionCache = () => {
-    cache = null;
-    cacheExpiresAt = 0;
-    memoryHitLogged = false;
-    forceBackendRefresh = true; // next read also bypasses the backend's Redis
+    // No client cache to drop - just make the next read skip the backend's
+    // Redis cache (fresh data from the database).
+    forceBackendRefresh = true;
 };
 
-// Drop the cache whenever the identity changes.
+// Reset the forced-refresh flag whenever the identity changes.
 supabase.auth.onAuthStateChange((event) => {
     if (event === 'SIGNED_OUT' || event === 'SIGNED_IN' || event === 'USER_UPDATED') {
-        invalidateSubscriptionCache();
+        forceBackendRefresh = false;
     }
 });
 
