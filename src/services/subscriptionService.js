@@ -35,13 +35,14 @@ const logSubscriptionSource = (source, userId, data, note = '') => {
     const plan = data?.plan?.code ?? 'no-plan';
     const limits = data?.plan?.limits;
     const limitsText = limits
-        ? `hostels: ${limits.max_hostels} | students: ${limits.max_students} | announcements: ${limits.max_announcements} | staff: ${limits.max_staff}`
+        ? `hostels: ${limits.max_hostels} | students/hostel: ${limits.max_students_per_hostel ?? 'n/a'} | announcements: ${limits.max_announcements} | staff: ${limits.max_staff}`
         : 'unlimited (master admin) / no plan limits';
     const title = `[${s.label}] plan=${plan} admin=${userId}`;
     console.groupCollapsed(`%c${title}`, `background:${s.bg};color:#fff;font-weight:bold;padding:2px 10px;border-radius:3px;`, );
     console.log(`%c${s.label}`, `color:${s.bg};font-weight:bold;`);
     console.log('Admin ID  :', userId);
     console.log('Plan      :', plan);
+    console.log('Expires   :', data?.plan?.expires_at ?? 'never (no expiry)');
     console.log('Limits    :', limitsText);
     console.log('Detail    :', s.desc, note);
     console.groupEnd();
@@ -67,6 +68,7 @@ const UDAY_FALLBACK = {
         limits: {
             max_hostels: 1,
             max_students: 5,
+            max_students_per_hostel: 5,
             max_announcements: 1,
             max_staff: 0,
             features: {}
@@ -133,6 +135,9 @@ const getUserId = async () => {
         return 'anon';
     }
 };
+
+// Shared by the context (realtime subscription channel) and the snapshot layer.
+export { getUserId };
 
 export const getMySubscription = async ({ force = false } = {}) => {
     const userId = await getUserId();
@@ -223,12 +228,34 @@ export const planCan = (subscription, feature) => {
 };
 
 // Resource key (frontend, matches trigger error contract) -> limit key in
-// the plan's limits JSONB (max_<resource>).
+// the plan's limits JSONB (max_<resource>). Students are capped PER HOSTEL
+// (max_students_per_hostel) - use planHasCapacity('students_per_hostel', n)
+// with a per-hostel count.
 const RESOURCE_LIMIT_KEYS = {
     hostels: 'max_hostels',
     students: 'max_students',
+    students_per_hostel: 'max_students_per_hostel',
     announcements: 'max_announcements',
     staff: 'max_staff'
+};
+
+// Per-hostel student usage from the DB (rpc_get_hostel_usage, multi-tenant:
+// only the owning admin / master admin can read a hostel). Returns
+// { students, limit, softLimit } or null on error. The DB trigger enforces
+// the hard cap; this is the UI check + future soft-limit warning source.
+export const getHostelStudentUsage = async (hostelId) => {
+    if (!hostelId) return null;
+    try {
+        const { data, error } = await supabase.rpc('rpc_get_hostel_usage', { p_hostel_id: hostelId });
+        if (error || !data?.ok) return null;
+        return {
+            students: Number(data.students ?? 0),
+            limit: Number(data.limit ?? 0),
+            softLimit: Number(data.soft_limit ?? 0)
+        };
+    } catch {
+        return null;
+    }
 };
 
 // True when the resource is still below its plan limit.

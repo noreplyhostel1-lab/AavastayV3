@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAdminAuth } from '@/context/AdminAuthContext';
+import { useSubscription } from '@/context/SubscriptionContext';
 import { supabase } from '@/services/supabase';
 import AdminSidebar from '../components/AdminSidebar';
 import AdminNavbar from '../components/AdminNavbar';
@@ -10,13 +11,15 @@ import {
     User, Mail, Phone, ShieldCheck, KeyRound, Building, 
     Save, Copy, Check, Clock, RefreshCw, Lock, Eye, EyeOff,
     CheckCircle2, Calendar, MapPin, PhoneCall, Users, XCircle,
-    Camera, Upload, Edit3, X, Laptop, Smartphone, Tablet, Globe, LogOut, Trash2, ShieldAlert
+    Camera, Upload, Edit3, X, Laptop, Smartphone, Tablet, Globe, LogOut, Trash2, ShieldAlert,
+    Sparkles, ArrowRight, Crown
 } from 'lucide-react';
 import { recordCurrentAdminSession } from '../utils/sessionTracker';
 
 
 export default function AdminProfile() {
     const { user, userName, hostels: contextHostels, refreshAdminData, logout } = useAdminAuth();
+    const { subscription: subscriptionData, loading: subscriptionLoading, refresh: refreshSubscription, requestUpgrade } = useSubscription();
     
     // File input ref for photo upload
     const fileInputRef = useRef(null);
@@ -844,6 +847,17 @@ export default function AdminProfile() {
                             >
                                 <Building size={18} /> Managed Hostels ({detailedHostels?.length || 0})
                             </button>
+
+                            <button
+                                onClick={() => setActiveTab('subscription')}
+                                className={`px-6 py-3 rounded-2xl text-sm font-bold transition-all flex items-center gap-2.5 whitespace-nowrap ${
+                                    activeTab === 'subscription'
+                                        ? 'bg-orange-500 text-white shadow-md shadow-orange-500/25'
+                                        : 'text-slate-600 hover:bg-slate-100 font-semibold'
+                                }`}
+                            >
+                                <Sparkles size={18} /> Subscription
+                            </button>
                         </div>
                     </div>
 
@@ -1482,6 +1496,171 @@ export default function AdminProfile() {
                             )}
 
                             {/* SUBSCRIPTION TAB */}
+                            {activeTab === 'subscription' && (
+                                <div className="bg-white border border-slate-200 rounded-3xl p-8 shadow-sm space-y-6">
+                                    <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+                                        <div className="flex items-center gap-4">
+                                            <div className="w-12 h-12 rounded-2xl bg-orange-500 text-white flex items-center justify-center shrink-0 shadow-md">
+                                                <Sparkles size={22} />
+                                            </div>
+                                            <div>
+                                                <h2 className="text-xl font-[1000] text-slate-900">Plan & Subscription</h2>
+                                                <p className="text-sm font-semibold text-slate-500 mt-0.5">Your current plan, usage limits, and upgrade options</p>
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => refreshSubscription({ force: true })}
+                                            className="p-2.5 hover:bg-slate-100 text-slate-500 hover:text-slate-700 rounded-xl border border-slate-200 bg-white transition-colors"
+                                            title="Refresh plan & usage"
+                                        >
+                                            <RefreshCw size={16} className={subscriptionLoading ? 'animate-spin' : ''} />
+                                        </button>
+                                    </div>
+
+                                    {subscriptionLoading && !subscriptionData ? (
+                                        <div className="p-10 bg-slate-50 border border-slate-200 rounded-2xl text-center">
+                                            <RefreshCw className="w-10 h-10 text-slate-300 mx-auto mb-3 animate-spin" />
+                                            <p className="text-base font-bold text-slate-600">Loading your subscription...</p>
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-6">
+                                            {subscriptionData?.is_master || subscriptionData?.unlimited ? (
+                                                /* MASTER ADMIN */
+                                                <div className="p-6 bg-gradient-to-br from-slate-900 to-slate-700 rounded-2xl text-white">
+                                                    <div className="flex items-center gap-3 mb-2">
+                                                        <Crown size={22} className="text-amber-400" />
+                                                        <h3 className="text-2xl font-[1000]">Master Admin Access</h3>
+                                                    </div>
+                                                    <p className="text-sm text-slate-300 font-semibold leading-relaxed">
+                                                        You have full access to every feature with unlimited capacity. No subscription or renewal required.
+                                                    </p>
+                                                </div>
+                                            ) : (
+                                                <>
+                                                    {/* PLAN CARD */}
+                                                    <div className={`p-6 rounded-2xl border ${
+                                                        subscriptionData?.plan?.code === 'vistaar'
+                                                            ? 'bg-gradient-to-br from-orange-50 to-amber-50 border-orange-200'
+                                                            : 'bg-slate-50 border-slate-200'
+                                                    }`}>
+                                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                                            <div className="flex items-center gap-4">
+                                                                <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 shadow-sm ${
+                                                                    subscriptionData?.plan?.code === 'vistaar'
+                                                                        ? 'bg-orange-500 text-white'
+                                                                        : 'bg-slate-900 text-white'
+                                                                }`}>
+                                                                    <Sparkles size={24} />
+                                                                </div>
+                                                                <div>
+                                                                    <div className="flex items-center gap-2.5 flex-wrap">
+                                                                        <h3 className="text-2xl font-[1000] text-slate-900 tracking-tight">
+                                                                            {subscriptionData?.plan?.name || 'Uday'} Plan
+                                                                        </h3>
+                                                                        {subscriptionData?.plan?.code === 'vistaar' ? (
+                                                                            <span className="bg-orange-500 text-white text-[11px] font-black uppercase px-2.5 py-1 rounded-lg">
+                                                                                Active
+                                                                            </span>
+                                                                        ) : (
+                                                                            <span className="bg-slate-200 text-slate-600 text-[11px] font-black uppercase px-2.5 py-1 rounded-lg">
+                                                                                Free
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                    <p className="text-sm font-semibold text-slate-500 mt-1">
+                                                                        {subscriptionData?.plan?.code === 'vistaar'
+                                                                            ? `₹${(subscriptionData?.plan?.price_inr ?? 2499).toLocaleString('en-IN')} / ${subscriptionData?.plan?.billing_period_days ?? 30} days`
+                                                                            : 'Free to start - upgrade anytime to unlock everything'}
+                                                                    </p>
+                                                                    {subscriptionData?.plan?.code === 'vistaar' && subscriptionData?.plan?.expires_at && (
+                                                                        <p className="text-[11px] font-bold text-orange-600 mt-0.5 flex items-center gap-1">
+                                                                            <Calendar size={12} />
+                                                                            Renews on {new Date(`${subscriptionData.plan.expires_at}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                                                        </p>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+
+                                                            {subscriptionData?.plan?.code !== 'vistaar' && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => requestUpgrade('vistaar', {
+                                                                        title: 'Upgrade to Vistaar',
+                                                                        message: 'Unlock unlimited hostels, digital rent agreements, warden app access, and much more with the Vistaar plan.'
+                                                                    })}
+                                                                    className="px-6 py-3.5 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-2xl shadow-lg shadow-orange-600/20 transition-all active:scale-[0.98] flex items-center justify-center gap-2 text-sm cursor-pointer"
+                                                                >
+                                                                    Upgrade to Vistaar <ArrowRight size={16} />
+                                                                </button>
+                                                            )}
+                                                            {subscriptionData?.plan?.code === 'vistaar' && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => requestUpgrade('vistaar', {
+                                                                        title: 'Vistaar Plan',
+                                                                        message: 'You are on the Vistaar plan with all features unlocked. Renewal & payment management will appear here soon.'
+                                                                    })}
+                                                                    className="px-6 py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-2xl border border-slate-200 transition-all flex items-center justify-center gap-2 text-sm cursor-pointer"
+                                                                >
+                                                                    <Check size={16} className="text-emerald-600" /> Current Plan
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    {/* USAGE BARS */}
+                                                    {(() => {
+                                                        const limits = subscriptionData?.plan?.limits || {};
+                                                        const usage = subscriptionData?.usage || {};
+                                                        const rows = [
+                                                            { key: 'hostels', label: 'Hostels', used: Number(usage.hostels ?? 0), max: Number(limits.max_hostels ?? 0) },
+                                                            { key: 'announcements', label: 'Announcements', used: Number(usage.announcements ?? 0), max: Number(limits.max_announcements ?? 0) },
+                                                            { key: 'staff', label: 'Staff', used: Number(usage.staff ?? 0), max: Number(limits.max_staff ?? 0) },
+                                                        ].filter((r) => r.max > 0 || r.used > 0);
+                                                        return (
+                                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                                                {rows.map((r) => {
+                                                                    const pct = r.max > 0 ? Math.min(100, Math.round((r.used / r.max) * 100)) : 0;
+                                                                    const nearLimit = r.max > 0 && r.used >= r.max;
+                                                                    return (
+                                                                        <div key={r.key} className="p-5 bg-slate-50 border border-slate-200 rounded-2xl">
+                                                                            <div className="flex items-center justify-between mb-2.5">
+                                                                                <span className="text-sm font-bold text-slate-700">{r.label}</span>
+                                                                                <span className={`text-xs font-black ${nearLimit ? 'text-red-600' : 'text-slate-500'}`}>
+                                                                                    {r.used} / {r.max}
+                                                                                </span>
+                                                                            </div>
+                                                                            <div className="h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                                                                                <div
+                                                                                    className={`h-full rounded-full transition-all ${
+                                                                                        nearLimit ? 'bg-red-500' : pct >= 75 ? 'bg-amber-500' : 'bg-orange-500'
+                                                                                    }`}
+                                                                                    style={{ width: `${pct}%` }}
+                                                                                />
+                                                                            </div>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        );
+                                                    })()}
+
+                                                    {/* STUDENTS NOTE */}
+                                                    <div className="p-4 bg-orange-50/60 border border-orange-100 rounded-2xl flex items-start gap-3">
+                                                        <Users size={18} className="text-orange-600 shrink-0 mt-0.5" />
+                                                        <p className="text-xs sm:text-sm font-semibold text-slate-600 leading-relaxed">
+                                                            Students are capped at{' '}
+                                                            <strong>{subscriptionData?.plan?.limits?.max_students_per_hostel ?? 5} beds per hostel</strong>
+                                                            {' '}on your current plan. Vistaar raises this to <strong>60 per hostel</strong>.
+                                                        </p>
+                                                    </div>
+                                                </>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
 
                         </div>
 

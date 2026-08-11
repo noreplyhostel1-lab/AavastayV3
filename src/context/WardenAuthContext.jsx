@@ -41,7 +41,25 @@ export const WardenAuthProvider = ({ children }) => {
 
                 // 2. Fetch Warden Specific Data from staff_records using RPC
                 if (isWardenRoute) {
-                    const { data: role } = await cachedRpc('get_my_role');
+                    // FAST PATH: ONE bootstrap RPC returns role + plan gate +
+                    // staff profile + hostels in a single round trip. Falls
+                    // back to the legacy sequential calls if not deployed yet.
+                    const { data: boot, error: bootErr } = await supabase.rpc('rpc_staff_login_bootstrap');
+                    let role = boot?.role;
+                    let accessRes = boot?.access;
+                    let rpcData = boot?.staff ?? null;
+                    let rpcError = bootErr || !boot?.ok ? { message: 'bootstrap unavailable' } : null;
+
+                    if (bootErr || !boot?.ok) {
+                        const { data: roleData } = await cachedRpc('get_my_role');
+                        role = roleData;
+                        const { data: access } = await supabase.rpc('rpc_check_staff_app_access');
+                        accessRes = access;
+                        const { data, error } = await supabase.rpc('get_my_staff_profile');
+                        rpcData = data;
+                        rpcError = error;
+                    }
+
                     if (role) {
                         const r = role.toLowerCase();
                         if (r === 'security') {
@@ -63,14 +81,11 @@ export const WardenAuthProvider = ({ children }) => {
 
                     // Staff app plan gate: wardens of admins whose plan lacks
                     // the staff_management feature are blocked from the app.
-                    const { data: accessRes } = await supabase.rpc('rpc_check_staff_app_access');
                     if (accessRes && accessRes.allowed === false && accessRes.reason !== 'no_staff_profile') {
                         if (mounted) setAppAccessBlocked(true);
                         if (mounted) setLoading(false);
                         return;
                     }
-
-                    const { data: rpcData, error: rpcError } = await supabase.rpc('get_my_staff_profile');
 
                     // Note: Supabase RPC returns standard POSTGREST payload, so we still check .error
                     if (!rpcError && rpcData?.success) {

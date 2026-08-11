@@ -90,7 +90,27 @@ export const StudentAuthProvider = ({ children }) => {
 
                 // 3. PARALLEL BACKGROUND FETCH (Only if on student routes)
                 if (isStudentRoute) {
-                    const { data: role } = await cachedRpc('get_my_role');
+                    // FAST PATH: ONE bootstrap RPC returns role + plan gate +
+                    // profile + active stay in a single round trip (kills ~3
+                    // sequential HTTPS trips on mobile). Falls back to the
+                    // legacy sequential calls if the RPC is not deployed yet.
+                    const { data: boot, error: bootErr } = await supabase.rpc('rpc_student_login_bootstrap');
+                    let role = boot?.role;
+                    let accessRes = boot?.access;
+                    let profileRes = { data: boot?.profile ?? null };
+                    let stayRes = { data: boot?.stay ?? null };
+
+                    if (bootErr || !boot?.ok) {
+                        const { data: roleData } = await cachedRpc('get_my_role');
+                        role = roleData;
+                        const { data: access } = await supabase.rpc('rpc_check_student_app_access');
+                        accessRes = access;
+                        [profileRes, stayRes] = await Promise.all([
+                            supabase.from('tenants').select('*').eq('id', session.user.id).single(),
+                            supabase.rpc('get_my_active_stay')
+                        ]);
+                    }
+
                     if (role && role.toLowerCase() !== 'tenant') {
                         const r = role.toLowerCase();
                         if (r === 'security') {
@@ -108,17 +128,11 @@ export const StudentAuthProvider = ({ children }) => {
 
                     // Student App plan gate: tenants of admins whose plan
                     // lacks the student_app feature are blocked from the app.
-                    const { data: accessRes } = await supabase.rpc('rpc_check_student_app_access');
                     if (accessRes && accessRes.allowed === false && accessRes.reason !== 'no_active_stay') {
                         if (mounted) setAppAccessBlocked(true);
                         if (mounted) setLoading(false);
                         return;
                     }
-
-                    const [profileRes, stayRes] = await Promise.all([
-                        supabase.from('tenants').select('*').eq('id', session.user.id).single(),
-                        supabase.rpc('get_my_active_stay')
-                    ]);
 
                     if (!profileRes.error && mounted) {
                         setTenantData(profileRes.data);

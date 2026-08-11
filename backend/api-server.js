@@ -96,6 +96,12 @@ const requireAuth = async (req, res, next) => {
             issuer: `${SUPABASE_URL}/auth/v1`,
             audience: 'authenticated',
         });
+        // Defensive: every Redis key is derived from payload.sub, so refuse
+        // anything that is not a well-formed UUID (defense in depth - the
+        // signature check should already guarantee this).
+        if (typeof payload.sub !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.sub)) {
+            return res.status(401).json({ error: 'Invalid token subject.' });
+        }
         req.uid = payload.sub;
         next();
     } catch {
@@ -154,6 +160,7 @@ app.get('/api/v1/subscription/me', requireAuth, async (req, res) => {
                 if (parsed && typeof parsed === 'object') {
                     res.set('X-Cache', 'HIT');
                     res.set('X-Admin-Id', uid);
+                    res.set('Cache-Control', 'private, no-store');
                     console.log(`[API] GET /me uid=${uid} cache=HIT (Redis, TTL ${CACHE_TTL_SECONDS}s)`);
                     return res.json(parsed);
                 }
@@ -192,6 +199,7 @@ app.get('/api/v1/subscription/me', requireAuth, async (req, res) => {
 
         res.set('X-Cache', 'MISS');
         res.set('X-Admin-Id', uid);
+        res.set('Cache-Control', 'private, no-store');
         console.log(`[API] GET /me uid=${uid} cache=MISS (RPC -> Supabase DB, cached ${CACHE_TTL_SECONDS}s)`);
         res.json(data);
     } catch (err) {

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useCallback, useEffect, useRef, useState } from 'react';
-import { getMySubscription, getSubscriptionSnapshot, invalidateSubscriptionCache, planCan, planHasCapacity } from '@/services/subscriptionService';
+import { getMySubscription, getSubscriptionSnapshot, getUserId, invalidateSubscriptionCache, planCan, planHasCapacity } from '@/services/subscriptionService';
+import { supabase } from '@/services/supabase';
 import UpgradeSubscriptionModal from '@/components/UpgradeSubscriptionModal';
 
 const SubscriptionContext = createContext({});
@@ -114,6 +115,36 @@ export const SubscriptionProvider = ({ children }) => {
         refresh();
 
         return () => { cancelled = true; };
+    }, [refresh]);
+
+    // REALTIME: the moment the admin's subscription row changes (upgrade via
+    // the payment flow, manual grant by the master admin, auto-assign on
+    // registration), postgres_changes delivers an event and we force a fresh
+    // read from Redis/DB. Every UI that reads `useSubscription()` (navbar
+    // chip, sidebar locks, route gates, profile tab) updates live - even in
+    // other open browser tabs/devices.
+    useEffect(() => {
+        let channel = null;
+        let cancelled = false;
+        (async () => {
+            const uid = await getUserId();
+            if (cancelled || !uid || uid === 'anon') return;
+            channel = supabase
+                .channel('realtime:subscription')
+                .on(
+                    'postgres_changes',
+                    { event: '*', schema: 'public', table: 'admin_subscriptions', filter: `admin_id=eq.${uid}` },
+                    () => {
+                        console.log('%c[REALTIME] subscription row changed - refreshing plan', 'color:#7c3aed;font-weight:bold;');
+                        refresh({ force: true });
+                    },
+                )
+                .subscribe();
+        })();
+        return () => {
+            cancelled = true;
+            if (channel) supabase.removeChannel(channel);
+        };
     }, [refresh]);
 
     const invalidate = useCallback(() => {

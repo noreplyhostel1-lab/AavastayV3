@@ -1,0 +1,41 @@
+import { supabase } from '@/services/supabase';
+
+// Subscription payment flow (platform Razorpay keys, not the admin's own):
+//   1. createSubscriptionOrder() -> edge function -> Razorpay order (amount
+//      comes from subscription_plans.price_inr server-side, never client).
+//   2. Open the Razorpay Checkout with the returned order_id.
+//   3. verifySubscriptionPayment() -> edge function verifies the HMAC
+//      signature + order status BEFORE granting the plan in the DB. The
+//      Redis cache is purged by the DB trigger automatically.
+
+export const loadRazorpayScript = () =>
+    new Promise((resolve) => {
+        if (window.Razorpay) return resolve(true);
+        const script = document.createElement('script');
+        script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+        script.onload = () => resolve(true);
+        script.onerror = () => resolve(false);
+        document.body.appendChild(script);
+    });
+
+const callEdgeFunction = async (name, payload) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) throw new Error('Authentication session missing.');
+    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${name}`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error || `Payment API error (${res.status}).`);
+    return data;
+};
+
+export const createSubscriptionOrder = (planCode = 'vistaar') =>
+    callEdgeFunction('create-subscription-order', { planCode });
+
+export const verifySubscriptionPayment = ({ orderId, paymentId, signature }) =>
+    callEdgeFunction('verify-subscription-payment', { order_id: orderId, payment_id: paymentId, signature });

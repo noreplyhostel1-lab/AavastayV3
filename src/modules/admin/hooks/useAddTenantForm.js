@@ -3,10 +3,10 @@ import { adminRegisterTenant, getHostelDetails } from '@/services/onboardingServ
 import { TENANT_ONBOARDING_STEPS } from '../constants/tenantConstants';
 import { validateTenantStep, sanitizeTenantInput } from '../utils/tenantUtils';
 import { useSubscription } from '@/context/SubscriptionContext';
-import { handlePlanLimitError } from '@/services/subscriptionService';
+import { handlePlanLimitError, getHostelStudentUsage } from '@/services/subscriptionService';
 
 export function useAddTenantForm(hostels) {
-    const { subscription, hasCapacity, requestUpgrade, invalidate } = useSubscription();
+    const { requestUpgrade, invalidate } = useSubscription();
     const [currentStep, setCurrentStep] = useState(0);
     const [showAavaModal, setShowAavaModal] = useState(true);
     const [enlargedImage, setEnlargedImage] = useState(null);
@@ -125,7 +125,10 @@ export function useAddTenantForm(hostels) {
     }, []);
 
     const handleFinalSubmit = useCallback(async () => {
-        if (!hasCapacity('students')) {
+        // Student capacity is PER HOSTEL (e.g. Vistaar: 60 per hostel). The
+        // DB trigger enforces the hard cap; this is the friendly UI check.
+        const usage = await getHostelStudentUsage(selectedHostelId);
+        if (usage && usage.limit > 0 && usage.students >= usage.limit) {
             requestUpgrade('students');
             return;
         }
@@ -158,7 +161,7 @@ export function useAddTenantForm(hostels) {
         } finally {
             setIsSubmitting(false);
         }
-    }, [formData, selectedHostelId, selectedRoomId, calculatedRent, shiftingDate, hasCapacity, requestUpgrade, invalidate]);
+    }, [formData, selectedHostelId, selectedRoomId, calculatedRent, shiftingDate, requestUpgrade, invalidate]);
 
     return {
         currentStep,
