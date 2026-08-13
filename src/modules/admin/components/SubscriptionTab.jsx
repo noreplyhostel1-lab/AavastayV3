@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Building, MapPin, Crown, Leaf, Clock, Receipt, CheckCircle2, ShieldCheck, IndianRupee, Loader2, AlertCircle } from 'lucide-react';
 import { useSubscription } from '@/context/SubscriptionContext';
 import { getAvailablePlans } from '@/services/subscriptionService';
-import { createSubscriptionOrder, loadRazorpayScript, verifySubscriptionPayment, logSubscriptionEvent } from '@/services/paymentService';
+import { createSubscriptionOrder, loadRazorpayScript, verifySubscriptionPayment } from '@/services/paymentService';
 import { supabase } from '@/services/supabase';
 
 const fmtINR = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
@@ -139,7 +139,6 @@ export default function SubscriptionTab({ detailedHostels }) {
         setPaying(true);
         setPayError('');
         setPaySuccess('');
-        let lastAttempt = null; // { hostelId, orderId, planCode, tenureDays }
         try {
             const loaded = await loadRazorpayScript();
             if (!loaded) throw new Error('Payment gateway failed to load. Check your connection.');
@@ -150,12 +149,6 @@ export default function SubscriptionTab({ detailedHostels }) {
                     hostelId: r.hostel.id,
                     tenureDays: r.months * 30,
                 });
-                lastAttempt = {
-                    hostelId: r.hostel.id,
-                    orderId: orderData.orderId,
-                    planCode: vistaar?.code || 'vistaar',
-                    tenureDays: r.months * 30,
-                };
                 await new Promise((resolve, reject) => {
                     const options = {
                         key: orderData.keyId,
@@ -172,7 +165,6 @@ export default function SubscriptionTab({ detailedHostels }) {
                                     paymentId: response.razorpay_payment_id,
                                     signature: response.razorpay_signature,
                                 });
-                                lastAttempt = null;
                                 resolve();
                             } catch (err) {
                                 reject(err);
@@ -192,18 +184,6 @@ export default function SubscriptionTab({ detailedHostels }) {
             await refresh({ force: true });
             setPaySuccess(`Payment successful! ${rows.length} ${rows.length === 1 ? 'property is' : 'properties are'} now on the ${vistaar?.name || 'Vistaar'} plan.`);
         } catch (err) {
-            // Audit: checkout aborted without paying (server derives the true
-            // captured/failed state from Razorpay - this is informational).
-            if (lastAttempt) {
-                logSubscriptionEvent({
-                    event: 'payment_cancelled',
-                    hostelId: lastAttempt.hostelId,
-                    planCode: lastAttempt.planCode,
-                    orderId: lastAttempt.orderId,
-                    tenureDays: lastAttempt.tenureDays,
-                    errorMessage: err?.message,
-                }).catch(() => { /* audit logging never blocks checkout */ });
-            }
             setPayError(err.message || 'Could not complete the payment. Please try again.');
         } finally {
             setPaying(false);

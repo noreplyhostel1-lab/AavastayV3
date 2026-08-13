@@ -1,13 +1,15 @@
 import { supabase } from '@/services/supabase';
 
 // Subscription payment flow (platform Razorpay keys, not the admin's own):
-//   1. createSubscriptionOrder({planCode, hostelId}) -> edge function builds
-//      a Razorpay order. Amount comes from subscription_plans.monthly_price
-//      server-side, never from the client.
+//   1. createSubscriptionOrder({planCode, hostelId}) -> subscription-checkout
+//      edge function (action='create') builds a Razorpay order. Amount comes
+//      from subscription_plans.monthly_price server-side, never from client.
 //   2. Open the Razorpay Checkout with the returned order_id.
-//   3. verifySubscriptionPayment() -> edge function verifies the HMAC
-//      signature + order status BEFORE granting the plan on the hostel in
-//      the DB. The frontend then refreshes (Redis re-read) automatically.
+//   3. verifySubscriptionPayment() -> the same edge function (action='verify')
+//      actively re-verifies with Razorpay BEFORE granting the plan on the
+//      hostel in the DB. The frontend then refreshes (Redis re-read)
+//      automatically. Failed/cancelled outcomes are captured server-side by
+//      the edge function + razorpay-webhook - clients never assert them.
 
 export const loadRazorpayScript = () =>
     new Promise((resolve) => {
@@ -37,14 +39,8 @@ const callEdgeFunction = async (name, payload) => {
 
 export const createSubscriptionOrder = ({ planCode, hostelId = null, tenureDays = 30 } = {}) => {
     if (!planCode) throw new Error('planCode is required to create a subscription order.');
-    return callEdgeFunction('create-subscription-order', { planCode, hostelId, tenureDays });
+    return callEdgeFunction('subscription-checkout', { action: 'create', planCode, hostelId, tenureDays });
 };
 
 export const verifySubscriptionPayment = ({ orderId, paymentId, signature }) =>
-    callEdgeFunction('verify-subscription-payment', { order_id: orderId, payment_id: paymentId, signature });
-
-// Client-side audit event (e.g. checkout window closed before paying). The
-// server only accepts 'payment_cancelled' - captured/failed outcomes are
-// always derived from Razorpay server-side, never from the client.
-export const logSubscriptionEvent = (payload) =>
-    callEdgeFunction('log-subscription-event', payload);
+    callEdgeFunction('subscription-checkout', { action: 'verify', order_id: orderId, payment_id: paymentId, signature });
