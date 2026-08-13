@@ -191,11 +191,11 @@ export const getMySubscriptions = async ({ force = false } = {}) => {
 
     const read = (async () => {
         try {
-            const backendSubs = await fetchBackendSubscriptions(userId, force || forceBackendRefresh);
+            const { subs, redisHit } = await fetchBackendSubscriptions(userId, force || forceBackendRefresh);
             forceBackendRefresh = false;
-            backendSubs.forEach((s) => writeSnapshot(userId, s));
-            backendSubs.forEach((s) => logSubscriptionSource(backendSubs.redisHit ? 'REDIS' : 'RPC-DB', userId, s));
-            return backendSubs.subs;
+            subs.forEach((s) => writeSnapshot(userId, s));
+            subs.forEach((s) => logSubscriptionSource(redisHit ? 'REDIS' : 'RPC-DB', userId, s));
+            return subs;
         } catch (backendErr) {
             if (API_BASE) console.warn('Subscription API unavailable, using direct RPC:', backendErr?.message);
         }

@@ -111,6 +111,7 @@ const MasterLogin      = getSuperAdminComponent('MasterLogin');
 const MasterDashboard  = getSuperAdminComponent('MasterDashboard');
 const MasterAdminList  = getSuperAdminComponent('MasterAdminList');
 const MasterPlanManagement = getSuperAdminComponent('MasterPlanManagement');
+const MasterPaymentLogs = getSuperAdminComponent('MasterPaymentLogs');
 
 // ============================================================
 // WARDEN MODULE 
@@ -270,6 +271,7 @@ function App() {
                                 <Route path="/master-dashboard" element={<MasterDashboard />} />
                                 <Route path="/master-admins" element={<MasterAdminList />} />
                                 <Route path="/master-plans" element={<MasterPlanManagement />} />
+                                <Route path="/master-payment-logs" element={<MasterPaymentLogs />} />
                             </>
                         )}
 

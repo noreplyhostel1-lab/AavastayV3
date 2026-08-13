@@ -1,13 +1,25 @@
 // Aavastay Subscription Cache API (per-hostel)
 // -----------------------------------------------------------------------------
 // Stateless Express API that serves per-hostel subscription data backed by
-// Upstash Redis (10-minute TTL, per-hostel keys). Deployed on Render /
-// Vercel alongside the MQTT worker.
+// Upstash Redis (no TTL - keys stay stable until explicitly invalidated).
+// Deployed on Render / Vercel alongside the MQTT worker.
 //
 // Flow:  Frontend (60s memory cache) -> GET /api/v1/subscription/me|hostel/:id
 //        -> JWT verified (jose + Supabase JWKS) -> Redis GET subscription:hostel:<id>
 //        -> miss -> Supabase rpc_server_get_subscription(uid, hostelId)
-//        -> Redis SETEX 600
+//        -> Redis SET (stable)
+//
+// INVALIDATION MODEL (DB is the source of truth):
+//   * Realtime subscriber below listens for changes on hostel_subscriptions,
+//     subscription_plans and hostels - any write (purchase via edge fn,
+//     master plan change, pg_cron expiry downgrade) deletes the affected
+//     Redis keys instantly. No 10-minute TTL, no edge-function round trips.
+//   * All keys are flushed on startup (changes made while this process was
+//     down cannot be replayed through realtime).
+//   * POST /api/v1/subscription/cache/invalidate remains as a manual /
+//     emergency flush (shared-secret protected).
+//   * Optional CACHE_SAFETY_TTL_HOURS (default 0 = no TTL) can be set as a
+//     belt-and-suspenders safety net.
 //
 // MULTI-TENANCY & SECURITY:
 //  * The admin id used for every DB call comes ONLY from the verified JWT
@@ -36,9 +48,9 @@ const {
     UPSTASH_REDIS_REST_URL,
     UPSTASH_REDIS_REST_TOKEN,
     CORS_ORIGINS = '',
-    CACHE_TTL_SECONDS = 600,          // Spec: 10-minute TTL
     CACHE_INVALIDATE_SECRET = '',
     RATE_LIMIT_PER_MIN = 120,
+    CACHE_SAFETY_TTL_HOURS = 0,   // 0 = no TTL (stable until invalidated)
 } = process.env;
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
@@ -135,7 +147,14 @@ const getHostelSubscription = async (uid, hostelId) => {
     if (error) throw new Error(error.message);
     if (!data?.ok) throw new Error(data?.error || 'Subscription lookup failed.');
 
-    await redis.setex(cacheKey, Number(CACHE_TTL_SECONDS), data);
+    // Stable cache entry: no TTL by default (invalidated on DB change via
+    // the realtime subscriber). CACHE_SAFETY_TTL_HOURS opt-in safety net.
+    const safetyTtl = Math.max(0, Math.floor(Number(CACHE_SAFETY_TTL_HOURS) * 3600));
+    if (safetyTtl > 0) {
+        await redis.set(cacheKey, data, { ex: safetyTtl });
+    } else {
+        await redis.set(cacheKey, data);
+    }
 
     const planCode = data.subscription?.plan?.code;
     if (planCode) {
@@ -263,13 +282,104 @@ app.post('/api/v1/subscription/cache/invalidate', (req, res) => {
     return res.status(400).json({ error: 'hostel_id or plan_code required.' });
 });
 
+// --- Invalidation ------------------------------------------------------------
+// DB is the source of truth: any change to a hostel's subscription or a
+// plan's pricing/limits flushes the affected Redis keys instantly. Only
+// tables on the supabase_realtime publication are subscribed (hostels is
+// intentionally NOT on the publication - realtime bypasses RLS; the /me
+// route already overwrites hostel_name with a fresh read anyway).
+const flushHostelSub = (hostelId) => {
+    if (!hostelId) return;
+    redis.del(keySubscription(hostelId))
+        .then((n) => console.log(`[RT] hostel ${hostelId} flushed keys=${n}`))
+        .catch((err) => console.error(`[RT] flush failed for ${hostelId}:`, err.message));
+};
+
+const flushPlanMembers = async (planCode) => {
+    if (!planCode) return;
+    try {
+        const members = await redis.smembers(keyPlanMembers(planCode));
+        const hostelIds = Array.isArray(members) ? members : [];
+        const keys = hostelIds.map(keySubscription);
+        if (keys.length) await redis.del(...keys);
+        await redis.del(keyPlanMembers(planCode));
+        console.log(`[RT] plan ${planCode} flushed hostels=${hostelIds.length}`);
+    } catch (err) {
+        console.error(`[RT] plan flush failed for ${planCode}:`, err.message);
+    }
+};
+
+// Guards against stacking duplicate channels when (re)starting.
+let realtimeChannelUp = false;
+
+const setupRealtimeInvalidation = () => {
+    if (realtimeChannelUp) return;
+    realtimeChannelUp = true;
+    supabase
+        .channel('realtime:subscription-cache')
+        .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'hostel_subscriptions' },
+            (payload) => {
+                const hostelId = payload.new?.hostel_id || payload.old?.hostel_id;
+                flushHostelSub(hostelId);
+            }
+        )
+        .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'subscription_plans' },
+            (payload) => {
+                const code = payload.new?.code || payload.old?.code;
+                flushPlanMembers(code);
+            }
+        )
+        .subscribe((status) => {
+            console.log(`[RT] realtime subscription-cache channel: ${status}`);
+            // Reconnect is handled by supabase-js automatically; on reconnect
+            // the channel catches up on missed events via the realtime event
+            // log, but we additionally flush everything to guarantee freshness.
+            if (status === 'SUBSCRIBED') {
+                flushAllSubscriptionKeys().catch((err) =>
+                    console.error('[RT] bootstrap flush failed:', err.message));
+            }
+            // Initial connect failure: retry in 5s (supabase-js does not
+            // auto-reconnect on the first failed handshake).
+            if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                realtimeChannelUp = false;
+                setTimeout(setupRealtimeInvalidation, 5000);
+            }
+        });
+};
+
+// Startup / reconnect safety: remove every subscription cache key so no stale
+// value survives a process restart or a realtime gap.
+const flushAllSubscriptionKeys = async () => {
+    let deleted = 0;
+    for (const pattern of ['subscription:hostel:*', 'subs:hostel:plan:*']) {
+        let cursor = '0';
+        do {
+            const [next, keys] = await redis.scan(cursor, { match: pattern, count: 100 });
+            cursor = String(next);
+            if (Array.isArray(keys) && keys.length) {
+                deleted += await redis.del(...keys);
+            }
+        } while (cursor && cursor !== '0');
+    }
+    console.log(`[SYS] boot flush deleted ${deleted} subscription cache keys`);
+    return deleted;
+};
+
 // --- Error handling ----------------------------------------------------------
 app.use((err, _req, res, _next) => {
     console.error('Unhandled error:', err);
     res.status(500).json({ error: 'Internal server error.' });
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, async () => {
     console.log(`[SYS] Subscription cache API listening on port ${PORT}`);
     console.log(`[SYS] Redis: ${UPSTASH_REDIS_REST_URL}`);
+    console.log(`[SYS] Cache TTL: ${Number(CACHE_SAFETY_TTL_HOURS) > 0 ? `${CACHE_SAFETY_TTL_HOURS}h safety TTL` : 'none (stable until explicit invalidation)'}`);
+
+    await flushAllSubscriptionKeys();
+    setupRealtimeInvalidation();
 });

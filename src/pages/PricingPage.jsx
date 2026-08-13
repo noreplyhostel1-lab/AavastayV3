@@ -48,7 +48,7 @@ const BASE_PLANS = [
     monthly: 2499,
     annual: 2124, // 15% off for annual
     popular: false,
-    comingSoon: true,
+    comingSoon: false,
     perBed: null,
     trialNote: null,
     finder: { label: '60', beds: 60 },
@@ -80,6 +80,7 @@ const BASE_PLANS = [
     monthly: 3999,
     annual: 3399, // 15% off for annual
     popular: false,
+    comingSoon: true,
     perBed: null,
     trialNote: '14-day free trial',
     finder: { label: '60+', beds: 100 },
@@ -670,7 +671,7 @@ const PricingPage = () => {
               Make your first hostel <br className="hidden sm:block" /> digital today
             </h2>
             <p className="text-orange-100 font-medium text-base sm:text-lg max-w-2xl mx-auto mb-10 relative z-10">
-              Start with the Uday plan — completely free. For large hostels, try the Vikas 14-day free trial: WhatsApp reminders and AI insights, all included.
+              Start with the Uday plan — completely free. Upgrade to Vistaar — ₹2,499/month — when your property grows past 5 students; the bigger Vikas plan is coming soon.
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4 relative z-10">

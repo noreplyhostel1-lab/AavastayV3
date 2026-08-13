@@ -42,3 +42,9 @@ export const createSubscriptionOrder = ({ planCode, hostelId = null, tenureDays 
 
 export const verifySubscriptionPayment = ({ orderId, paymentId, signature }) =>
     callEdgeFunction('verify-subscription-payment', { order_id: orderId, payment_id: paymentId, signature });
+
+// Client-side audit event (e.g. checkout window closed before paying). The
+// server only accepts 'payment_cancelled' - captured/failed outcomes are
+// always derived from Razorpay server-side, never from the client.
+export const logSubscriptionEvent = (payload) =>
+    callEdgeFunction('log-subscription-event', payload);
