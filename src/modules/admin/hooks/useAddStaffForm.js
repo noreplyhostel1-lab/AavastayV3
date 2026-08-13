@@ -25,6 +25,7 @@ export function useAddStaffForm() {
 
     const handleChange = (e) => {
         const { name, value, type, checked } = e.target;
+        
         setFormData(prev => ({
             ...prev,
             ...sanitizeStaffInput(name, value, type, checked, prev)

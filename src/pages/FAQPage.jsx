@@ -81,19 +81,6 @@ const faqs = [
         a: "We use enterprise-grade encryption (AES-256) for all data at rest and TLS 1.3 for data in transit. Your data is hosted on highly secure cloud infrastructure (AWS/Google Cloud) with automated daily backups. We are fully compliant with Indian data privacy regulations."
       }
     ]
-  },
-  {
-    category: "Pricing & Subscriptions",
-    questions: [
-      {
-        q: "How does the pricing model work?",
-        a: "We charge a flat monthly or annual subscription based on your total bed capacity. There are no hidden fees, no onboarding charges, and no per-transaction cuts on your rent."
-      },
-      {
-        q: "Can I request custom features for my specific hostel needs?",
-        a: "Absolutely! While Aavastay is incredibly comprehensive out-of-the-box, we understand that large enterprise hostels have unique workflows. Enterprise subscribers can request custom module development or integrations with their existing accounting software."
-      }
-    ]
   }
 ];
 

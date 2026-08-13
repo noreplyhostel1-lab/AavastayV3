@@ -2,11 +2,9 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { adminRegisterTenant, getHostelDetails } from '@/services/onboardingService';
 import { TENANT_ONBOARDING_STEPS } from '../constants/tenantConstants';
 import { validateTenantStep, sanitizeTenantInput } from '../utils/tenantUtils';
-import { useSubscription } from '@/context/SubscriptionContext';
-import { handlePlanLimitError, getHostelStudentUsage } from '@/services/subscriptionService';
+import { supabase } from '@/services/supabase';
 
 export function useAddTenantForm(hostels) {
-    const { requestUpgrade, invalidate } = useSubscription();
     const [currentStep, setCurrentStep] = useState(0);
     const [showAavaModal, setShowAavaModal] = useState(true);
     const [enlargedImage, setEnlargedImage] = useState(null);
@@ -22,6 +20,29 @@ export function useAddTenantForm(hostels) {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState('');
     const [submitSuccess, setSubmitSuccess] = useState('');
+    // Plan capacity pre-check (Uday allows up to 5 active students/hostel).
+    const [capacityInfo, setCapacityInfo] = useState(null); // { students, limit }
+
+    useEffect(() => {
+        if (!selectedHostelId) {
+            setCapacityInfo(null);
+            return;
+        }
+        let cancelled = false;
+        (async () => {
+            const { data, error } = await supabase.rpc('rpc_get_hostel_usage', { p_hostel_id: selectedHostelId });
+            if (cancelled || error || !data?.ok) return;
+            setCapacityInfo({
+                students: Number(data.students ?? 0),
+                limit: Number(data.student_limit ?? -1)
+            });
+        })();
+        return () => { cancelled = true; };
+    }, [selectedHostelId]);
+
+    const capacityReached = !!capacityInfo
+        && capacityInfo.limit >= 0
+        && capacityInfo.students >= capacityInfo.limit;
 
     const updateField = useCallback((key, value) => {
         const sanitizedValue = sanitizeTenantInput(key, value);
@@ -125,11 +146,8 @@ export function useAddTenantForm(hostels) {
     }, []);
 
     const handleFinalSubmit = useCallback(async () => {
-        // Student capacity is PER HOSTEL (e.g. Vistaar: 60 per hostel). The
-        // DB trigger enforces the hard cap; this is the friendly UI check.
-        const usage = await getHostelStudentUsage(selectedHostelId);
-        if (usage && usage.limit > 0 && usage.students >= usage.limit) {
-            requestUpgrade('students');
+        if (capacityReached) {
+            setSubmitError('Student limit reached: your current plan allows up to ' + (capacityInfo?.limit ?? 5) + ' active students per hostel. Please upgrade to add more.');
             return;
         }
         setIsSubmitting(true);
@@ -150,18 +168,16 @@ export function useAddTenantForm(hostels) {
                 shiftingDate
             });
 
-            invalidate();
             setSubmitSuccess(`Registration Complete! Official Stay ID: ${data.stay?.local_tenant_id}`);
             setTimeout(() => {
                 window.location.href = '/admin';
             }, 4000);
         } catch (err) {
-            if (handlePlanLimitError(err, requestUpgrade)) return;
             setSubmitError(err.message || 'An unknown error occurred during registration.');
         } finally {
             setIsSubmitting(false);
         }
-    }, [formData, selectedHostelId, selectedRoomId, calculatedRent, shiftingDate, requestUpgrade, invalidate]);
+    }, [formData, selectedHostelId, selectedRoomId, calculatedRent, shiftingDate, capacityReached, capacityInfo]);
 
     return {
         currentStep,
@@ -186,6 +202,8 @@ export function useAddTenantForm(hostels) {
         isSubmitting,
         submitError,
         submitSuccess,
+        capacityInfo,
+        capacityReached,
         updateField,
         handleAavaSuccess,
         handleSkipAava,

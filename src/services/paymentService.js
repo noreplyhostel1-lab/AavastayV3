@@ -1,12 +1,13 @@
 import { supabase } from '@/services/supabase';
 
 // Subscription payment flow (platform Razorpay keys, not the admin's own):
-//   1. createSubscriptionOrder() -> edge function -> Razorpay order (amount
-//      comes from subscription_plans.price_inr server-side, never client).
+//   1. createSubscriptionOrder({planCode, hostelId}) -> edge function builds
+//      a Razorpay order. Amount comes from subscription_plans.monthly_price
+//      server-side, never from the client.
 //   2. Open the Razorpay Checkout with the returned order_id.
 //   3. verifySubscriptionPayment() -> edge function verifies the HMAC
-//      signature + order status BEFORE granting the plan in the DB. The
-//      Redis cache is purged by the DB trigger automatically.
+//      signature + order status BEFORE granting the plan on the hostel in
+//      the DB. The frontend then refreshes (Redis re-read) automatically.
 
 export const loadRazorpayScript = () =>
     new Promise((resolve) => {
@@ -34,8 +35,10 @@ const callEdgeFunction = async (name, payload) => {
     return data;
 };
 
-export const createSubscriptionOrder = (planCode = 'vistaar') =>
-    callEdgeFunction('create-subscription-order', { planCode });
+export const createSubscriptionOrder = ({ planCode, hostelId = null, tenureDays = 30 } = {}) => {
+    if (!planCode) throw new Error('planCode is required to create a subscription order.');
+    return callEdgeFunction('create-subscription-order', { planCode, hostelId, tenureDays });
+};
 
 export const verifySubscriptionPayment = ({ orderId, paymentId, signature }) =>
     callEdgeFunction('verify-subscription-payment', { order_id: orderId, payment_id: paymentId, signature });

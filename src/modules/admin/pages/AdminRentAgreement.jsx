@@ -1251,7 +1251,8 @@ export default function AdminRentAgreement() {
                                         <select
                                             value={selectedHostelId || ''}
                                             onChange={(e) => {
-                                                setSelectedHostelId(e.target.value);
+                                                const newId = e.target.value;
+                                                setSelectedHostelId(newId);
                                                 setFoundStudent(null);
                                                 setSearchAavaId('');
                                             }}

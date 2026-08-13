@@ -36,7 +36,6 @@ export default function Navbar({
     { to: '/', label: 'Home' },
     { to: '/for-owners', label: 'For Owners' },
     { to: '/student-experience', label: 'Student Experience' },
-    { to: '/pricing', label: 'Pricing' },
   ], [])
 
   const isNavActive = (path) => path === '/' ? location.pathname === '/' : location.pathname.startsWith(path)

@@ -5,16 +5,20 @@ import { useSubscription } from '@/context/SubscriptionContext';
 
 // Route-level gate: renders children only when the current plan unlocks
 // `feature`; otherwise shows a locked placeholder that pops the upgrade modal.
-// Server-side triggers are the real enforcement — this is the UX layer.
-export default function PlanFeatureGate({ feature, title = 'Paid Feature', upgradeTitle, upgradeMessage, children }) {
+// Pass `hostelId` to gate against a SPECIFIC hostel's plan (pages with their
+// own hostel selector); otherwise the selected hostel's plan is used.
+// Server-side triggers are the real enforcement - this is the UX layer.
+export default function PlanFeatureGate({ feature, hostelId = null, title = 'Paid Feature', upgradeTitle, upgradeMessage, children }) {
     const navigate = useNavigate();
-    const { subscription, loading, can, requestUpgrade, closeUpgrade } = useSubscription();
+    const { subscription, loading, can, canForHostel, requestUpgrade, closeUpgrade } = useSubscription();
+
+    const unlocked = hostelId ? canForHostel(hostelId, feature) : can(feature);
 
     useEffect(() => {
-        if (!loading && subscription && !can(feature)) {
+        if (!loading && subscription && !unlocked) {
             requestUpgrade(feature, { title: upgradeTitle, message: upgradeMessage });
         }
-    }, [loading, subscription, feature, can, requestUpgrade, upgradeTitle, upgradeMessage]);
+    }, [loading, subscription, unlocked, feature, requestUpgrade, upgradeTitle, upgradeMessage]);
 
     const handleGoBack = () => {
         if (window.history.length > 1) {
@@ -26,7 +30,7 @@ export default function PlanFeatureGate({ feature, title = 'Paid Feature', upgra
 
     if (loading) return null;
 
-    if (subscription && can(feature)) return children;
+    if (subscription && unlocked) return children;
 
     return (
         <div className="min-h-[70vh] flex flex-col items-center justify-center p-6 text-center">

@@ -1,11 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Bell, Search, Menu, BellOff, Sparkles, Crown } from 'lucide-react';
+import { Bell, Search, Menu, BellOff } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useAdminNotifications } from '../hooks/useAdminNotifications';
-import { useSubscription } from '@/context/SubscriptionContext';
 import NotificationItem from '../../../components/NotificationItem';
 import TempPasswordModal from '../../../components/TempPasswordModal';
+import { useUpgrade } from '../../../context/UpgradeContext';
 
 export default function AdminNavbar({ userName = 'Admin', userRole = 'admin', onToggleSidebar }) {
     const initials = userName
@@ -15,21 +15,12 @@ export default function AdminNavbar({ userName = 'Admin', userRole = 'admin', on
         .toUpperCase()
         .slice(0, 2);
 
+    const { triggerUpgrade } = useUpgrade();
+
     const displayRole = userRole.replace('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase());
     const navigate = useNavigate();
     const dropdownRef = useRef(null);
     const [dropdownOpen, setDropdownOpen] = useState(false);
-
-    // Live plan chip (updates in realtime when the subscription row changes).
-    const { subscription: planSub, loading: planLoading } = useSubscription();
-    const isMaster = planSub?.is_master || planSub?.unlimited;
-    const planCode = planSub?.plan?.code;
-    const planName = planSub?.plan?.name || 'Plan';
-    const chipStyle = isMaster
-        ? 'bg-slate-900 text-white border border-slate-700'
-        : planCode === 'vistaar'
-            ? 'bg-orange-500 text-white border border-orange-600 shadow-orange-500/30'
-            : 'bg-slate-100 text-slate-600 border border-slate-200';
 
     const {
         unreadCount, notifications, loading,
@@ -84,6 +75,14 @@ export default function AdminNavbar({ userName = 'Admin', userRole = 'admin', on
 
                 {/* Right Flow */}
                 <div className="flex items-center gap-4 lg:gap-6">
+
+                    {/* Test Upgrade Modal Button */}
+                    <button
+                        onClick={() => triggerUpgrade()}
+                        className="hidden md:flex items-center gap-1.5 px-3 py-1.5 bg-orange-100 text-orange-700 hover:bg-orange-200 rounded-full text-xs font-bold transition-colors"
+                    >
+                        Test Modal
+                    </button>
 
                     {/* Notification Bell Dropdown */}
                     <div className="relative" ref={dropdownRef}>
@@ -159,16 +158,6 @@ export default function AdminNavbar({ userName = 'Admin', userRole = 'admin', on
                             )}
                         </AnimatePresence>
                     </div>
-
-                    {/* Live Plan Chip (realtime - updates the moment the plan changes) */}
-                    <button
-                        onClick={() => navigate('/admin/profile?tab=subscription')}
-                        title={isMaster ? 'Master Admin - unlimited access' : `Current plan: ${planName} - click to manage`}
-                        className={`flex items-center gap-1.5 pl-2.5 pr-3 py-1.5 rounded-full text-[10px] sm:text-[11px] font-black uppercase tracking-wide transition-all shadow-sm cursor-pointer hover:scale-[1.03] active:scale-[0.97] ${chipStyle}`}
-                    >
-                        {isMaster ? <Crown size={12} /> : <Sparkles size={12} />}
-                        <span>{planLoading && !planSub ? 'Plan…' : isMaster ? 'Master' : planName}</span>
-                    </button>
 
                     {/* Mobile Hamburger Menu */}
                     <button

@@ -13,7 +13,7 @@ import {
     AlertCircle, Briefcase, TrendingUp, TrendingDown,
     Calendar, CheckCircle, Clock, FileText, ChevronRight,
     PieChart, BarChart3, Settings, ShieldAlert, Phone,
-    Building2, Wrench, Wallet, Zap, Target, RefreshCw, Plus, Lock, Timer
+    Building2, Wrench, Wallet, Zap, Target, RefreshCw, Plus, Timer
 } from 'lucide-react';
 import { 
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
@@ -24,7 +24,6 @@ import FloorManagementTab from '../components/FloorManagementTab';
 import RoomManagementTab from '../components/RoomManagementTab';
 import RentManagementTab from '../components/RentManagementTab';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
-import { useSubscription } from '@/context/SubscriptionContext';
 import AdminActionFab from '../components/AdminActionFab';
 import QRScannerModal from '../components/QRScannerModal';
 import GiveAdvanceModal from '../components/GiveAdvanceModal';
@@ -108,8 +107,6 @@ const SkeletonChart = ({ className = '' }) => (
 export default function AdminDashboard() {
     const navigate = useNavigate();
     const { userName, logout } = useAdminAuth();
-    const { can, requestUpgrade } = useSubscription();
-    const isFinancialLocked = !can('financial_controls');
 
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);    const [isScannerOpen, setIsScannerOpen] = useState(false);
     const [isAdvanceModalOpen, setIsAdvanceModalOpen] = useState(false);
@@ -503,17 +500,10 @@ export default function AdminDashboard() {
                                 <Users size={16} />
                                 <span>New Tenant</span>
                             </button>
-                            {isFinancialLocked ? (
-                                <button onClick={() => requestUpgrade('general_ledger')} className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-100 text-slate-500 border border-dashed border-slate-300 rounded-xl text-sm font-bold hover:bg-slate-200 hover:text-slate-700 transition-colors shadow-sm w-full sm:w-auto">
-                                    <Lock size={16} strokeWidth={3} />
-                                    <span>Add Expense</span>
-                                </button>
-                            ) : (
-                                <button onClick={() => setIsAddExpenseModalOpen(true)} className="flex items-center justify-center gap-2 px-4 py-2.5 bg-orange-600 text-white rounded-xl text-sm font-bold hover:bg-orange-500 transition-colors shadow-sm shadow-orange-500/20 w-full sm:w-auto">
+                            <button onClick={() => setIsAddExpenseModalOpen(true)} className="flex items-center justify-center gap-2 px-4 py-2.5 bg-orange-600 text-white rounded-xl text-sm font-bold hover:bg-orange-500 transition-colors shadow-sm shadow-orange-500/20 w-full sm:w-auto">
                                     <Plus size={16} strokeWidth={3} />
                                     <span>Add Expense</span>
                                 </button>
-                            )}
                         </div>
                     </div>
 
@@ -914,21 +904,11 @@ export default function AdminDashboard() {
                 </main>
             </div>
 
-            {isFinancialLocked ? (
-                <button
-                    onClick={() => requestUpgrade('salary')}
-                    title="Upgrade to unlock quick actions"
-                    className="fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full text-white shadow-xl shadow-orange-500/30 flex items-center justify-center transition-all duration-300 hover:scale-110 bg-slate-800"
-                >
-                    <Lock size={24} />
-                </button>
-            ) : (
-                <AdminActionFab 
-                    onScanClick={() => setIsScannerOpen(true)}
-                    onAdvanceClick={() => setIsAdvanceModalOpen(true)}
-                    onAddEnquiryClick={() => setIsEnquiryModalOpen(true)}
-                />
-            )}
+            <AdminActionFab 
+                onScanClick={() => setIsScannerOpen(true)}
+                onAdvanceClick={() => setIsAdvanceModalOpen(true)}
+                onAddEnquiryClick={() => setIsEnquiryModalOpen(true)}
+            />
 
             <QRScannerModal
                 isOpen={isScannerOpen}

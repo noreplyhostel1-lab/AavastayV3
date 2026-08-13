@@ -2,6 +2,8 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '@/services/supabase';
 import { authService } from '@/services/authService';
+import { cachedRpc } from '@/services/cachedRpc';
+import PlanAccessBlocked from '@/components/PlanAccessBlocked';
 
 const SecurityAuthContext = createContext({});
 
@@ -9,7 +11,7 @@ export const SecurityAuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [securityData, setSecurityData] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [appAccessBlocked, setAppAccessBlocked] = useState(false);
+    const [blockedReason, setBlockedReason] = useState(null);
 
     const navigate = useNavigate();
     const location = useLocation();
@@ -39,20 +41,17 @@ export const SecurityAuthProvider = ({ children }) => {
 
                 // 2. Fetch Security Staff Specific Data from staff_records using RPC
                 if (isSecurityRoute) {
-                    // FAST PATH: ONE bootstrap RPC returns role + plan gate +
+                    // FAST PATH: ONE bootstrap RPC returns role +
                     // staff profile + hostels in a single round trip. Falls
                     // back to the legacy sequential calls if not deployed yet.
                     const { data: boot, error: bootErr } = await supabase.rpc('rpc_staff_login_bootstrap');
                     let role = boot?.role;
-                    let accessRes = boot?.access;
                     let rpcData = boot?.staff ?? null;
                     let rpcError = bootErr || !boot?.ok ? { message: 'bootstrap unavailable' } : null;
 
                     if (bootErr || !boot?.ok) {
                         const { data: roleData } = await cachedRpc('get_my_role');
                         role = roleData;
-                        const { data: access } = await supabase.rpc('rpc_check_staff_app_access');
-                        accessRes = access;
                         const { data, error } = await supabase.rpc('get_my_staff_profile');
                         rpcData = data;
                         rpcError = error;
@@ -79,10 +78,13 @@ export const SecurityAuthProvider = ({ children }) => {
                         }
                     }
 
-                    // Staff app plan gate: security staff of admins whose plan
-                    // lacks the staff_management feature are blocked from the app.
-                    if (accessRes && accessRes.allowed === false && accessRes.reason !== 'no_staff_profile') {
-                        if (mounted) setAppAccessBlocked(true);
+                    // PLAN GATE: the staff app is a paid feature - security
+                    // staff assigned to Uday hostels are blocked in-app.
+                    if (!bootErr && boot?.ok && boot?.access && boot.access.allowed === false) {
+                        if (mounted) {
+                            setBlockedReason(boot.access.reason || 'plan');
+                            setSecurityData(null);
+                        }
                         if (mounted) setLoading(false);
                         return;
                     }
@@ -173,12 +175,11 @@ export const SecurityAuthProvider = ({ children }) => {
                 if (mounted) {
                     setUser(null);
                     setSecurityData(null);
-                    setAppAccessBlocked(false);
+                    setBlockedReason(null);
                 }
                 if (isSecurityRoute) navigate('/login', { replace: true });
             } else if (event === 'SIGNED_IN' && session) {
                 if (isSecurityRoute) {
-                    if (mounted) setAppAccessBlocked(false);
                     initializeAuth();
                 }
             }
@@ -195,32 +196,10 @@ export const SecurityAuthProvider = ({ children }) => {
         navigate('/login', { replace: true });
     };
 
-    // App-access gate: the staff member's admin is on a plan that does not
-    // include staff access. Surface the "ask your property owner" message.
-    if (appAccessBlocked) {
+    // PLAN / ACCESS GATE: blocked with an in-app upgrade-required screen.
+    if (blockedReason && isSecurityRoute) {
         return (
-            <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
-                <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-100 p-8 text-center">
-                    <div className="w-16 h-16 mx-auto mb-5 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center ring-8 ring-orange-50">
-                        <svg xmlns="http://www.w3.org/2000/svg" className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                        </svg>
-                    </div>
-                    <h1 className="text-xl font-bold text-slate-900 mb-2 tracking-tight">Staff App Not Activated</h1>
-                    <p className="text-sm text-slate-500 leading-relaxed mb-6">
-                        We are unable to grant you access to the staff app right now.
-                        Please contact your property owner and ask them to upgrade to a paid plan
-                        (Vistaar or Vikas) to activate staff access.
-                    </p>
-                    <button
-                        type="button"
-                        onClick={logout}
-                        className="px-6 py-2.5 rounded-xl font-bold text-sm text-white bg-slate-900 hover:bg-slate-800 shadow-lg transition-all hover:-translate-y-0.5 cursor-pointer"
-                    >
-                        Sign Out
-                    </button>
-                </div>
-            </div>
+            <PlanAccessBlocked role="staff" reason={blockedReason} onLogout={logout} />
         );
     }
 

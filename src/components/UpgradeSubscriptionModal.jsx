@@ -1,18 +1,45 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ArrowRight, Check, Lock, Sparkles, ShieldCheck, Loader2, AlertCircle } from 'lucide-react';
+import { X, ArrowRight, Check, Lock, Sparkles, ShieldCheck, Loader2, AlertCircle, Star } from 'lucide-react';
 import { useSubscription } from '@/context/SubscriptionContext';
 import { useNavigate } from 'react-router-dom';
 import { createSubscriptionOrder, loadRazorpayScript, verifySubscriptionPayment } from '@/services/paymentService';
+import { getAvailablePlans } from '@/services/subscriptionService';
+
+// Highlights for the target plan (feature keys that exist in plan.limits.features).
+const HIGHLIGHT_ORDER = ['rent_agreement', 'qr_checkin', 'visitor_passes', 'staff_management', 'pre_booking', 'student_app'];
+
+const fmtINR = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
 export default function UpgradeSubscriptionModal({ request, onClose }) {
-    const { subscription, invalidate } = useSubscription();
+    const { subscription, invalidate, refresh } = useSubscription();
     const navigate = useNavigate();
-    const planName = subscription?.plan?.name || 'Uday';
-    const planCode = subscription?.plan?.code || 'uday';
-    // Price comes from the DB (subscription_plans.price_inr via the RPC).
-    const priceInr = subscription?.plan?.price_inr || 2499;
-    const billingPeriodDays = subscription?.plan?.billing_period_days || 30;
+
+    const [plans, setPlans] = useState([]);
+    const [target, setTarget] = useState(null); // next higher paid plan
+    const currentCode = subscription?.plan?.code || 'uday';
+
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            try {
+                const list = await getAvailablePlans();
+                if (cancelled) return;
+                setPlans(list);
+                const paid = list.filter((p) => Number(p.monthly_price) > 0);
+                const currentPrice = Number(subscription?.plan?.monthly_price ?? 0);
+                // Target: free plan -> cheapest paid plan; paid plan -> the
+                // next pricier plan; already highest -> null.
+                const next = currentPrice <= 0
+                    ? (paid[0] || null)
+                    : (paid.find((p) => Number(p.monthly_price) > currentPrice) || null);
+                setTarget(next || null);
+            } catch {
+                setTarget(null);
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [currentCode, subscription?.plan?.monthly_price]);
 
     const [payState, setPayState] = useState('idle'); // idle | creating | checkout | verifying | success | error
     const [payError, setPayError] = useState('');
@@ -34,16 +61,21 @@ export default function UpgradeSubscriptionModal({ request, onClose }) {
         navigate('/pricing');
     };
 
+    const planName = subscription?.plan?.name || 'Uday';
+    const priceInr = target ? Number(target.monthly_price) : 2499;
+    const isHighest = !target;
+
     // Full Razorpay checkout: create order -> open checkout -> verify ->
-    // grant plan (only the edge function can grant it, after signature check).
+    // grant plan on the hostel (only the edge function can grant it, after
+    // signature verification).
     const handlePayNow = useCallback(async () => {
-        if (payState !== 'idle') return;
+        if (payState !== 'idle' || !target) return;
         setPayState('creating');
         setPayError('');
         try {
             const [loaded, orderData] = await Promise.all([
                 loadRazorpayScript(),
-                createSubscriptionOrder('vistaar'),
+                createSubscriptionOrder({ planCode: target.code, hostelId: subscription?.hostel_id || null }),
             ]);
             if (!loaded) throw new Error('Payment gateway failed to load. Check your connection.');
 
@@ -53,7 +85,7 @@ export default function UpgradeSubscriptionModal({ request, onClose }) {
                 amount: orderData.amount,
                 currency: orderData.currency,
                 name: 'Aavastay',
-                description: `${orderData.plan?.name || 'Vistaar'} Plan - ${billingPeriodDays} days`,
+                description: `${orderData.plan?.name || target.name} Plan - 30 days (${subscription?.hostel_name || 'Hostel'})`,
                 order_id: orderData.orderId,
                 theme: { color: '#ea580c' },
                 handler: async (response) => {
@@ -64,9 +96,10 @@ export default function UpgradeSubscriptionModal({ request, onClose }) {
                             paymentId: response.razorpay_payment_id,
                             signature: response.razorpay_signature,
                         });
-                        await invalidate(); // clears snapshot + refreshes plan (Redis purged by DB trigger)
+                        await invalidate(); // clears snapshot + forces fresh Redis/DB read
+                        await refresh({ force: true });
                         setPaySuccessMessage(
-                            `Payment successful! You are now on the ${result.plan?.code || 'Vistaar'} plan.`
+                            `Payment successful! ${subscription?.hostel_name || 'Your hostel'} is now on the ${result.planName || target.name} plan.`
                         );
                         setPayState('success');
                     } catch (err) {
@@ -88,9 +121,12 @@ export default function UpgradeSubscriptionModal({ request, onClose }) {
             setPayError(err.message || 'Could not start the payment. Please try again.');
             setPayState('error');
         }
-    }, [payState, billingPeriodDays, invalidate]);
+    }, [payState, target, subscription, invalidate, refresh]);
 
-    const isAlreadyVistaar = planCode === 'vistaar';
+    const highlights = (target?.limits?.features || {});
+    const highlightItems = HIGHLIGHT_ORDER.filter((f) => highlights[f] === true)
+        .concat(['student_app', 'staff_management'].filter((f) => !HIGHLIGHT_ORDER.includes(f) && highlights[f] === true))
+        .slice(0, 4);
 
     return (
         <AnimatePresence>
@@ -135,15 +171,20 @@ export default function UpgradeSubscriptionModal({ request, onClose }) {
 
                         {/* Header Content */}
                         <div className="mb-6 shrink-0">
+                            {subscription?.hostel_name && (
+                                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                                    {subscription.hostel_name}
+                                </div>
+                            )}
                             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-orange-50 text-orange-700 text-[11px] font-bold tracking-wide uppercase mb-2">
                                 <Sparkles size={11} />
-                                <span>Vistaar Feature</span>
+                                <span>Paid Feature</span>
                             </div>
                             <h3 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-snug">
                                 {request.title || "Upgrade to Unlock"}
                             </h3>
                             <p className="text-xs sm:text-sm text-slate-500 mt-1.5 leading-relaxed">
-                                {request.message || "This feature requires an active Vistaar plan subscription."}
+                                {request.message || "This feature requires a paid plan subscription."}
                             </p>
                         </div>
 
@@ -158,7 +199,7 @@ export default function UpgradeSubscriptionModal({ request, onClose }) {
                                     <div>
                                         <div className="text-sm font-bold text-emerald-800">Payment Successful</div>
                                         <p className="text-xs text-emerald-700 mt-0.5 leading-relaxed">
-                                            {paySuccessMessage || 'Your Vistaar plan is now active. All features are unlocked.'}
+                                            {paySuccessMessage || 'The upgraded plan is now active. All features are unlocked.'}
                                         </p>
                                     </div>
                                 </div>
@@ -176,52 +217,63 @@ export default function UpgradeSubscriptionModal({ request, onClose }) {
                             )}
 
                             {/* Feature Value Highlights */}
-                            {payState !== 'success' && (
+                            {payState !== 'success' && !isHighest && (
                                 <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4 sm:p-5">
                                     <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
-                                        What you get with Vistaar
+                                        What you get with {target?.name || target?.code || 'the paid plan'}
                                     </div>
                                     <ul className="space-y-2.5 text-xs sm:text-sm text-slate-700 font-medium">
-                                        <li className="flex items-center gap-2.5">
+                                        {highlightItems.slice(0, 3).map((f) => (
+                                            <li key={f} className="flex items-center gap-2.5">
+                                                <div className="w-4 h-4 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
+                                                    <Check size={11} strokeWidth={3} />
+                                                </div>
+                                                <span className="capitalize">{f.replace(/_/g, ' ')} unlocked</span>
+                                            </li>
+                                        ))}
+                                        {Number(target?.limits?.students ?? 0) > 0 && (
+                                            <li className="flex items-center gap-2.5">
+                                                <div className="w-4 h-4 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
+                                                    <Check size={11} strokeWidth={3} />
+                                                </div>
+                                                <span>Capacity up to <strong>{target.limits.students} Students per Hostel</strong></span>
+                                            </li>
+                                        )}
+                                        {target && <li className="flex items-center gap-2.5">
                                             <div className="w-4 h-4 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
                                                 <Check size={11} strokeWidth={3} />
                                             </div>
-                                            <span>Capacity up to <strong>60 Beds per Hostel</strong></span>
-                                        </li>
-                                        <li className="flex items-center gap-2.5">
-                                            <div className="w-4 h-4 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
-                                                <Check size={11} strokeWidth={3} />
-                                            </div>
-                                            <span>Digital Rent Agreements & Govt. KYC</span>
-                                        </li>
-                                        <li className="flex items-center gap-2.5">
-                                            <div className="w-4 h-4 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
-                                                <Check size={11} strokeWidth={3} />
-                                            </div>
-                                            <span>Warden & Guard Mobile App Access</span>
-                                        </li>
-                                        <li className="flex items-center gap-2.5">
-                                            <div className="w-4 h-4 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
-                                                <Check size={11} strokeWidth={3} />
-                                            </div>
-                                            <span>Automated Reminders & Finance Ledger</span>
-                                        </li>
+                                            <span>Student & Staff mobile app access</span>
+                                        </li>}
                                     </ul>
                                 </div>
                             )}
 
                             {/* Plan Pricing Badge */}
-                            {payState !== 'success' && (
+                            {payState !== 'success' && !isHighest && target && (
                                 <div className="flex items-center justify-between px-4 py-3 bg-orange-50/60 border border-orange-100 rounded-xl">
                                     <div>
-                                        <div className="text-xs font-bold text-slate-900">Vistaar Plan</div>
+                                        <div className="text-xs font-bold text-slate-900">{target?.name}</div>
                                         <div className="text-[11px] text-slate-500">
-                                            {isAlreadyVistaar ? 'You are on this plan' : `Currently on ${planName} (Free)`}
+                                            Currently on {planName}
                                         </div>
                                     </div>
                                     <div className="text-right">
-                                        <span className="text-base font-extrabold text-orange-600">₹{priceInr.toLocaleString('en-IN')}</span>
-                                        <span className="text-[11px] text-slate-500">/{billingPeriodDays} days</span>
+                                        <span className="text-base font-extrabold text-orange-600">{fmtINR(priceInr)}</span>
+                                        <span className="text-[11px] text-slate-500">/month</span>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Highest plan notice */}
+                            {payState !== 'success' && isHighest && (
+                                <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 sm:p-5 flex items-start gap-3">
+                                    <Star size={18} className="text-emerald-600 shrink-0 mt-0.5" />
+                                    <div>
+                                        <div className="text-sm font-bold text-emerald-800">You are on the highest plan</div>
+                                        <p className="text-xs text-emerald-700 mt-0.5 leading-relaxed">
+                                            All features are unlocked for this hostel. Visit the pricing page if you manage multiple properties.
+                                        </p>
                                     </div>
                                 </div>
                             )}
@@ -229,7 +281,7 @@ export default function UpgradeSubscriptionModal({ request, onClose }) {
 
                         {/* CTA Actions */}
                         <div className="mt-6 pt-2 shrink-0 space-y-2">
-                            {!isAlreadyVistaar && payState !== 'success' && (
+                            {!isHighest && payState !== 'success' && (
                                 <button
                                     type="button"
                                     onClick={handlePayNow}
@@ -242,8 +294,17 @@ export default function UpgradeSubscriptionModal({ request, onClose }) {
                                     {payState === 'creating' && 'Creating secure payment...'}
                                     {payState === 'verifying' && 'Confirming payment...'}
                                     {payState !== 'creating' && payState !== 'verifying' && (
-                                        <>Pay ₹{priceInr.toLocaleString('en-IN')} & Upgrade to Vistaar <ArrowRight size={16} /></>
+                                        <>Upgrade to {target?.name || 'the paid plan'} <ArrowRight size={16} /></>
                                     )}
+                                </button>
+                            )}
+                            {isHighest && payState !== 'success' && (
+                                <button
+                                    type="button"
+                                    onClick={handleUpgradeClick}
+                                    className="w-full py-3.5 px-4 rounded-xl font-bold text-sm text-white bg-orange-600 hover:bg-orange-700 transition-all active:scale-[0.98] shadow-lg shadow-orange-600/20 flex items-center justify-center gap-2 cursor-pointer"
+                                >
+                                    View Pricing <ArrowRight size={16} />
                                 </button>
                             )}
                             {payState === 'success' && (
@@ -252,7 +313,7 @@ export default function UpgradeSubscriptionModal({ request, onClose }) {
                                     onClick={handleClose}
                                     className="w-full py-3.5 px-4 rounded-xl font-bold text-sm text-white bg-emerald-600 hover:bg-emerald-700 transition-all active:scale-[0.98] shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer"
                                 >
-                                    <Check size={16} /> Continue to Dashboard
+                                    <Check size={16} /> Continue
                                 </button>
                             )}
                             <button
@@ -265,7 +326,7 @@ export default function UpgradeSubscriptionModal({ request, onClose }) {
                             </button>
                             <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400 pt-1">
                                 <ShieldCheck size={12} />
-                                <span>Secured by Razorpay · 100% money-back guarantee</span>
+                                <span>Secured by Razorpay</span>
                             </div>
                         </div>
                     </motion.div>

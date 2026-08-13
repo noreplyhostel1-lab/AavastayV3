@@ -163,10 +163,8 @@ export function useUtilities() {
                     wifi_name: w.wifi_name.trim(),
                     wifi_password: w.wifi_password.trim(),
                     display_order: index,
+                    id: w.id || crypto.randomUUID(),
                 };
-                if (w.id) {
-                    payload.id = w.id;
-                }
                 return payload;
             });
 

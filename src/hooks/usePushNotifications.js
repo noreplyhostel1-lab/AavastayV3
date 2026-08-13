@@ -25,12 +25,12 @@ export async function unregisterPushSubscription() {
         if (subscription) {
             const endpoint = subscription.endpoint;
             // 1. Remove database subscription mapping for current user
-            await supabase.rpc('rpc_remove_user_push_subscription', { p_endpoint: endpoint }).catch(() => {});
+            await supabase.rpc('rpc_remove_user_push_subscription', { p_endpoint: endpoint });
 
             // 2. Unsubscribe browser PushManager to invalidate device push token
             await subscription.unsubscribe();
         } else {
-            await supabase.rpc('rpc_remove_user_push_subscription', {}).catch(() => {});
+            await supabase.rpc('rpc_remove_user_push_subscription', {});
         }
     } catch (err) {
         console.warn('[Push] Unregister push subscription cleanup error:', err.message || err);

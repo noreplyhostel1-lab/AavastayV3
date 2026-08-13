@@ -11,14 +11,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import ConfirmationModal from '../../../components/ConfirmationModal';
 import EarlyCheckoutModal from '../components/EarlyCheckoutModal';
 import { useTenantProfile } from '../hooks/useTenantProfile';
-import { useSubscription } from '@/context/SubscriptionContext';
 import { BoxDetail, InfoRow } from '../utils/tenantProfileComponents';
+import { useSubscription } from '@/context/SubscriptionContext';
 
 export default function TenantProfile() {
     const navigate = useNavigate();
     const { userName, logout } = useAdminAuth();
-    const { subscription } = useSubscription();
-    const isUdayPlan = subscription?.plan?.code === 'uday';
+    const { subscriptionForHostel, requestUpgrade } = useSubscription();
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
     const [showAadhaarFront, setShowAadhaarFront] = useState(false);
     const [showAadhaarBack, setShowAadhaarBack] = useState(false);
@@ -41,6 +40,17 @@ export default function TenantProfile() {
         earlyCheckoutData,
         isEarlyCheckoutModalOpen, setIsEarlyCheckoutModalOpen
     } = useTenantProfile();
+
+    // Uday (free) plan: Tenant Profile is VIEW-ONLY - edits, transfers and
+    // checkout require a paid plan on the tenant's hostel.
+    const profileHostelId = profileData?.stay_data?.hostel_id || null;
+    const isUdayForProfile = profileHostelId
+        ? (subscriptionForHostel(profileHostelId)?.plan?.code || 'uday') === 'uday'
+        : false;
+    const blockEdit = (actionLabel) => requestUpgrade('tenant_profile', {
+        title: `${actionLabel} - Paid Feature`,
+        message: 'Tenant Profile editing is view-only on the Uday plan. Upgrade your subscription to manage this tenant.'
+    });
 
     return (
         <div className="flex h-screen print:h-auto bg-[#F8FAFC] print:bg-white font-body selection:bg-orange-100 selection:text-orange-600 overflow-hidden print:overflow-visible">
@@ -197,10 +207,9 @@ export default function TenantProfile() {
                                             </div>
 
                                             <div className="w-full grid grid-cols-2 gap-3 z-10 shrink-0">
-                                                {!isUdayPlan && (
-                                                    <>
-                                                        <button
-                                                            onClick={() => { window.print(); }}
+                                                <>
+                                                    <button
+                                                        onClick={() => { window.print(); }}
                                                             className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all active:scale-95 bg-indigo-400 hover:bg-indigo-500 text-white shadow-[inset_-2px_-3px_6px_rgba(0,0,0,0.2),inset_2px_3px_6px_rgba(255,255,255,0.4),0_4px_8px_rgba(0,0,0,0.15)]"
                                                         >
                                                             <Printer size={16} />
@@ -216,33 +225,33 @@ export default function TenantProfile() {
                                                         </button>
 
                                                         <button
-                                                            onClick={() => setToastConfig({ message: 'Edit functionalities are coming soon!', type: 'info' })}
+                                                            onClick={() => isUdayForProfile ? blockEdit('Edit Details') : setToastConfig({ message: 'Edit functionalities are coming soon!', type: 'info' })}
                                                             className="col-span-2 flex items-center justify-center gap-2 p-3 rounded-2xl font-bold transition-all active:scale-95 bg-amber-400 hover:bg-amber-500 text-white shadow-[inset_-2px_-3px_6px_rgba(0,0,0,0.2),inset_2px_3px_6px_rgba(255,255,255,0.4),0_4px_8px_rgba(0,0,0,0.15)]"
                                                         >
                                                             <Edit3 size={16} />
                                                             <span className="text-xs">Edit Details</span>
+                                                            {isUdayForProfile && <Lock size={12} className="shrink-0" />}
                                                         </button>
                                                     </>
-                                                )}
 
                                                 {profileData.stay_data.status === 'Active' && (
                                                     <>
-                                                        {!isUdayPlan && (
-                                                            <button
-                                                                onClick={() => navigate(`/admin/room-change?id=${profileData?.stay_data?.local_tenant_id || ''}`)}
+                                                        <button
+                                                                onClick={() => isUdayForProfile ? blockEdit('Transfer Room') : navigate(`/admin/room-change?id=${profileData?.stay_data?.local_tenant_id || ''}`)}
                                                                 className="col-span-2 flex items-center justify-center gap-2 p-3 rounded-2xl font-black transition-all active:scale-95 bg-sky-400 hover:bg-sky-500 text-white shadow-[inset_-2px_-3px_6px_rgba(0,0,0,0.2),inset_2px_3px_6px_rgba(255,255,255,0.4),0_4px_8px_rgba(0,0,0,0.15)]"
                                                             >
                                                                 <ArrowRightLeft size={16} />
                                                                 <span className="text-xs">Transfer Room</span>
+                                                                {isUdayForProfile && <Lock size={12} className="shrink-0" />}
                                                             </button>
-                                                        )}
 
                                                         <button
-                                                            onClick={handlePreCheckout}
+                                                            onClick={isUdayForProfile ? () => blockEdit('Checkout Tenant') : handlePreCheckout}
                                                             className="col-span-2 flex items-center justify-center gap-2 p-3 rounded-2xl font-black transition-all active:scale-95 bg-rose-500 hover:bg-rose-600 text-white shadow-[inset_-2px_-3px_6px_rgba(0,0,0,0.2),inset_2px_3px_6px_rgba(255,255,255,0.4),0_4px_8px_rgba(0,0,0,0.15)]"
                                                         >
                                                             <LogOut size={16} />
                                                             <span className="text-xs">Checkout Tenant</span>
+                                                            {isUdayForProfile && <Lock size={12} className="shrink-0" />}
                                                         </button>
                                                     </>
                                                 )}
@@ -401,7 +410,7 @@ export default function TenantProfile() {
                                             </div>
                                         )}
                                         {/* Rent Payments Details */}
-                                        {paymentData && !isUdayPlan && (
+                                        {paymentData && (
                                             <div className="bg-white border border-slate-200 rounded-[2rem] p-6 shadow-sm overflow-hidden relative">
                                                 <div className="absolute top-0 right-0 w-32 h-32 bg-orange-50 rounded-full blur-3xl -z-10 translate-x-1/2 -translate-y-1/2" />
                                                 <div className="flex items-center gap-2 mb-6 text-slate-900">

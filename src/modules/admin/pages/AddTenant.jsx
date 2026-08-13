@@ -40,6 +40,8 @@ export default function AddTenant() {
         isSubmitting,
         submitError,
         submitSuccess,
+        capacityInfo,
+        capacityReached,
         updateField,
         handleAavaSuccess,
         handleSkipAava,
@@ -543,14 +545,26 @@ export default function AddTenant() {
                                     <span className="text-xs sm:text-sm text-emerald-600 font-medium bg-emerald-100 px-3 py-1 rounded-full mt-1">Redirecting to Dashboard...</span>
                                 </div>
                             )}
+                            {!submitSuccess && capacityReached && (
+                                <div className="w-full md:w-3/4 lg:w-1/2 mb-4 bg-orange-50 border border-orange-200 rounded-xl sm:rounded-2xl p-4 flex items-start gap-3">
+                                    <AlertCircle size={18} className="text-orange-600 shrink-0 mt-0.5" />
+                                    <div className="text-left">
+                                        <div className="text-sm font-bold text-orange-800">Plan student limit reached</div>
+                                        <p className="text-xs text-orange-700 mt-0.5 leading-relaxed">
+                                            Your current plan allows up to <strong>{capacityInfo?.limit ?? 5} active students</strong> per hostel
+                                            ({capacityInfo?.students ?? 0} active now). Upgrade your subscription to add more students.
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
                             {!submitSuccess && (
                                 <button 
                                     type="button"
                                     onClick={() => setShowConfirmRegistrationModal(true)} 
-                                    disabled={isSubmitting} 
+                                    disabled={isSubmitting || capacityReached} 
                                     className="bg-orange-600 w-full sm:w-auto min-w-0 sm:min-w-[280px] hover:bg-orange-700 disabled:opacity-50 disabled:bg-slate-400 text-white font-bold px-6 py-3 sm:px-12 sm:py-4 rounded-xl sm:rounded-2xl shadow-lg hover:shadow-orange-600/30 transition-all text-sm sm:text-lg flex items-center justify-center gap-2 cursor-pointer"
                                 >
-                                    {isSubmitting ? <><Loader2 className="animate-spin" size={20} /> Registering Stay...</> : 'Complete Registration'}
+                                    {capacityReached ? 'Student Limit Reached - Upgrade Required' : (isSubmitting ? <><Loader2 className="animate-spin" size={20} /> Registering Stay...</> : 'Complete Registration')}
                                 </button>
                             )}
                         </div>

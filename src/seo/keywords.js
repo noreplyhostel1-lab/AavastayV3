@@ -9,7 +9,6 @@ export const pageKeywords = {
   '/aboutus': 'about AavaStay, student hostel management software, verified PG finder, private hostel accommodation',
   '/contact': 'contact AavaStay, hostel inquiry, verified PG support, student accommodation assistance',
   '/faq': 'hostel booking FAQ, verified PG finder questions, student hostel management software help',
-  '/pricing': 'student hostel pricing, PG room rates, hostel software subscription fees, AavaStay rates',
   '/privacy': 'AavaStay privacy policy, student data security, hostel software privacy',
   '/terms': 'AavaStay terms and conditions, student hostel booking rules, PG stay policy',
   '/refund-policy': 'cancellation policy, hostel booking refund, deposit return policy',

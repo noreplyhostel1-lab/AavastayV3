@@ -1,22 +1,22 @@
-// Aavastay Subscription Cache API
+// Aavastay Subscription Cache API (per-hostel)
 // -----------------------------------------------------------------------------
-// Stateless Express API that serves subscription data backed by Upstash Redis
-// (5-minute TTL, per-admin keys). Deployed on Render alongside the MQTT worker.
+// Stateless Express API that serves per-hostel subscription data backed by
+// Upstash Redis (10-minute TTL, per-hostel keys). Deployed on Render /
+// Vercel alongside the MQTT worker.
 //
-// Flow:  Frontend (60s memory cache) -> GET /api/v1/subscription/me
-//        -> JWT verified (jose + Supabase JWKS) -> Redis GET subscription:<uid>
-//        -> miss -> Supabase rpc_server_get_subscription(uid) -> Redis SETEX 300
-//
-// Invalidation: DB triggers (09_subscription_architecture.sql section 9) POST
-// to /api/v1/subscription/cache/invalidate (x-invalidate-secret header) when
-// admin_subscriptions / subscription_plans change - including direct SQL edits.
+// Flow:  Frontend (60s memory cache) -> GET /api/v1/subscription/me|hostel/:id
+//        -> JWT verified (jose + Supabase JWKS) -> Redis GET subscription:hostel:<id>
+//        -> miss -> Supabase rpc_server_get_subscription(uid, hostelId)
+//        -> Redis SETEX 600
 //
 // MULTI-TENANCY & SECURITY:
-//  * The user id used for every cache key comes ONLY from the verified JWT
+//  * The admin id used for every DB call comes ONLY from the verified JWT
 //    (payload.sub) - never from query params or the body.
-//  * The webhook endpoint accepts ONLY admin_id/plan_id (never subscription
-//    contents) and is protected by a shared secret checked with a constant-
-//    time compare.
+//  * rpc_server_get_subscription(uid, hostelId) verifies the hostel belongs
+//    to that admin before returning anything (zero data leakage).
+//  * The invalidation endpoint accepts ONLY hostel_id / plan_code (never
+//    subscription contents) and is protected by a shared secret compared
+//    with a constant-time compare.
 //  * The Supabase service-role key stays in this server's .env - it is never
 //    shipped to the browser.
 //  * Per-user rate limiting lives in Redis itself (shared across instances).
@@ -36,9 +36,9 @@ const {
     UPSTASH_REDIS_REST_URL,
     UPSTASH_REDIS_REST_TOKEN,
     CORS_ORIGINS = '',
-    CACHE_TTL_SECONDS = 300,
+    CACHE_TTL_SECONDS = 600,          // Spec: 10-minute TTL
     CACHE_INVALIDATE_SECRET = '',
-    RATE_LIMIT_PER_MIN = 60,
+    RATE_LIMIT_PER_MIN = 120,
 } = process.env;
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
@@ -56,15 +56,11 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false },
 });
 
-// Cached remote JWKS (Supabase rotates keys automatically; jose re-fetches on
-// cache miss). No JWT secret needed - signature/issuer/audience/expiry all
-// verified statelessly.
 const jwks = createRemoteJWKSet(new URL(`${SUPABASE_URL}/auth/v1/.well-known/jwks.json`));
 
-// --- Key helpers (single place for all Redis key shapes) ---------------------
-// Multi-tenant: every key embeds the resolved admin/user id.
-const keySubscription = (uid) => `subscription:${uid}`;
-const keyPlanMembers = (planId) => `subs:plan:${planId}`;
+// --- Key helpers (per-hostel) ------------------------------------------------
+const keySubscription = (hostelId) => `subscription:hostel:${hostelId}`;
+const keyPlanMembers = (planCode) => `subs:hostel:plan:${planCode}`;
 const keyRateLimit = (uid) => `rl:sub:${uid}`;
 
 // --- Middleware --------------------------------------------------------------
@@ -74,18 +70,13 @@ app.use(cors({
         ? CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
         : false,
     methods: ['GET', 'POST'],
-    // Without this, browsers hide custom response headers from fetch - the
-    // frontend could never see X-Cache and would misreport Redis hits.
     exposedHeaders: ['X-Cache', 'X-Admin-Id'],
-    // Authorization triggers a CORS preflight; caching it for 24h means the
-    // browser skips the OPTIONS round trip on every subsequent request
-    // (otherwise every fetch pays a double network hop).
     maxAge: 86400,
 }));
 app.use(express.json());
 
 // Verify Supabase access token (RS256 via JWKS). Attaches payload.sub as the
-// only trusted identity; every downstream key is derived from it.
+// only trusted identity.
 const requireAuth = async (req, res, next) => {
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -96,9 +87,6 @@ const requireAuth = async (req, res, next) => {
             issuer: `${SUPABASE_URL}/auth/v1`,
             audience: 'authenticated',
         });
-        // Defensive: every Redis key is derived from payload.sub, so refuse
-        // anything that is not a well-formed UUID (defense in depth - the
-        // signature check should already guarantee this).
         if (typeof payload.sub !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.sub)) {
             return res.status(401).json({ error: 'Invalid token subject.' });
         }
@@ -110,9 +98,7 @@ const requireAuth = async (req, res, next) => {
 };
 
 // Per-user sliding-window rate limit, counted in Redis (shared across
-// instances, so it is safe no matter how many Render replicas run). Applied
-// only on cache MISSES (the DB path) - Redis hits are cheap and read-only,
-// so the hot path skips this extra Upstash round trip.
+// instances). Applied only on cache MISSES.
 const enforceRateLimit = async (uid) => {
     const count = await redis.incr(keyRateLimit(uid));
     if (count === 1) await redis.expire(keyRateLimit(uid), 60);
@@ -121,12 +107,43 @@ const enforceRateLimit = async (uid) => {
     }
 };
 
-// Constant-time compare for the webhook secret (never leaks via timing).
 const safeEqual = (a, b) => {
     const ba = Buffer.from(String(a));
     const bb = Buffer.from(String(b));
     if (ba.length !== bb.length) return false;
     return crypto.timingSafeEqual(ba, bb);
+};
+
+// Fetch one hostel's subscription: Redis first, DB on miss, track plan members.
+const getHostelSubscription = async (uid, hostelId) => {
+    const cacheKey = keySubscription(hostelId);
+
+    const cached = await redis.get(cacheKey);
+    if (cached) {
+        const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
+        if (parsed && typeof parsed === 'object') {
+            return { data: parsed, fromCache: true };
+        }
+    }
+
+    await enforceRateLimit(uid);
+
+    const { data, error } = await supabase.rpc('rpc_server_get_subscription', {
+        p_admin_uid: uid,
+        p_hostel_id: hostelId,
+    });
+    if (error) throw new Error(error.message);
+    if (!data?.ok) throw new Error(data?.error || 'Subscription lookup failed.');
+
+    await redis.setex(cacheKey, Number(CACHE_TTL_SECONDS), data);
+
+    const planCode = data.subscription?.plan?.code;
+    if (planCode) {
+        await redis.sadd(keyPlanMembers(planCode), hostelId);
+        await redis.expire(keyPlanMembers(planCode), 86400);
+    }
+
+    return { data, fromCache: false };
 };
 
 // --- Routes ------------------------------------------------------------------
@@ -141,93 +158,85 @@ app.get('/health', async (_req, res) => {
     });
 });
 
-// Subscription for the authenticated admin. ?refresh=1 skips the Redis read
-// and rewrites the cache (used by the frontend right after usage-changing
-// actions so counts are never stale for long).
+// All subscriptions for the authenticated admin (per-hostel).
 app.get('/api/v1/subscription/me', requireAuth, async (req, res) => {
     const uid = req.uid;
     const refresh = req.query.refresh === '1';
-    const cacheKey = keySubscription(uid);
 
     try {
-        if (!refresh) {
-            const cached = await redis.get(cacheKey);
-            if (cached) {
-                // @upstash/redis auto-deserializes JSON, so `cached` is
-                // already a JS object (not a string). Handle both cases
-                // defensively in case behaviour ever changes.
-                const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
-                if (parsed && typeof parsed === 'object') {
-                    res.set('X-Cache', 'HIT');
-                    res.set('X-Admin-Id', uid);
-                    res.set('Cache-Control', 'private, no-store');
-                    console.log(`[API] GET /me uid=${uid} cache=HIT (Redis, TTL ${CACHE_TTL_SECONDS}s)`);
-                    return res.json(parsed);
+        // Hostel id + name list for this admin only (service role bypasses RLS,
+        // but the WHERE clause is pinned to the verified JWT uid).
+        const { data: hostels, error: hostelError } = await supabase
+            .from('hostels')
+            .select('id, name')
+            .eq('admin_id', uid);
+        if (hostelError) throw new Error(hostelError.message);
+
+        const subscriptions = [];
+        for (const h of hostels || []) {
+            if (!refresh) {
+                const cached = await redis.get(keySubscription(h.id));
+                if (cached) {
+                    const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
+                    if (parsed?.ok) {
+                        subscriptions.push(parsed.subscription);
+                        continue;
+                    }
                 }
-                // Corrupted payload - fall through and refetch from the DB.
+            }
+            const { data, fromCache } = await getHostelSubscription(uid, h.id);
+            if (data?.ok && data.subscription) {
+                subscriptions.push({ ...data.subscription, hostel_name: h.name });
+            }
+            if (fromCache) {
+                res.set('X-Cache', 'HIT');
             }
         }
 
-        // Only the DB path is rate limited (Redis hits are cheap + read-only).
-        try {
-            await enforceRateLimit(uid);
-        } catch (err) {
-            if (err.status === 429) {
-                return res.status(429).json({ error: err.message });
-            }
-            throw err;
-        }
-
-        const { data, error } = await supabase.rpc('rpc_server_get_subscription', {
-            p_admin_id: uid,
-        });
-        if (error) throw new Error(error.message);
-        if (!data?.ok) throw new Error(data?.error || 'Subscription lookup failed.');
-
-        // @upstash/redis accepts objects directly (serialises internally).
-        // Storing the object (not a pre-stringified string) keeps the read
-        // path consistent - redis.get() returns the same object shape.
-        await redis.setex(cacheKey, Number(CACHE_TTL_SECONDS), data);
-
-        // Track which admin ids are on which plan, so a plan change can
-        // invalidate every affected admin in one shot. TTL-bounded (1 day) so
-        // the set can never grow unbounded.
-        if (data.plan?.id) {
-            await redis.sadd(keyPlanMembers(data.plan.id), uid);
-            await redis.expire(keyPlanMembers(data.plan.id), 86400);
-        }
-
-        res.set('X-Cache', 'MISS');
+        console.log(`[API] GET /me uid=${uid} hostels=${subscriptions.length}`);
         res.set('X-Admin-Id', uid);
         res.set('Cache-Control', 'private, no-store');
-        console.log(`[API] GET /me uid=${uid} cache=MISS (RPC -> Supabase DB, cached ${CACHE_TTL_SECONDS}s)`);
-        res.json(data);
+        res.json({ ok: true, subscriptions });
     } catch (err) {
         res.status(502).json({ error: `Upstream failure: ${err.message}` });
     }
 });
 
-// Webhook fired by the DB triggers (pg_net). Deletes ONLY the affected
-// admin's key(s) - and, for plan changes, every admin on that plan.
+// Single hostel subscription (used by per-page gates).
+app.get('/api/v1/subscription/hostel/:hostelId', requireAuth, async (req, res) => {
+    const uid = req.uid;
+    const { hostelId } = req.params;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(hostelId || '')) {
+        return res.status(400).json({ error: 'Invalid hostel id.' });
+    }
+
+    try {
+        const { data, fromCache } = await getHostelSubscription(uid, hostelId);
+        res.set('X-Cache', fromCache ? 'HIT' : 'MISS');
+        res.set('X-Admin-Id', uid);
+        res.set('Cache-Control', 'private, no-store');
+        console.log(`[API] GET /hostel/${hostelId} uid=${uid} cache=${fromCache ? 'HIT' : 'MISS'}`);
+        return res.json(data);
+    } catch (err) {
+        if (err.status === 429) return res.status(429).json({ error: err.message });
+        res.status(502).json({ error: `Upstream failure: ${err.message}` });
+    }
+});
+
+// Invalidation webhook: { hostel_id } clears one hostel; { plan_code } clears
+// every hostel currently on that plan (per-hostel plan members set).
 app.post('/api/v1/subscription/cache/invalidate', (req, res) => {
     if (!CACHE_INVALIDATE_SECRET || !safeEqual(req.headers['x-invalidate-secret'], CACHE_INVALIDATE_SECRET)) {
         return res.status(401).json({ error: 'Invalid webhook secret.' });
     }
 
-    const { admin_id: adminId, plan_id: planId } = req.body || {};
+    const { hostel_id: hostelId, plan_code: planCode } = req.body || {};
     const deleted = [];
 
-    if (adminId) deleted.push(keySubscription(adminId));
-
-    if (planId) {
-        redis.smembers(keyPlanMembers(planId)).then(async (members) => {
-            const ids = Array.isArray(members) ? members : [];
-            for (const id of ids) {
-                deleted.push(keySubscription(id));
-            }
-            deleted.push(keyPlanMembers(planId));
-            const result = await redis.del(...deleted.filter(Boolean));
-            console.log(`[INV] plan_id=${planId} admins_affected=${ids.length} keys_deleted=${result}`);
+    if (hostelId) {
+        deleted.push(keySubscription(hostelId));
+        redis.del(...deleted.filter(Boolean)).then((result) => {
+            console.log(`[INV] hostel_id=${hostelId} keys_deleted=${result}`);
             res.json({ ok: true, deleted: result });
         }).catch((err) => {
             res.status(502).json({ error: err.message });
@@ -235,14 +244,23 @@ app.post('/api/v1/subscription/cache/invalidate', (req, res) => {
         return;
     }
 
-    if (deleted.length === 0) return res.status(400).json({ error: 'admin_id or plan_id required.' });
+    if (planCode) {
+        redis.smembers(keyPlanMembers(planCode)).then(async (members) => {
+            const hostelIds = Array.isArray(members) ? members : [];
+            for (const id of hostelIds) {
+                deleted.push(keySubscription(id));
+            }
+            deleted.push(keyPlanMembers(planCode));
+            const result = await redis.del(...deleted.filter(Boolean));
+            console.log(`[INV] plan_code=${planCode} hostels_affected=${hostelIds.length} keys_deleted=${result}`);
+            res.json({ ok: true, deleted: result });
+        }).catch((err) => {
+            res.status(502).json({ error: err.message });
+        });
+        return;
+    }
 
-    redis.del(...deleted).then((result) => {
-        console.log(`[INV] admin_id=${adminId} keys_deleted=${result}`);
-        res.json({ ok: true, deleted: result });
-    }).catch((err) => {
-        res.status(502).json({ error: err.message });
-    });
+    return res.status(400).json({ error: 'hostel_id or plan_code required.' });
 });
 
 // --- Error handling ----------------------------------------------------------

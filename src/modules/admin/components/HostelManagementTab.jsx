@@ -3,8 +3,6 @@ import { Link } from 'react-router-dom'
 import { ShieldAlert, ArrowRight } from 'lucide-react'
 import Toast from './Toast'
 import MapAddressPicker from './MapAddressPicker'
-import { useSubscription } from '@/context/SubscriptionContext'
-import { handlePlanLimitError } from '@/services/subscriptionService'
 
 export default function HostelManagementTab({ hostels = [], onAddHostel = async () => { }, onDeleteHostel = async () => { } }) {
 	const [name, setName] = useState('')
@@ -21,17 +19,11 @@ export default function HostelManagementTab({ hostels = [], onAddHostel = async 
 	const [copyFeedback, setCopyFeedback] = useState(false)
 	const [isDeleting, setIsDeleting] = useState(false)
 
-	const { hasCapacity, requestUpgrade } = useSubscription()
-
 	const handleSubmit = async (e) => {
 		e.preventDefault()
 		if (!name.trim() || !address.trim()) return
 
-		// Plan pre-check: creating a hostel while already at the plan's hostel
-		// cap opens the upgrade modal instead of submitting.
-		if (!hasCapacity('hostels', hostels?.length ?? 0)) {
-			return requestUpgrade('hostels')
-		}
+
 
 		setIsLoading(true)
 		setUnverifiedAlert(false)
@@ -45,10 +37,6 @@ export default function HostelManagementTab({ hostels = [], onAddHostel = async 
 			}
 			setIsLoading(false)
 		} catch (error) {
-			if (handlePlanLimitError(error, requestUpgrade)) {
-				setIsLoading(false)
-				return
-			}
 			const errStr = error?.message || ''
 			if (errStr.includes('UNVERIFIED_PHONE') || errStr.includes('mobile number is not verified') || errStr.includes('verify your mobile number')) {
 				setUnverifiedAlert(true)

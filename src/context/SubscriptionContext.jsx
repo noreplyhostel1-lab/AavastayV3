@@ -1,5 +1,9 @@
-import React, { createContext, useContext, useCallback, useEffect, useRef, useState } from 'react';
-import { getMySubscription, getSubscriptionSnapshot, getUserId, invalidateSubscriptionCache, planCan, planHasCapacity } from '@/services/subscriptionService';
+import React, { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+    getMySubscription, getMySubscriptions, getSubscriptionSnapshot, getUserId,
+    invalidateSubscriptionCache, planCan, planHasCapacity, getSelectedHostelId,
+    setSelectedHostelId, UDAY_FALLBACK,
+} from '@/services/subscriptionService';
 import { supabase } from '@/services/supabase';
 import UpgradeSubscriptionModal from '@/components/UpgradeSubscriptionModal';
 
@@ -9,72 +13,82 @@ const SubscriptionContext = createContext({});
 const UPGRADE_COPY = {
     rent_agreement: {
         title: 'Rent Agreement System',
-        message: 'Digital rent agreements are a paid feature. Upgrade your subscription to unlock the Rent Agreement System for your hostels.'
+        message: 'Digital rent agreements are a paid feature. Upgrade your subscription to unlock the Rent Agreement System for this hostel.'
     },
     pre_booking: {
         title: 'Pre-Booking',
-        message: 'The Pre-Booking module is a paid feature. Upgrade your subscription to start accepting pre-bookings.'
+        message: 'The Pre-Booking module is a paid feature. Upgrade your subscription to start accepting pre-bookings for this hostel.'
     },
     qr_checkin: {
         title: 'QR Check-In System',
-        message: 'QR-based attendance check-in is a paid feature. Upgrade your subscription to activate QR check-in.'
+        message: 'QR-based attendance check-in is a paid feature. Upgrade your subscription to activate QR check-in for this hostel.'
     },
     visitor_passes: {
         title: 'Visitor Passes',
-        message: 'Digital visitor passes are a paid feature. Upgrade your subscription to manage visitor passes.'
+        message: 'Digital visitor passes are a paid feature. Upgrade your subscription to manage visitor passes for this hostel.'
     },
     staff_management: {
         title: 'Staff Management',
-        message: 'Staff management (directory, salaries, petty cash) is a paid feature. Upgrade your subscription to add staff.'
+        message: 'Staff management (directory, salaries, petty cash) is a paid feature. Upgrade your subscription to add staff to this hostel.'
     },
     staff: {
         title: 'Staff Management',
-        message: 'Staff management is a paid feature. Upgrade your subscription to add staff to your hostel.'
+        message: 'Staff management is a paid feature. Upgrade your subscription to add staff to this hostel.'
     },
     salary: {
         title: 'Staff Salary',
-        message: 'Staff salary management is a paid feature. Upgrade your subscription to process salaries.'
+        message: 'Staff salary management is a paid feature. Upgrade your subscription to process salaries for this hostel.'
     },
     petty_cash: {
         title: 'Petty Cash',
-        message: 'Petty cash management is a paid feature. Upgrade your subscription to manage petty cash.'
+        message: 'Petty cash management is a paid feature. Upgrade your subscription to manage petty cash for this hostel.'
     },
     digital_signature: {
         title: 'Digital Signature',
-        message: 'Digital signature uploads are a paid feature. Upgrade your subscription to upload signatures.'
+        message: 'Digital signature uploads are a paid feature. Upgrade your subscription to upload signatures for this hostel.'
     },
     financial_controls: {
         title: 'Financial Controls',
-        message: 'Financial controls (online payments toggle) are a paid feature. Upgrade your subscription to manage them.'
+        message: 'Financial controls (online payments toggle) are a paid feature. Upgrade your subscription to manage them for this hostel.'
     },
     warden_payment_access: {
         title: 'Warden Payment Access',
-        message: 'Warden payment access control is a paid feature. Upgrade your subscription to manage warden access.'
+        message: 'Warden payment access control is a paid feature. Upgrade your subscription to manage warden access for this hostel.'
     },
     student_onboarding: {
         title: 'Student Onboarding Mode',
-        message: 'The student onboarding demo mode is a paid feature. Upgrade your subscription to unlock it.'
+        message: 'The student onboarding demo mode is a paid feature. Upgrade your subscription to unlock it for this hostel.'
     },
     hostels: {
         title: 'Add Another Hostel',
-        message: 'Your current plan allows only 1 hostel. Upgrade your subscription to manage multiple properties.'
+        message: 'The plan on this hostel allows only 1 property. Upgrade your subscription to manage multiple properties.'
     },
     students: {
         title: 'Student Limit Reached',
-        message: 'Your current plan allows managing up to 5 students. Upgrade your subscription to add more students.'
+        message: 'The plan on this hostel allows managing up to 5 students. Upgrade your subscription to add more students.'
     },
     announcements: {
         title: 'Announcement Limit Reached',
-        message: 'Your current plan allows posting 1 announcement. Upgrade your subscription to post more.'
+        message: 'The plan on this hostel allows posting 1 announcement. Upgrade your subscription to post more.'
     },
     student_app: {
         title: 'Student App Access',
-        message: 'Your students can access the student app only on a paid plan. Upgrade your subscription to grant them access.'
-    }
+        message: 'Students can access the student app only on a paid plan. Upgrade the subscription of their hostel to grant them access.'
+    },
+    wifi: {
+        title: 'Wi-Fi Configuration',
+        message: 'Wi-Fi configuration is a paid feature. Upgrade your subscription to manage Wi-Fi settings for this hostel.'
+    },
+    mess_menu: {
+        title: 'Mess Menu Management',
+        message: 'Mess menu management is a paid feature. Upgrade your subscription to manage mess menus for this hostel.'
+    },
 };
 
 export const SubscriptionProvider = ({ children }) => {
-    const [subscription, setSubscription] = useState(null);
+    const [subscriptions, setSubscriptions] = useState([]);          // all per-hostel
+    const [subscription, setSubscription] = useState(null);          // selected hostel
+    const [selectedHostelId, setSelectedHostelIdState] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [upgradeRequest, setUpgradeRequest] = useState(null);
@@ -84,8 +98,13 @@ export const SubscriptionProvider = ({ children }) => {
         if (!opts.force && loadRef.current) return loadRef.current;
         loadRef.current = (async () => {
             try {
-                const data = await getMySubscription({ force: !!opts.force });
-                setSubscription(data);
+                const subs = await getMySubscriptions({ force: !!opts.force });
+                setSubscriptions(subs);
+                const selectedId = await getSelectedHostelId();
+                const match = subs.find((s) => s.hostel_id === selectedId);
+                const next = match || subs[0] || null;
+                setSubscription(next);
+                setSelectedHostelIdState(next?.hostel_id ?? null);
                 setError(null);
             } catch (err) {
                 setError(err?.message || 'Failed to load your subscription.');
@@ -98,31 +117,27 @@ export const SubscriptionProvider = ({ children }) => {
     }, []);
 
     useEffect(() => {
-        // INSTANT RENDER: the sidebar lock icons and route gates must appear
-        // immediately, not after the network round trip. If the last-known
-        // plan exists (per admin, in localStorage), apply it at once...
+        // INSTANT RENDER: apply the last-known snapshot of the selected
+        // hostel immediately (sidebar locks / route gates never wait).
         let cancelled = false;
         (async () => {
             const snap = await getSubscriptionSnapshot();
             if (cancelled || !snap) return;
             setSubscription(snap);
+            setSelectedHostelIdState(snap.hostel_id ?? null);
             setLoading(false);
         })();
 
-        // ...then fetch the fresh plan from Redis / DB in the background. The
-        // UI updates the moment it arrives (single-flight dedupes this with
-        // any read already in progress).
+        // ...then fetch the fresh per-hostel plans in the background.
         refresh();
 
         return () => { cancelled = true; };
     }, [refresh]);
 
-    // REALTIME: the moment the admin's subscription row changes (upgrade via
-    // the payment flow, manual grant by the master admin, auto-assign on
-    // registration), postgres_changes delivers an event and we force a fresh
-    // read from Redis/DB. Every UI that reads `useSubscription()` (navbar
-    // chip, sidebar locks, route gates, profile tab) updates live - even in
-    // other open browser tabs/devices.
+    // REALTIME: the moment one of this admin's subscription rows changes
+    // (upgrade, master-admin grant, auto-assign), force a fresh read.
+    // postgres_changes is RLS-scoped: only rows the user can SELECT (their
+    // own hostels, or all hostels for the master admin) are delivered.
     useEffect(() => {
         let channel = null;
         let cancelled = false;
@@ -133,9 +148,9 @@ export const SubscriptionProvider = ({ children }) => {
                 .channel('realtime:subscription')
                 .on(
                     'postgres_changes',
-                    { event: '*', schema: 'public', table: 'admin_subscriptions', filter: `admin_id=eq.${uid}` },
+                    { event: '*', schema: 'public', table: 'hostel_subscriptions' },
                     () => {
-                        console.log('%c[REALTIME] subscription row changed - refreshing plan', 'color:#7c3aed;font-weight:bold;');
+                        console.log('%c[REALTIME] subscription row changed - refreshing plans', 'color:#7c3aed;font-weight:bold;');
                         refresh({ force: true });
                     },
                 )
@@ -151,12 +166,36 @@ export const SubscriptionProvider = ({ children }) => {
         invalidateSubscriptionCache().finally(() => refresh({ force: true }));
     }, [refresh]);
 
+    const selectHostel = useCallback(async (hostelId) => {
+        await setSelectedHostelId(hostelId);
+        const subs = await getMySubscriptions();
+        const match = subs.find((s) => s.hostel_id === hostelId);
+        if (match) {
+            setSubscription(match);
+            setSelectedHostelIdState(hostelId);
+        }
+    }, []);
+
+    const subscriptionForHostel = useCallback((hostelId) => {
+        if (!hostelId) return subscription;
+        return subscriptions.find((s) => s.hostel_id === hostelId) || null;
+    }, [subscriptions, subscription]);
+
     const can = useCallback((feature) => planCan(subscription, feature), [subscription]);
+
+    const canForHostel = useCallback((hostelId, feature) => {
+        if (!hostelId) return can(feature);
+        return planCan(subscriptionForHostel(hostelId), feature);
+    }, [can, subscriptionForHostel]);
 
     const hasCapacity = useCallback((resource, usedCount = 0) => {
         if (usedCount == null) usedCount = Number(subscription?.usage?.[resource] ?? 0);
         return planHasCapacity(subscription, resource, usedCount);
     }, [subscription]);
+
+    const hasCapacityForHostel = useCallback((hostelId, resource, usedCount = 0) => {
+        return planHasCapacity(subscriptionForHostel(hostelId), resource, usedCount);
+    }, [subscriptionForHostel]);
 
     const requestUpgrade = useCallback((feature, overrides = {}) => {
         const copy = UPGRADE_COPY[feature] || {};
@@ -169,18 +208,26 @@ export const SubscriptionProvider = ({ children }) => {
 
     const closeUpgrade = useCallback(() => setUpgradeRequest(null), []);
 
+    const value = useMemo(() => ({
+        subscription,
+        subscriptions,
+        selectedHostelId,
+        loading,
+        error,
+        refresh,
+        invalidate,
+        selectHostel,
+        can,
+        canForHostel,
+        hasCapacity,
+        hasCapacityForHostel,
+        subscriptionForHostel,
+        requestUpgrade,
+        closeUpgrade
+    }), [subscription, subscriptions, selectedHostelId, loading, error, refresh, invalidate, selectHostel, can, canForHostel, hasCapacity, hasCapacityForHostel, subscriptionForHostel, requestUpgrade, closeUpgrade]);
+
     return (
-        <SubscriptionContext.Provider value={{
-            subscription,
-            loading,
-            error,
-            refresh,
-            invalidate,
-            can,
-            hasCapacity,
-            requestUpgrade,
-            closeUpgrade
-        }}>
+        <SubscriptionContext.Provider value={value}>
             {children}
             <UpgradeSubscriptionModal request={upgradeRequest} onClose={closeUpgrade} />
         </SubscriptionContext.Provider>

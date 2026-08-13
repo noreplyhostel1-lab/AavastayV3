@@ -1,28 +1,18 @@
 import { supabase } from '@/services/supabase';
 
-// Subscription reads - NO client-side caching by design. Every read goes
-// through exactly one of two sources (visible in the console):
-//   1. Upstash Redis (backend API) - green banner
+// Subscription reads (PER-HOSTEL) - every read goes through exactly one of
+// these sources (visible in the console):
+//   1. Upstash Redis (backend API, 10-min TTL) - green banner
 //   2. Supabase database (backend RPC, or direct RPC fallback) - blue/orange
-// invalidateSubscriptionCache() forces the next read to skip Redis after any
-// usage-changing action (student added, hostel added, announcement posted,
-// staff added, ...). Anonymous visitors get a local Uday fallback so the
-// rate-limited RPC is never fired by public marketing pages.
+//   3. Anonymous visitors get a local Uday fallback so the rate-limited RPC
+//      is never fired by public marketing pages.
 //
-// INSTANT-RENDER SNAPSHOT: on reload the sidebar locks and route gates would
-// otherwise wait on the network. To keep them instant, the LAST successful
-// read is also mirrored to localStorage (per admin, 10-minute TTL). It is a
-// pure UX layer - the plan data itself always comes from Redis/DB, and the
-// snapshot is refreshed in the background the moment the app mounts.
-
-// Console tracing (multi-tenant proof): every read logs its data source in a
-// visually distinct way -
-//   [REDIS CACHE HIT]        green  - served from Upstash Redis, NO database call
-//   [RPC -> DATABASE]        blue   - backend read the database, then cached in Redis
-//   [RPC DIRECT FALLBACK]    orange - API unreachable, direct Supabase call
-//   [INSTANT SNAPSHOT]       purple - last-known plan, instant render while fresh data loads
-// The admin id + plan are logged so you can verify two admins on different
-// plans always receive their OWN data from the shared Redis.
+// INSTANT-RENDER SNAPSHOT: the last successful read is mirrored to
+// localStorage (per admin + hostel, 10-minute TTL) so sidebar locks and
+// route gates render immediately on reload, refreshed in the background.
+//
+// The backend verifies the JWT itself and keys its Redis cache by hostel id,
+// so two admins (or two hostels) always receive their own data.
 const LOG_STYLES = {
     REDIS: { label: 'REDIS CACHE HIT', bg: '#059669', desc: 'Served from Upstash Redis - NO database query happened' },
     'RPC-DB': { label: 'RPC -> DATABASE', bg: '#2563eb', desc: 'Fresh read from the database via the backend RPC - result is now cached in Redis' },
@@ -37,10 +27,10 @@ const logSubscriptionSource = (source, userId, data, note = '') => {
     const limitsText = limits
         ? `hostels: ${limits.max_hostels} | students/hostel: ${limits.max_students_per_hostel ?? 'n/a'} | announcements: ${limits.max_announcements} | staff: ${limits.max_staff}`
         : 'unlimited (master admin) / no plan limits';
-    const title = `[${s.label}] plan=${plan} admin=${userId}`;
-    console.groupCollapsed(`%c${title}`, `background:${s.bg};color:#fff;font-weight:bold;padding:2px 10px;border-radius:3px;`, );
+    console.groupCollapsed(`%c[${s.label}] plan=${plan} admin=${userId} hostel=${data?.hostel_id ?? 'n/a'}`, `background:${s.bg};color:#fff;font-weight:bold;padding:2px 10px;border-radius:3px;`);
     console.log(`%c${s.label}`, `color:${s.bg};font-weight:bold;`);
     console.log('Admin ID  :', userId);
+    console.log('Hostel ID :', data?.hostel_id ?? 'n/a');
     console.log('Plan      :', plan);
     console.log('Expires   :', data?.plan?.expires_at ?? 'never (no expiry)');
     console.log('Limits    :', limitsText);
@@ -48,23 +38,24 @@ const logSubscriptionSource = (source, userId, data, note = '') => {
     console.groupEnd();
 };
 
-// Optional backend API (backend/api-server.js, Upstash Redis-backed). When
-// VITE_API_BASE_URL is set, subscription reads go: backend API (5-min shared
-// Redis cache, instant DB-trigger invalidation) -> direct RPC fallback if the
-// API is unreachable (the app never breaks).
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 let forceBackendRefresh = false;
 
-// Mirrors the fail-closed response the RPC returns for signed-in users
-// without a subscription row. Used locally for anonymous visitors so the
-// rate-limited RPC is never fired by public marketing pages.
-const UDAY_FALLBACK = {
+// Fail-closed local fallback for anonymous visitors (marketing pages).
+// Mirrors the per-hostel subscription shape returned by the RPCs.
+export const UDAY_FALLBACK = {
     is_authenticated: false,
     is_master: false,
     unlimited: false,
+    hostel_id: null,
+    hostel_name: 'Demo Hostel',
     plan: {
         id: null,
+        code: 'uday',
         name: 'Uday',
+        price_inr: 0,
+        billing_period_days: null,
+        expires_at: null,
         limits: {
             max_hostels: 1,
             max_students: 5,
@@ -86,19 +77,41 @@ const UDAY_FALLBACK = {
     }
 };
 
-let inflight = null; // single-flight: one network read at a time
+// --- Selected-hostel storage (per-admin) -------------------------------------
+// The subscription UI gates against ONE hostel at a time (the "selected"
+// hostel). Pages with their own hostel selectors use canForHostel() instead.
+const selectedHostelKey = (userId) => `aavastay:selectedHostel:${userId}`;
 
-// --- Instant-render snapshot (localStorage, per admin, 10 min TTL) -----------
-const SNAPSHOT_TTL_MS = 10 * 60_000;
-const snapshotKey = (userId) => `aavastay:subscription:${userId}`;
-
-// Returns the last-known subscription for the signed-in user (or null). UX
-// only - the real enforcement lives in the DB triggers.
-export const getSubscriptionSnapshot = async () => {
+export const getSelectedHostelId = async () => {
     const userId = await getUserId();
     if (userId === 'anon') return null;
     try {
-        const raw = localStorage.getItem(snapshotKey(userId));
+        return localStorage.getItem(selectedHostelKey(userId)) || null;
+    } catch {
+        return null;
+    }
+};
+
+export const setSelectedHostelId = async (hostelId) => {
+    const userId = await getUserId();
+    if (userId === 'anon' || !hostelId) return;
+    try {
+        localStorage.setItem(selectedHostelKey(userId), hostelId);
+    } catch {
+        // ignore
+    }
+};
+
+// --- Instant-render snapshot (localStorage, per admin+hostel, 10 min TTL) ----
+const SNAPSHOT_TTL_MS = 10 * 60_000;
+const snapshotKey = (userId, hostelId) => `aavastay:subscription:${userId}:${hostelId}`;
+
+export const getSubscriptionSnapshot = async (hostelId = null) => {
+    const userId = await getUserId();
+    if (userId === 'anon') return null;
+    const hid = hostelId || (await getSelectedHostelId()) || 'default';
+    try {
+        const raw = localStorage.getItem(snapshotKey(userId, hid));
         if (!raw) return null;
         const { data, at } = JSON.parse(raw);
         if (!data || Date.now() - at > SNAPSHOT_TTL_MS) return null;
@@ -110,24 +123,30 @@ export const getSubscriptionSnapshot = async () => {
 };
 
 const writeSnapshot = (userId, data) => {
+    if (!data?.hostel_id) return;
     try {
-        localStorage.setItem(snapshotKey(userId), JSON.stringify({ data, at: Date.now() }));
+        localStorage.setItem(snapshotKey(userId, data.hostel_id), JSON.stringify({ data, at: Date.now() }));
     } catch {
         // Private mode / storage full - the snapshot is optional.
     }
 };
 
-const clearSnapshot = async () => {
+const clearSnapshots = async () => {
     const userId = await getUserId();
     if (userId === 'anon') return;
     try {
-        localStorage.removeItem(snapshotKey(userId));
+        const keysToRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key && key.startsWith(`aavastay:subscription:${userId}:`)) keysToRemove.push(key);
+        }
+        keysToRemove.forEach((k) => localStorage.removeItem(k));
     } catch {
         // ignore
     }
 };
 
-const getUserId = async () => {
+export const getUserId = async () => {
     try {
         const { data: { session } } = await supabase.auth.getSession();
         return session?.user?.id ?? 'anon';
@@ -136,42 +155,56 @@ const getUserId = async () => {
     }
 };
 
-// Shared by the context (realtime subscription channel) and the snapshot layer.
-export { getUserId };
+// --- Reads -------------------------------------------------------------------
+let inflight = null; // single-flight: one network read at a time
 
-export const getMySubscription = async ({ force = false } = {}) => {
+// Shape a per-hostel subscription from the backend RPC response.
+const normalizeHostelSubscription = (sub, uid) => {
+    const normalized = {
+        is_authenticated: true,
+        is_master: !!sub?.is_master,
+        unlimited: !!sub?.unlimited,
+        hostel_id: sub?.hostel_id ?? null,
+        hostel_name: sub?.hostel_name ?? 'Hostel',
+        plan: {
+            id: sub?.plan?.id ?? null,
+            code: sub?.plan?.code ?? 'uday',
+            name: sub?.plan?.name ?? 'Uday',
+            price_inr: sub?.plan?.price_inr ?? 0,
+            billing_period_days: sub?.plan?.billing_period_days ?? null,
+            expires_at: sub?.plan?.expires_at ?? null,
+            limits: sub?.plan?.limits ?? sub?.plan_limits ?? UDAY_FALLBACK.plan.limits,
+        },
+        usage: sub?.usage ?? {},
+    };
+    return normalized;
+};
+
+// All per-hostel subscriptions for the signed-in admin.
+export const getMySubscriptions = async ({ force = false } = {}) => {
     const userId = await getUserId();
+    if (userId === 'anon') return [UDAY_FALLBACK];
 
-    if (userId === 'anon') {
-        return UDAY_FALLBACK;
-    }
-
-    // Single-flight: when many components mount at once, only one network
-    // read is started and everyone shares its result.
     if (inflight && inflight.userId === userId && !force) {
         return inflight.promise;
     }
 
     const read = (async () => {
-        // Backend API first (shared Redis cache across devices/instances). The
-        // user id in the cache key comes from the verified JWT server-side - the
-        // client never tells the backend who to look up.
         try {
-            const backendSub = await fetchBackendSubscription(userId, force || forceBackendRefresh);
+            const backendSubs = await fetchBackendSubscriptions(userId, force || forceBackendRefresh);
             forceBackendRefresh = false;
-            writeSnapshot(userId, backendSub);
-            return backendSub;
+            backendSubs.forEach((s) => writeSnapshot(userId, s));
+            backendSubs.forEach((s) => logSubscriptionSource(backendSubs.redisHit ? 'REDIS' : 'RPC-DB', userId, s));
+            return backendSubs.subs;
         } catch (backendErr) {
             if (API_BASE) console.warn('Subscription API unavailable, using direct RPC:', backendErr?.message);
-            // Fall through to the direct RPC (unchanged behavior).
         }
 
-        const { data, error } = await supabase.rpc('rpc_get_my_subscription');
+        const { data, error } = await supabase.rpc('rpc_get_my_hostel_subscriptions');
         if (error) throw error;
-
-        logSubscriptionSource('RPC', userId, data);
-        writeSnapshot(userId, data);
-        return data;
+        const subs = (data?.subscriptions || []).map((s) => normalizeHostelSubscription(s, userId));
+        subs.forEach((s) => { writeSnapshot(userId, s); logSubscriptionSource('RPC', userId, s); });
+        return subs;
     })();
 
     inflight = { userId, promise: read };
@@ -182,9 +215,21 @@ export const getMySubscription = async ({ force = false } = {}) => {
     }
 };
 
-// Calls the backend API. `refresh` (=1) skips its Redis read so usage counts
-// are accurate right after usage-changing actions.
-const fetchBackendSubscription = async (userId, refresh) => {
+// The subscription of the SELECTED hostel (fallback: first hostel).
+export const getMySubscription = async ({ force = false } = {}) => {
+    const userId = await getUserId();
+    if (userId === 'anon') return UDAY_FALLBACK;
+
+    // Instant render from the snapshot of the selected hostel.
+    const snap = await getSubscriptionSnapshot();
+    if (snap && !force) return snap;
+
+    const subs = await getMySubscriptions({ force });
+    const selectedId = await getSelectedHostelId();
+    return subs.find((s) => s.hostel_id === selectedId) || subs[0] || null;
+};
+
+const fetchBackendSubscriptions = async (userId, refresh) => {
     if (!API_BASE) throw new Error('Backend API not configured');
     const { data: { session } } = await supabase.auth.getSession();
     const token = session?.access_token;
@@ -199,15 +244,15 @@ const fetchBackendSubscription = async (userId, refresh) => {
         throw new Error(json?.error || `API error ${res.status}`);
     }
     const data = await res.json();
-    const fromRedis = res.headers.get('x-cache') === 'HIT';
-    logSubscriptionSource(fromRedis ? 'REDIS' : 'RPC-DB', userId, data);
-    return data;
+    if (!data?.ok || !Array.isArray(data.subscriptions)) {
+        throw new Error(data?.error || 'Invalid subscription response.');
+    }
+    const subs = data.subscriptions.map((s) => normalizeHostelSubscription(s, userId));
+    return { subs, redisHit: res.headers.get('x-cache') === 'HIT' };
 };
 
 export const invalidateSubscriptionCache = async () => {
-    // Drop the instant-render snapshot and make the next read skip the
-    // backend's Redis cache (fresh data from the database).
-    await clearSnapshot();
+    await clearSnapshots();
     forceBackendRefresh = true;
 };
 
@@ -218,6 +263,22 @@ supabase.auth.onAuthStateChange((event) => {
     }
 });
 
+// --- Plans catalog (public, realtime-live via the provider) ------------------
+let plansCache = null;
+let plansCacheAt = 0;
+const PLANS_CACHE_MS = 60_000;
+
+export const getAvailablePlans = async ({ force = false } = {}) => {
+    if (!force && plansCache && Date.now() - plansCacheAt < PLANS_CACHE_MS) return plansCache;
+    const { data, error } = await supabase.rpc('rpc_get_subscription_plans');
+    if (error) throw error;
+    const plans = Array.isArray(data) ? data : (data?.plans || []);
+    plansCache = plans;
+    plansCacheAt = Date.now();
+    return plans;
+};
+
+// --- Permissions --------------------------------------------------------------
 // True when the given feature is unlocked by the caller's plan.
 export const planCan = (subscription, feature) => {
     if (!subscription) return false;
@@ -242,7 +303,7 @@ const RESOURCE_LIMIT_KEYS = {
 // Per-hostel student usage from the DB (rpc_get_hostel_usage, multi-tenant:
 // only the owning admin / master admin can read a hostel). Returns
 // { students, limit, softLimit } or null on error. The DB trigger enforces
-// the hard cap; this is the UI check + future soft-limit warning source.
+// the hard cap; this is the UI check + soft-limit warning source.
 export const getHostelStudentUsage = async (hostelId) => {
     if (!hostelId) return null;
     try {

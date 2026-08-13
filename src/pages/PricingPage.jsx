@@ -1,15 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Check, X, Building2, Crown, Leaf,
+  Check, X, Building2, Crown, Leaf, Clock,
   ArrowRight, ShieldCheck, ChevronDown, BadgeCheck, IndianRupee, BedDouble
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import Seo from '../seo/Seo';
+import { supabase } from '../services/supabase';
 
-const PLANS = [
+// Marketing copy + feature lists (static). PRICING + capacity come from the
+// subscription_plans table (master-admin editable, realtime-published).
+const BASE_PLANS = [
   {
     name: 'Uday',
     icon: Leaf,
@@ -44,7 +47,8 @@ const PLANS = [
     capacity: 'Up to 60 Beds',
     monthly: 2499,
     annual: 2124, // 15% off for annual
-    popular: true,
+    popular: false,
+    comingSoon: true,
     perBed: null,
     trialNote: null,
     finder: { label: '60', beds: 60 },
@@ -139,6 +143,47 @@ const PricingPage = () => {
   const [isAnnual, setIsAnnual] = useState(false);
   const [openFaq, setOpenFaq] = useState(0);
   const navigate = useNavigate();
+
+  // Live pricing from subscription_plans (realtime: master-admin edits
+  // propagate to this page instantly).
+  const [dbPlans, setDbPlans] = useState(null);
+
+  const loadDbPlans = useCallback(async () => {
+    try {
+      const { data, error } = await supabase.rpc('rpc_get_subscription_plans');
+      if (error || !Array.isArray(data)) return;
+      setDbPlans(data);
+    } catch {
+      // Fall back to the static pricing below.
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDbPlans();
+    const channel = supabase
+      .channel('realtime:pricing_plans')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'subscription_plans' }, () => loadDbPlans())
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [loadDbPlans]);
+
+  const PLANS = useMemo(() => BASE_PLANS.map((base) => {
+    const db = dbPlans?.find((p) => p.code === base.name.toLowerCase());
+    if (!db) return base;
+    const monthly = Number(db.monthly_price ?? 0);
+    const annualPrice = Math.round(monthly * 12 * (1 - (Number(db.discount_pct_12m ?? 0) / 100)));
+    const studentLimit = Number(db.limits?.students ?? -2);
+    return {
+      ...base,
+      monthly,
+      annual: annualPrice,
+      capacity: studentLimit === -1 ? 'Unlimited Students' : (studentLimit >= 0 ? `Up to ${studentLimit} Students` : base.capacity),
+      finder: studentLimit === -1
+        ? { label: '60+', beds: 100 }
+        : (studentLimit >= 0 ? { label: `${Math.min(studentLimit, 60)}`, beds: Math.min(studentLimit, 60) } : base.finder),
+      teaser: studentLimit === -1 ? null : base.teaser,
+    };
+  }), [dbPlans]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -306,7 +351,9 @@ const PricingPage = () => {
                   <p className="text-slate-400 font-medium text-sm mb-6">{plan.tagline}</p>
 
                   <div className="flex items-baseline gap-2 mb-2">
-                    {priceNum !== null ? (
+                    {plan.comingSoon ? (
+                      <span className="text-3xl sm:text-4xl font-black tracking-tight text-white uppercase">Coming Soon</span>
+                    ) : priceNum !== null ? (
                       <>
                         <IndianRupee className="w-5 h-5 text-orange-400" strokeWidth={2.5} />
                         <span className="text-4xl sm:text-5xl font-black tracking-tight text-white">{priceNum === 0 ? '0' : numFmt(priceNum)}</span>
@@ -314,16 +361,18 @@ const PricingPage = () => {
                     ) : (
                       <span className="text-4xl sm:text-5xl font-black tracking-tight text-white">Custom</span>
                     )}
-                    {priceNum !== null && <span className="text-slate-400 font-medium text-sm">/mo per hostel</span>}
+                    {!plan.comingSoon && priceNum !== null && <span className="text-slate-400 font-medium text-sm">/mo per hostel</span>}
                   </div>
                   <p className="text-sm font-medium text-slate-400 mb-2">
-                    {priceNum === null
-                      ? 'Tailored pricing for massive scale'
-                      : priceNum === 0
-                        ? 'Free forever — no credit card needed'
-                        : isAnnual
-                          ? <>Billed <span className="text-white font-bold">₹{numFmt(priceNum * 12)}</span> yearly</>
-                          : <>or <span className="text-white font-bold">₹{numFmt(plan.annual)}/mo</span> annually — save 15%</>}
+                    {plan.comingSoon
+                      ? 'Launching soon — we\'ll notify you when it\'s ready for your property'
+                      : priceNum === null
+                        ? 'Tailored pricing for massive scale'
+                        : priceNum === 0
+                          ? 'Free forever — no credit card needed'
+                          : isAnnual
+                            ? <>Billed <span className="text-white font-bold">₹{numFmt(priceNum * 12)}</span> yearly</>
+                            : <>or <span className="text-white font-bold">₹{numFmt(plan.annual)}/mo</span> annually — save 15%</>}
                   </p>
                   {plan.perBed && (
                     <p className="text-xs font-semibold text-orange-400/90 mb-8">{plan.perBed}</p>
@@ -364,12 +413,21 @@ const PricingPage = () => {
                     </div>
                   )}
 
-                  <button
-                    onClick={() => navigate('/register')}
-                    className="w-full py-4 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-xl shadow-[0_10px_20px_-10px_rgba(249,115,22,0.5)] transition-all active:scale-95 flex items-center justify-center gap-2 mt-auto text-sm"
-                  >
-                    {priceNum === 0 ? 'Start Free' : plan.trialNote ? 'Start 14-day Free Trial' : 'Get Started'} <ArrowRight size={16} />
-                  </button>
+                  {plan.comingSoon ? (
+                    <button
+                      disabled
+                      className="w-full py-4 bg-slate-800 text-slate-400 font-bold rounded-xl cursor-not-allowed flex items-center justify-center gap-2 mt-auto text-sm"
+                    >
+                      <Clock size={16} /> Coming Soon
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => navigate('/register')}
+                      className="w-full py-4 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-xl shadow-[0_10px_20px_-10px_rgba(249,115,22,0.5)] transition-all active:scale-95 flex items-center justify-center gap-2 mt-auto text-sm"
+                    >
+                      {priceNum === 0 ? 'Start Free' : plan.trialNote ? 'Start 14-day Free Trial' : 'Get Started'} <ArrowRight size={16} />
+                    </button>
+                  )}
                 </motion.div>
               </AnimatePresence>
             </motion.div>
@@ -424,7 +482,14 @@ const PricingPage = () => {
                   </div>
 
                   <div className="mb-8">
-                    {isNum ? (
+                    {pl.comingSoon ? (
+                      <>
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-orange-50 border border-orange-200 text-orange-600 text-xs font-black uppercase tracking-widest rounded-full">
+                          <Clock size={13} /> Coming Soon
+                        </span>
+                        <p className="mt-3 text-sm font-medium text-slate-500">Launching soon — stay tuned.</p>
+                      </>
+                    ) : isNum ? (
                           <>
                             <div className="flex items-baseline gap-1 flex-wrap">
                               <IndianRupee className={`w-5 h-5 ${p === 0 ? 'text-emerald-600' : 'text-slate-900'}`} strokeWidth={2.5} />
@@ -456,16 +521,25 @@ const PricingPage = () => {
                         )}
                   </div>
 
-                  <button
-                    onClick={() => navigate(isNum ? '/register' : '/contact')}
-                    className={`w-full py-3.5 rounded-xl font-bold transition-all active:scale-95 mb-8 text-sm ${
-                      isHero
-                        ? 'bg-orange-500 hover:bg-orange-600 text-white shadow-[0_8px_20px_-6px_rgba(249,115,22,0.4)]'
-                        : 'bg-white border border-slate-200 hover:border-orange-300 hover:bg-orange-50 hover:text-orange-600 text-slate-900'
-                    }`}
-                  >
-                    {p === 0 ? 'Start Free' : !isNum ? 'Talk to Sales' : pl.trialNote ? 'Start 14-day Free Trial' : 'Get Started'}
-                  </button>
+                  {pl.comingSoon ? (
+                    <button
+                      disabled
+                      className="w-full py-3.5 rounded-xl font-bold transition-all mb-8 text-sm bg-slate-100 text-slate-400 cursor-not-allowed"
+                    >
+                      Coming Soon
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => navigate(isNum ? '/register' : '/contact')}
+                      className={`w-full py-3.5 rounded-xl font-bold transition-all active:scale-95 mb-8 text-sm ${
+                        isHero
+                          ? 'bg-orange-500 hover:bg-orange-600 text-white shadow-[0_8px_20px_-6px_rgba(249,115,22,0.4)]'
+                          : 'bg-white border border-slate-200 hover:border-orange-300 hover:bg-orange-50 hover:text-orange-600 text-slate-900'
+                      }`}
+                    >
+                      {p === 0 ? 'Start Free' : !isNum ? 'Talk to Sales' : pl.trialNote ? 'Start 14-day Free Trial' : 'Get Started'}
+                    </button>
+                  )}
 
                   <div className="space-y-4 mt-auto pt-4 border-t border-slate-100">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">What's included</p>

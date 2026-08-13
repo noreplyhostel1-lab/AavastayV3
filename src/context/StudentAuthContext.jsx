@@ -4,6 +4,7 @@ import { cachedRpc } from '@/services/cachedRpc';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { unregisterPushSubscription } from '@/hooks/usePushNotifications';
+import PlanAccessBlocked from '@/components/PlanAccessBlocked';
 
 const StudentAuthContext = createContext({});
 
@@ -40,7 +41,7 @@ export const StudentAuthProvider = ({ children }) => {
     const [tenantData, setTenantData] = useState(null);
     const [activeStay, setActiveStay] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [appAccessBlocked, setAppAccessBlocked] = useState(false);
+    const [blockedReason, setBlockedReason] = useState(null);
 
     const navigate = useNavigate();
     const location = useLocation();
@@ -90,21 +91,32 @@ export const StudentAuthProvider = ({ children }) => {
 
                 // 3. PARALLEL BACKGROUND FETCH (Only if on student routes)
                 if (isStudentRoute) {
-                    // FAST PATH: ONE bootstrap RPC returns role + plan gate +
+                    // FAST PATH: ONE bootstrap RPC returns role +
                     // profile + active stay in a single round trip (kills ~3
                     // sequential HTTPS trips on mobile). Falls back to the
                     // legacy sequential calls if the RPC is not deployed yet.
                     const { data: boot, error: bootErr } = await supabase.rpc('rpc_student_login_bootstrap');
                     let role = boot?.role;
-                    let accessRes = boot?.access;
                     let profileRes = { data: boot?.profile ?? null };
                     let stayRes = { data: boot?.stay ?? null };
+
+                    // PLAN GATE: student app is a paid feature - block with an
+                    // in-app screen + all cached data cleared for this session.
+                    if (!bootErr && boot?.ok && boot?.access && boot.access.allowed === false) {
+                        if (mounted) {
+                            setBlockedReason(boot.access.reason || 'plan');
+                            setTenantData(null);
+                            setActiveStay(null);
+                        }
+                        localStorage.removeItem('tenantProfile');
+                        localStorage.removeItem('activeStay');
+                        if (mounted) setLoading(false);
+                        return;
+                    }
 
                     if (bootErr || !boot?.ok) {
                         const { data: roleData } = await cachedRpc('get_my_role');
                         role = roleData;
-                        const { data: access } = await supabase.rpc('rpc_check_student_app_access');
-                        accessRes = access;
                         [profileRes, stayRes] = await Promise.all([
                             supabase.from('tenants').select('*').eq('id', session.user.id).single(),
                             supabase.rpc('get_my_active_stay')
@@ -122,14 +134,6 @@ export const StudentAuthProvider = ({ children }) => {
                         } else {
                             navigate('/login', { replace: true });
                         }
-                        if (mounted) setLoading(false);
-                        return;
-                    }
-
-                    // Student App plan gate: tenants of admins whose plan
-                    // lacks the student_app feature are blocked from the app.
-                    if (accessRes && accessRes.allowed === false && accessRes.reason !== 'no_active_stay') {
-                        if (mounted) setAppAccessBlocked(true);
                         if (mounted) setLoading(false);
                         return;
                     }
@@ -196,13 +200,14 @@ export const StudentAuthProvider = ({ children }) => {
                     setUser(null);
                     setTenantData(null);
                     setActiveStay(null);
-                    setAppAccessBlocked(false);
                     localStorage.removeItem('tenantProfile');
                     localStorage.removeItem('activeStay');
                 }
                 if (isStudentRoute) navigate('/login', { replace: true });
             } else if (event === 'SIGNED_IN' && session) {
                 if (isStudentRoute) initializeAuth();
+            } else if (event === 'TOKEN_REFRESHED' || event === 'SIGNED_OUT') {
+                if (mounted) setBlockedReason(null);
             }
         });
 
@@ -225,40 +230,19 @@ export const StudentAuthProvider = ({ children }) => {
 
     const isAssigned = !!activeStay;
 
-    // App-access gate: the tenant's hostel admin is on a plan that does not
-    // include the student app. Surface the "ask your property owner" message.
-    if (appAccessBlocked) {
-        return (
-            <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
-                <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-100 p-8 text-center">
-                    <div className="w-16 h-16 mx-auto mb-5 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center ring-8 ring-orange-50">
-                        <svg xmlns="http://www.w3.org/2000/svg" className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                        </svg>
-                    </div>
-                    <h1 className="text-xl font-bold text-slate-900 mb-2 tracking-tight">Student App Not Activated</h1>
-                    <p className="text-sm text-slate-500 leading-relaxed mb-6">
-                        We are unable to grant you access to the student app right now.
-                        Please contact your property owner and ask them to activate student access for your hostel.
-                    </p>
-                    <button
-                        type="button"
-                        onClick={logout}
-                        className="px-6 py-2.5 rounded-xl font-bold text-sm text-white bg-slate-900 hover:bg-slate-800 shadow-lg transition-all hover:-translate-y-0.5 cursor-pointer"
-                    >
-                        Sign Out
-                    </button>
-                </div>
-            </div>
-        );
-    }
-
     // Show blocker ONLY if we are actively deep in student routes and still loading absolutely zero cache
     if (loading && isStudentRoute && !tenantData) {
         return (
             <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
                 <Loader2 size={32} className="animate-spin text-orange-600" />
             </div>
+        );
+    }
+
+    // PLAN / ACCESS GATE: blocked with an in-app upgrade-required screen.
+    if (blockedReason && isStudentRoute) {
+        return (
+            <PlanAccessBlocked role="student" reason={blockedReason} onLogout={logout} />
         );
     }
 
