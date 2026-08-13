@@ -4,12 +4,17 @@
   "description": "Aavastay MQTT Worker — Publishes dynamic QR payloads to Bonrix hardware displays",
   "type": "module",
   "scripts": {
-    "start": "node mqtt-worker.js",
-    "dev": "node mqtt-worker.js"
+    "start": "node api-server.js",
+    "dev": "node --watch api-server.js",
+    "worker": "node mqtt-worker.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.43.0",
+    "@upstash/redis": "^1.34.3",
+    "cors": "^2.8.5",
     "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jose": "^5.9.6",
     "mqtt": "^5.10.0",
     "ws": "^8.18.0"
   },
