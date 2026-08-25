@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
+import { useSubscription } from '@/context/SubscriptionContext';
 import AdminSidebar from '../components/AdminSidebar';
 import AdminNavbar from '../components/AdminNavbar';
 import { Search, Download, ScanFace, FileText, CheckCircle2 } from 'lucide-react';
@@ -8,8 +9,12 @@ import { exportQRLogsCSV, exportQRLogsPDF } from '../utils/qrLogsUtils';
 
 export default function QRLogs() {
     const { user, profile, hostels, logout } = useAdminAuth();
+    const { isHostelManaged } = useSubscription();
     const userName = profile?.full_name || user?.user_metadata?.full_name || 'Admin';
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+    // Paid module: only hostels with a paid+active plan are manageable.
+    const managedHostels = hostels?.filter((h) => isHostelManaged(h.id)) || [];
 
     // Custom Hook encapsulating states and logic
     const {
@@ -74,9 +79,9 @@ export default function QRLogs() {
                                 onChange={(e) => setSelectedHostel(e.target.value)}
                                 className="px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 outline-none cursor-pointer"
                             >
-                                {hostels?.map(h => (
-                                    <option key={h.id} value={h.id}>{h.name}</option>
-                                ))}
+                                    {managedHostels?.map(h => (
+                                        <option key={h.id} value={h.id}>{h.name}</option>
+                                    ))}
                             </select>
                         </div>
                         </div>

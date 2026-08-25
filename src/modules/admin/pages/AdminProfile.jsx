@@ -10,7 +10,8 @@ import {
     User, Mail, Phone, ShieldCheck, KeyRound, Building, 
     Save, Copy, Check, Clock, RefreshCw, Lock, Eye, EyeOff,
     CheckCircle2, Calendar, MapPin, PhoneCall, Users, XCircle,
-    Camera, Upload, Edit3, X, Laptop, Smartphone, Tablet, Globe, LogOut, Trash2, ShieldAlert, CreditCard
+    Camera, Edit3, X, Laptop, Smartphone, Tablet, Globe, LogOut,
+    ShieldAlert, CreditCard, ChevronRight, AlertCircle
 } from 'lucide-react';
 import { recordCurrentAdminSession } from '../utils/sessionTracker';
 import SubscriptionTab from '../components/SubscriptionTab';
@@ -29,6 +30,14 @@ export default function AdminProfile() {
         const params = new URLSearchParams(window.location.search);
         return params.get('tab') || 'general';
     });
+
+    // Update query parameter when tab changes
+    const handleTabChange = (tabKey) => {
+        setActiveTab(tabKey);
+        const url = new URL(window.location);
+        url.searchParams.set('tab', tabKey);
+        window.history.replaceState({}, '', url);
+    };
 
     // Edit Mode State for Personal Information section
     const [isEditing, setIsEditing] = useState(false);
@@ -69,6 +78,7 @@ export default function AdminProfile() {
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showCurrentPassword, setShowCurrentPassword] = useState(false);
     const [showNewPassword, setShowNewPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
     // Toast Notification
     const [toast, setToast] = useState({ isOpen: false, message: '', type: 'success' });
@@ -95,12 +105,6 @@ export default function AdminProfile() {
         if (!phoneStr) return true;
         const cleanDigits = phoneStr.replace(/\D/g, '');
         return cleanDigits.length === 10;
-    };
-
-    // Helper: Reset password fields after save
-    const resetPasswordFields = () => {
-        if (!text) return '';
-        return text.replace(/<[^>]*>?/gm, '').trim();
     };
 
     // Helper: Text Sanitization
@@ -203,8 +207,7 @@ export default function AdminProfile() {
         }
     };
 
-
-    // True if a signed URL still has a valid (unexpired) token
+    // Check signed URL validity
     const isSignedUrlValid = (url) => {
         const tokenMatch = String(url).match(/token=([^&]+)/);
         if (!tokenMatch) return false;
@@ -218,29 +221,23 @@ export default function AdminProfile() {
         }
     };
 
-    // Resolve a stored profile URL to a fresh long-lived signed URL (10 years).
-    // The bucket is PRIVATE (multitenant-safe: admins can only ever access their
-    // own folder), so <img> tags need a signed URL. Old 365-day signed URLs
-    // (and the short-lived public URLs from the intermediate build) are
-    // regenerated from the stored path, so images never break.
+    // Resolve a stored profile URL to a fresh long-lived signed URL
     const resolveProfileUrl = async (rawUrl) => {
         if (!rawUrl) return '';
         if (isSignedUrlValid(rawUrl)) return rawUrl;
 
         const pathMatch = String(rawUrl).match(/\/object\/(?:sign|public)\/admin_profiles\/([^?#]+)/);
         const path = pathMatch ? decodeURIComponent(pathMatch[1]) : rawUrl;
-        // Reject garbage values (e.g. '{}' stored by an old build) so we never
-        // hit the storage API with an invalid path
         if (!path || path.includes('{') || path.includes('}') || path.includes(' ')) return '';
 
         const { data: signedData } = await supabase.storage
             .from('admin_profiles')
-            .createSignedUrl(path, 315360000); // 10 years - same as admin_signatures
+            .createSignedUrl(path, 315360000); // 10 years
 
         return signedData?.signedUrl || rawUrl;
     };
 
-    // Fetch Admin Profile, Hostels (with Logo & Address) & Session details
+    // Fetch Admin Profile, Hostels & Session details
     const fetchAdminProfile = async () => {
         if (!user) return;
         setLoading(true);
@@ -254,8 +251,6 @@ export default function AdminProfile() {
                 .maybeSingle();
 
             if (!error && data) {
-                // Self-heal: regenerate expired/stale profile URL (old 365-day
-                // signed URLs or public URLs) into a fresh 10-year signed URL
                 const rawUrl = data.admin_profile_url || user?.user_metadata?.admin_profile_url || '';
                 const healedUrl = await resolveProfileUrl(rawUrl);
                 if (healedUrl && healedUrl !== rawUrl) {
@@ -267,8 +262,6 @@ export default function AdminProfile() {
                         console.error('Failed to persist healed profile URL:', healErr);
                     }
                 } else if (!healedUrl && rawUrl) {
-                    // Stored value is invalid garbage (e.g. '{}'): clear it once
-                    // so it stops hitting the storage API on every load
                     try {
                         await supabase.from('admins').update({ admin_profile_url: null }).eq('id', user.id);
                         await supabase.auth.updateUser({ data: { admin_profile_url: null } });
@@ -282,7 +275,7 @@ export default function AdminProfile() {
                 populateFormData(null, await resolveProfileUrl(user?.user_metadata?.admin_profile_url || ''));
             }
 
-            // Fetch detailed hostels (logo_url, name, address) for this admin
+            // Fetch detailed hostels for this admin
             const { data: hostelRows } = await supabase
                 .from('hostels')
                 .select('id, name, address, logo_url')
@@ -349,8 +342,6 @@ export default function AdminProfile() {
         if (isCurrent) {
             if (!window.confirm('Logging out from the current device will terminate your session. Proceed?')) return;
 
-            // Revoke this device's session row FIRST so other devices see it
-            // disappear in real time, then sign out locally
             try {
                 await supabase.rpc('rpc_revoke_admin_session', { p_session_id: sessionId });
             } catch (revokeErr) {
@@ -369,7 +360,7 @@ export default function AdminProfile() {
             if (error) throw error;
             if (data && !data.ok) throw new Error(data.error || 'Failed to revoke session.');
 
-            setToast({ isOpen: true, message: 'Device logged out in real time!', type: 'success' });
+            setToast({ isOpen: true, message: 'Device logged out successfully.', type: 'success' });
             fetchActiveSessions();
         } catch (err) {
             console.error('Failed to revoke session:', err);
@@ -463,9 +454,6 @@ export default function AdminProfile() {
 
             if (uploadErr) throw uploadErr;
 
-            // Bucket is PRIVATE (multitenant-safe): <img> tags need a signed URL.
-            // 10-year expiry (same as admin_signatures) means it never breaks,
-            // and expired URLs are self-healed on profile load.
             const { data: signedData, error: signedErr } = await supabase.storage
                 .from('admin_profiles')
                 .createSignedUrl(filePath, 315360000); // 10 years
@@ -489,13 +477,14 @@ export default function AdminProfile() {
             if (rpcErr) throw rpcErr;
 
             setAdminProfileUrl(photoUrl);
+            window.dispatchEvent(new CustomEvent('admin_profile_photo_updated', { detail: { photoUrl } }));
 
             await supabase.auth.updateUser({
                 data: { admin_profile_url: photoUrl }
             });
 
             await refreshAdminData();
-            setToast({ isOpen: true, message: 'Profile photo updated and saved as WebP!', type: 'success' });
+            setToast({ isOpen: true, message: 'Profile photo updated successfully!', type: 'success' });
         } catch (err) {
             console.error('Failed to upload photo:', err);
             setToast({ isOpen: true, message: err.message || 'Failed to upload photo.', type: 'error' });
@@ -505,7 +494,7 @@ export default function AdminProfile() {
         }
     };
 
-    // Save Profile Information with STRICT 10-DIGIT MOBILE NUMBER VALIDATION
+    // Save Profile Information
     const handleSaveProfile = async (e) => {
         e.preventDefault();
         
@@ -591,6 +580,7 @@ export default function AdminProfile() {
             });
 
             await refreshAdminData();
+            window.dispatchEvent(new CustomEvent('admin_profile_photo_updated', { detail: { photoUrl: adminProfileUrl } }));
             await fetchAdminProfile();
 
             setIsEditing(false);
@@ -618,15 +608,15 @@ export default function AdminProfile() {
     const score = Object.values(criteria).filter(Boolean).length;
 
     const getStrengthLabel = () => {
-        if (!newPassword) return { label: 'Not Entered', color: 'bg-slate-200 text-slate-500', barColor: 'bg-slate-200', percent: 0 };
-        if (score <= 2) return { label: 'Weak Password', color: 'bg-red-100 text-red-700 border-red-200', barColor: 'bg-red-500', percent: 30 };
-        if (score <= 4) return { label: 'Medium Strength', color: 'bg-amber-100 text-amber-800 border-amber-200', barColor: 'bg-amber-500', percent: 70 };
-        return { label: 'Strong Password', color: 'bg-emerald-100 text-emerald-800 border-emerald-200', barColor: 'bg-emerald-500', percent: 100 };
+        if (!newPassword) return { label: 'Enter Password', color: 'bg-slate-100 text-slate-500 border-slate-200', barColor: 'bg-slate-200', percent: 0, level: 0 };
+        if (score <= 2) return { label: 'Weak Password', color: 'bg-rose-50 text-rose-700 border-rose-200', barColor: 'bg-rose-500', percent: 33, level: 1 };
+        if (score <= 4) return { label: 'Moderate Strength', color: 'bg-amber-50 text-amber-700 border-amber-200', barColor: 'bg-amber-500', percent: 66, level: 2 };
+        return { label: 'Strong Password', color: 'bg-emerald-50 text-emerald-700 border-emerald-200', barColor: 'bg-emerald-500', percent: 100, level: 3 };
     };
 
     const strengthInfo = getStrengthLabel();
 
-    // Secure Update Password Function with Strict Current Password Verification & Option to revoke other sessions
+    // Secure Update Password Function
     const handleUpdatePassword = async (e) => {
         e.preventDefault();
         if (!currentPassword) {
@@ -638,7 +628,7 @@ export default function AdminProfile() {
             return;
         }
         if (score < 3) {
-            setToast({ isOpen: true, message: 'Please make your password stronger before saving.', type: 'error' });
+            setToast({ isOpen: true, message: 'Please satisfy at least 3 password strength requirements.', type: 'error' });
             return;
         }
         if (newPassword !== confirmPassword) {
@@ -648,7 +638,6 @@ export default function AdminProfile() {
 
         setSavingPassword(true);
         try {
-            // Re-authenticate current password for maximum security
             const { error: signInErr } = await supabase.auth.signInWithPassword({
                 email: user.email,
                 password: currentPassword
@@ -658,7 +647,6 @@ export default function AdminProfile() {
                 throw new Error('Current password is incorrect. Please verify and try again.');
             }
 
-            // Update user password in auth
             const { error: updateErr } = await supabase.auth.updateUser({
                 password: newPassword,
                 data: {
@@ -671,12 +659,9 @@ export default function AdminProfile() {
 
             if (updateErr) throw updateErr;
 
-            // Mark password as changed permanently in database and localStorage
             await supabase.rpc('rpc_mark_password_as_changed');
             localStorage.setItem('password_changed_permanently', 'true');
             localStorage.removeItem('temp_password_reminder_dismissed_at');
-
-
 
             // Revoke all other sessions for safety on password change
             const currentSession = sessions.find(s => s.is_current_session);
@@ -686,7 +671,7 @@ export default function AdminProfile() {
             setNewPassword('');
             setConfirmPassword('');
 
-            setToast({ isOpen: true, message: 'Password updated securely! Temporary password modal will never show again.', type: 'success' });
+            setToast({ isOpen: true, message: 'Password updated securely. Other sessions terminated.', type: 'success' });
             fetchActiveSessions();
         } catch (err) {
             console.error('Password update error:', err);
@@ -703,8 +688,17 @@ export default function AdminProfile() {
         setTimeout(() => setCopiedCode(false), 2000);
     };
 
+    // Navigation Tab Definitions
+    const tabItems = [
+        { id: 'general', label: 'Personal Information', icon: User, badge: null },
+        { id: 'security', label: 'Security & Password', icon: KeyRound, badge: null },
+        { id: 'sessions', label: 'Active Sessions', icon: Laptop, badge: sessions.length },
+        { id: 'hostels', label: 'Assigned Hostels', icon: Building, badge: detailedHostels?.length || 0 },
+        { id: 'subscription', label: 'Subscription & Plan', icon: CreditCard, badge: null },
+    ];
+
     return (
-        <div className="flex min-h-screen bg-[#F8FAFC] font-body text-slate-900 selection:bg-orange-100 selection:text-orange-600 overflow-x-hidden">
+        <div className="flex min-h-screen bg-slate-50 font-sans text-slate-900 selection:bg-orange-100 selection:text-orange-700 antialiased overflow-x-hidden">
             {/* Sidebar */}
             <AdminSidebar 
                 onLogout={logout} 
@@ -713,7 +707,7 @@ export default function AdminProfile() {
             />
 
             {/* Password Security Reminder Modal */}
-            <TempPasswordModal onNavigateToSecurity={() => setActiveTab('security')} />
+            <TempPasswordModal onNavigateToSecurity={() => handleTabChange('security')} />
 
             {/* Hidden File Input for Photo Upload */}
             <input 
@@ -724,7 +718,8 @@ export default function AdminProfile() {
                 className="hidden" 
             />
 
-            <div className="flex-1 flex flex-col lg:ml-[211px] w-full max-w-[100vw]">
+            {/* Main Content Area */}
+            <div className="flex-1 flex flex-col lg:ml-[211px] w-full min-w-0">
                 {/* Navbar */}
                 <AdminNavbar 
                     userName={userName || 'Admin'} 
@@ -732,310 +727,268 @@ export default function AdminProfile() {
                     onToggleSidebar={() => setIsMobileSidebarOpen(true)} 
                 />
 
-                {/* Main Body */}
-                <main className="flex-1 p-6 sm:p-8 lg:p-10 w-full max-w-[1350px] mx-auto space-y-8">
+                {/* Page Container - Ultra clean padding across xs, sm, lg */}
+                <main className="flex-1 px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 w-full max-w-[1320px] mx-auto space-y-4 sm:space-y-6">
                     
-                    {/* Hero Header Card with Photo Display & Upload */}
-                    <div className="bg-white border border-slate-200 rounded-3xl p-8 shadow-sm">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-                            <div className="flex items-center gap-6">
-                                
-                                {/* Hero Profile Photo Display */}
-                                <div className="relative group shrink-0">
-                                    {adminProfileUrl ? (
-                                        <img 
-                                            src={adminProfileUrl} 
-                                            alt={name || 'Admin Profile'} 
-                                            className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border-2 border-slate-900 shadow-lg"
-                                        />
-                                    ) : (
-                                        <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-slate-900 text-white font-[1000] text-2xl sm:text-3xl flex items-center justify-center shadow-lg">
-                                            {(adminData?.name || userName || 'A').charAt(0).toUpperCase()}
-                                        </div>
-                                    )}
+                    {/* Header Section: Breadcrumbs + Title + Status */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
+                        <div className="space-y-1">
+                            <nav className="flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-slate-500">
+                                <span>Admin Portal</span>
+                                <ChevronRight size={12} className="text-slate-400 shrink-0" />
+                                <span>Account</span>
+                                <ChevronRight size={12} className="text-slate-400 shrink-0" />
+                                <span className="text-slate-900 font-bold">Profile</span>
+                            </nav>
+                            <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900 tracking-tight">
+                                Administrator Profile
+                            </h1>
+                            <p className="text-xs sm:text-sm font-medium text-slate-500 hidden sm:block">
+                                Manage your personal credentials, contact numbers, security settings, and assigned hostels.
+                            </p>
+                        </div>
 
-                                    {/* Upload Camera Overlay Button */}
+                        {/* Account Status Badge */}
+                        <div className="self-start sm:self-center flex items-center gap-2 bg-white border border-slate-200 px-3 py-1.5 rounded-xl shadow-xs">
+                            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                            <span className="text-xs font-bold text-slate-700">Account Active & Synced</span>
+                        </div>
+                    </div>
+
+                    {/* HERO IDENTITY CARD (No Hostels / Sessions cards, Ultra-clean mobile layout) */}
+                    <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-7 shadow-xs">
+                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
+                            
+                            {/* Left: Avatar + Identity Info */}
+                            <div className="flex items-center gap-3.5 sm:gap-5 min-w-0">
+                                
+                                {/* Avatar with Photo Upload */}
+                                <div className="relative shrink-0">
+                                    <div className="w-16 h-16 sm:w-20 sm:h-20 md:w-22 md:h-22 rounded-2xl border-2 border-slate-200 bg-slate-100 overflow-hidden flex items-center justify-center shadow-xs">
+                                        {adminProfileUrl ? (
+                                            <img 
+                                                src={adminProfileUrl} 
+                                                alt={name || 'Admin Profile'} 
+                                                className="w-full h-full object-cover"
+                                            />
+                                        ) : (
+                                            <div className="w-full h-full bg-slate-900 text-white font-extrabold text-xl sm:text-2xl md:text-3xl flex items-center justify-center">
+                                                {(adminData?.name || userName || 'A').charAt(0).toUpperCase()}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Camera Upload Button */}
                                     <button
+                                        type="button"
                                         onClick={() => fileInputRef.current?.click()}
                                         disabled={uploadingPhoto}
-                                        className="absolute -bottom-2 -right-2 p-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl shadow-md transition-transform hover:scale-105 disabled:opacity-50"
-                                        title="Upload Profile Photo (Auto WebP Conversion, Max 20MB)"
+                                        className="absolute -bottom-1 -right-1 p-1.5 sm:p-2 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white rounded-xl shadow-xs border-2 border-white transition-colors disabled:opacity-50 cursor-pointer"
+                                        title="Upload Profile Picture"
+                                        aria-label="Upload profile photo"
                                     >
-                                        {uploadingPhoto ? <RefreshCw className="animate-spin" size={16} /> : <Camera size={16} />}
+                                        {uploadingPhoto ? <RefreshCw className="animate-spin" size={13} /> : <Camera size={13} />}
                                     </button>
                                 </div>
 
-                                <div className="space-y-1">
-                                    <div className="flex items-center gap-3">
-                                        <h1 className="text-3xl sm:text-4xl font-[1000] text-slate-900 tracking-tight">
+                                {/* Details */}
+                                <div className="space-y-1 min-w-0 flex-1">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <h2 className="text-lg sm:text-xl md:text-2xl font-extrabold text-slate-900 tracking-tight truncate max-w-[200px] xs:max-w-[260px] sm:max-w-none">
                                             {adminData?.name || userName || 'Administrator'}
-                                        </h1>
-                                        <span className="bg-slate-900 text-white text-xs font-black uppercase px-3 py-1 rounded-lg">
+                                        </h2>
+                                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-slate-900 text-white uppercase tracking-wider">
                                             Admin
                                         </span>
                                     </div>
-                                    <p className="text-sm sm:text-base font-semibold text-slate-500">
-                                        {user?.email || 'N/A'}
-                                    </p>
+
+                                    {/* Email */}
+                                    <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 truncate">
+                                        <Mail size={14} className="text-slate-400 shrink-0" />
+                                        <span className="truncate">{user?.email || 'No email associated'}</span>
+                                    </div>
+
+                                    {/* Status Pill */}
+                                    <div className="pt-0.5">
+                                        {isPhoneVerified ? (
+                                            <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                                                <CheckCircle2 size={12} />
+                                                <span>Primary Phone Verified</span>
+                                            </span>
+                                        ) : (
+                                            <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                                                <AlertCircle size={12} />
+                                                <span>Primary Phone Unverified</span>
+                                            </span>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
 
+                            {/* Right: Admin Code Box (Clean on Desktop & Mobile) */}
                             {adminData?.admin_code && (
-                                <div className="flex items-center gap-3 bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3.5 self-start sm:self-auto shadow-sm">
-                                    <div className="text-left">
-                                        <span className="text-xs font-bold text-slate-400 uppercase tracking-widest block">Admin Code</span>
-                                        <span className="text-lg font-[1000] text-slate-900 font-mono tracking-wider">
+                                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 sm:px-4 sm:py-3 flex items-center justify-between gap-3 shrink-0 self-stretch md:self-center">
+                                    <div className="min-w-0">
+                                        <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+                                            Admin Identifier Code
+                                        </span>
+                                        <span className="text-sm sm:text-base font-extrabold text-slate-900 font-mono tracking-wider truncate block">
                                             {adminData.admin_code}
                                         </span>
                                     </div>
                                     <button
+                                        type="button"
                                         onClick={copyAdminCode}
-                                        className="p-2 hover:bg-slate-200 text-slate-700 rounded-xl transition-colors ml-3 border border-slate-200 bg-white"
+                                        className="p-2 bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-200 rounded-lg text-slate-700 transition-colors shrink-0 cursor-pointer shadow-2xs"
                                         title="Copy Admin Code"
+                                        aria-label="Copy admin code"
                                     >
-                                        {copiedCode ? <Check size={18} className="text-emerald-600" /> : <Copy size={18} />}
+                                        {copiedCode ? <Check size={15} className="text-emerald-600" /> : <Copy size={15} />}
                                     </button>
                                 </div>
                             )}
                         </div>
 
-                        {/* Clean Tab Buttons */}
-                        <div className="flex items-center gap-3 border-t border-slate-100 pt-6 mt-8 overflow-x-auto">
-                            <button
-                                onClick={() => setActiveTab('general')}
-                                className={`px-6 py-3 rounded-2xl text-sm font-bold transition-all flex items-center gap-2.5 whitespace-nowrap ${
-                                    activeTab === 'general'
-                                        ? 'bg-orange-500 text-white shadow-md shadow-orange-500/25'
-                                        : 'text-slate-600 hover:bg-slate-100 font-semibold'
-                                }`}
-                            >
-                                <User size={18} /> General Profile
-                            </button>
+                        {/* RESPONSIVE TAB NAVIGATION BAR */}
+                        <div className="mt-5 pt-3.5 sm:pt-4 border-t border-slate-200">
+                            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-none">
+                                {tabItems.map((tab) => {
+                                    const IconComponent = tab.icon;
+                                    const isActive = activeTab === tab.id;
 
-                            <button
-                                onClick={() => setActiveTab('security')}
-                                className={`px-6 py-3 rounded-2xl text-sm font-bold transition-all flex items-center gap-2.5 whitespace-nowrap ${
-                                    activeTab === 'security'
-                                        ? 'bg-orange-500 text-white shadow-md shadow-orange-500/25'
-                                        : 'text-slate-600 hover:bg-slate-100 font-semibold'
-                                }`}
-                            >
-                                <Lock size={18} /> Security & Password
-                            </button>
-
-                            <button
-                                onClick={() => setActiveTab('sessions')}
-                                className={`px-6 py-3 rounded-2xl text-sm font-bold transition-all flex items-center gap-2.5 whitespace-nowrap ${
-                                    activeTab === 'sessions'
-                                        ? 'bg-orange-500 text-white shadow-md shadow-orange-500/25'
-                                        : 'text-slate-600 hover:bg-slate-100 font-semibold'
-                                }`}
-                            >
-                                <Laptop size={18} /> Active Sessions ({sessions.length})
-                            </button>
-
-                            <button
-                                onClick={() => setActiveTab('hostels')}
-                                className={`px-6 py-3 rounded-2xl text-sm font-bold transition-all flex items-center gap-2.5 whitespace-nowrap ${
-                                    activeTab === 'hostels'
-                                        ? 'bg-orange-500 text-white shadow-md shadow-orange-500/25'
-                                        : 'text-slate-600 hover:bg-slate-100 font-semibold'
-                                }`}
-                            >
-                                <Building size={18} /> Managed Hostels ({detailedHostels?.length || 0})
-                            </button>
-
-                            <button
-                                onClick={() => setActiveTab('subscription')}
-                                className={`px-6 py-3 rounded-2xl text-sm font-bold transition-all flex items-center gap-2.5 whitespace-nowrap ${
-                                    activeTab === 'subscription'
-                                        ? 'bg-orange-500 text-white shadow-md shadow-orange-500/25'
-                                        : 'text-slate-600 hover:bg-slate-100 font-semibold'
-                                }`}
-                            >
-                                <CreditCard size={18} /> Subscription
-                            </button>
+                                    return (
+                                        <button
+                                            key={tab.id}
+                                            type="button"
+                                            onClick={() => handleTabChange(tab.id)}
+                                            className={`px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+                                                isActive
+                                                    ? 'bg-orange-500 text-white shadow-2xs'
+                                                    : 'bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200'
+                                            }`}
+                                        >
+                                            <IconComponent size={15} className="shrink-0" />
+                                            <span>{tab.label}</span>
+                                            {tab.badge !== null && tab.badge !== undefined && (
+                                                <span className={`text-[10px] sm:text-[11px] font-extrabold px-1.5 py-0.2 rounded-md ${
+                                                    isActive ? 'bg-orange-600 text-white' : 'bg-slate-100 text-slate-700'
+                                                }`}>
+                                                    {tab.badge}
+                                                </span>
+                                            )}
+                                        </button>
+                                    );
+                                })}
+                            </div>
                         </div>
                     </div>
 
-                    {/* Layout Grid */}
-                    <div className="max-w-6xl mx-auto">
+                    {/* MAIN TAB CONTENT CONTAINER */}
+                    <div className="w-full">
                         
-                        {/* Main Content Area */}
-                        <div className="space-y-8">
-                            
-                            {/* GENERAL TAB */}
-                            {activeTab === 'general' && (
-                                <div className="bg-white border border-slate-200 rounded-3xl p-8 shadow-sm space-y-8">
-                                    <div className="flex items-center justify-between pb-5 border-b border-slate-100">
-                                        <div className="flex items-center gap-4">
-                                            <div className="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-md">
-                                                <User size={22} />
-                                            </div>
-                                            <div>
-                                                <h2 className="text-xl font-[1000] text-slate-900">Personal Information</h2>
-                                                <p className="text-sm font-semibold text-slate-500 mt-0.5">Manage your details, up to 3 10-digit phone numbers, and emergency contact</p>
-                                            </div>
+                        {/* ============================================================== */}
+                        {/* TAB 1: PERSONAL INFORMATION & MULTI-PHONE MANAGEMENT */}
+                        {/* ============================================================== */}
+                        {activeTab === 'general' && (
+                            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-8 shadow-xs space-y-5 sm:space-y-6">
+                                
+                                {/* Card Header */}
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                                            <User size={18} />
                                         </div>
+                                        <div>
+                                            <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                                                Personal Information
+                                            </h3>
+                                            <p className="text-xs sm:text-sm font-medium text-slate-500">
+                                                Update your basic details, registered contact numbers, and address.
+                                            </p>
+                                        </div>
+                                    </div>
 
-                                        {!isEditing ? (
-                                            <button
-                                                type="button"
-                                                onClick={() => setIsEditing(true)}
-                                                className="px-5 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-2xl shadow-sm shadow-orange-500/20 transition-all flex items-center gap-2 text-sm"
-                                            >
-                                                <Edit3 size={16} />
-                                                <span>Edit Profile</span>
-                                            </button>
-                                        ) : (
+                                    {/* Edit Mode Toggle Buttons */}
+                                    {!isEditing ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsEditing(true)}
+                                            className="px-4 py-2 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 self-stretch sm:self-auto cursor-pointer"
+                                        >
+                                            <Edit3 size={14} />
+                                            <span>Edit Profile</span>
+                                        </button>
+                                    ) : (
+                                        <div className="flex items-center gap-2 self-stretch sm:self-auto">
                                             <button
                                                 type="button"
                                                 onClick={handleCancelEdit}
-                                                className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-2xl border border-slate-200 transition-all flex items-center gap-2 text-sm"
+                                                disabled={saving}
+                                                className="flex-1 sm:flex-initial px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                                             >
-                                                <X size={16} />
-                                                <span>Cancel Editing</span>
+                                                <X size={14} />
+                                                <span>Cancel</span>
                                             </button>
-                                        )}
-                                    </div>
-
-                                    <form onSubmit={handleSaveProfile} className="space-y-6">
-                                        <div>
-                                            <label className="block text-xs sm:text-sm font-bold text-slate-700 uppercase tracking-wider mb-2.5">
-                                                Full Name <span className="text-red-500">*</span>
-                                            </label>
-                                            <div className="relative">
-                                                <User className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-                                                <input
-                                                    type="text"
-                                                    value={name}
-                                                    onChange={(e) => setName(e.target.value)}
-                                                    disabled={!isEditing}
-                                                    placeholder="Your full name"
-                                                    className={`w-full pl-12 pr-5 py-3.5 border rounded-2xl font-bold text-base transition-all shadow-xs ${
-                                                        !isEditing 
-                                                            ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed' 
-                                                            : 'bg-slate-50 border-slate-200 text-slate-900 focus:outline-none focus:border-orange-500 focus:bg-white'
-                                                    }`}
-                                                    required
-                                                />
-                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={handleSaveProfile}
+                                                disabled={saving}
+                                                className="flex-1 sm:flex-initial px-4 py-2 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                            >
+                                                {saving ? <RefreshCw className="animate-spin" size={14} /> : <Save size={14} />}
+                                                <span>Save</span>
+                                            </button>
                                         </div>
+                                    )}
+                                </div>
 
-                                        <div className="space-y-4 p-5 bg-slate-50 border border-slate-200 rounded-2xl">
-                                            <div className="flex items-center justify-between">
-                                                <span className="text-xs font-black uppercase text-slate-500 tracking-wider block">
-                                                    Phone Contact Numbers (Exactly 10 Digits)
-                                                </span>
-                                                <span className="text-[11px] font-bold text-slate-400">Up to 3 Phones</span>
-                                            </div>
-
-                                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                                <div>
-                                                    <div className="flex items-center justify-between mb-2">
-                                                        <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider">
-                                                            Primary Phone
-                                                        </label>
-                                                        {isPhoneVerified ? (
-                                                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-md">
-                                                                <CheckCircle2 size={12} /> Verified
-                                                            </span>
-                                                        ) : (
-                                                            <button
-                                                                type="button"
-                                                                onClick={handleSendPhoneOtp}
-                                                                disabled={sendingOtp || !phone || phone.length !== 10}
-                                                                className="text-[11px] font-bold text-orange-600 bg-orange-50 border border-orange-200 hover:bg-orange-100 disabled:opacity-50 disabled:cursor-not-allowed px-2.5 py-0.5 rounded-md transition-colors shadow-2xs cursor-pointer flex items-center gap-1"
-                                                                title="Verify primary phone via SMS OTP"
-                                                            >
-                                                                {sendingOtp ? <RefreshCw className="animate-spin" size={12} /> : null}
-                                                                <span>Verify OTP</span>
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                    <div className="relative">
-                                                        <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                                                        <input
-                                                            type="tel"
-                                                            value={phone}
-                                                            maxLength={10}
-                                                            disabled={!isEditing}
-                                                            onChange={(e) => {
-                                                                setPhone(sanitizePhoneInput(e.target.value));
-                                                                if (isPhoneVerified) setIsPhoneVerified(false);
-                                                            }}
-                                                            placeholder="10 Digits"
-                                                            className={`w-full pl-10 pr-3 py-3 border rounded-xl font-bold text-sm transition-all ${
-                                                                !isEditing 
-                                                                    ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed' 
-                                                                    : 'bg-white border-slate-200 text-slate-900 focus:outline-none focus:border-orange-500'
-                                                            }`}
-                                                        />
-                                                    </div>
-                                                </div>
-
-
-                                                <div>
-                                                    <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
-                                                        Secondary Phone
-                                                    </label>
-                                                    <div className="relative">
-                                                        <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                                                        <input
-                                                            type="tel"
-                                                            value={secondaryPhone}
-                                                            maxLength={10}
-                                                            disabled={!isEditing}
-                                                            onChange={(e) => setSecondaryPhone(sanitizePhoneInput(e.target.value))}
-                                                            placeholder="10 Digits"
-                                                            className={`w-full pl-10 pr-3 py-3 border rounded-xl font-bold text-sm transition-all ${
-                                                                !isEditing 
-                                                                    ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed' 
-                                                                    : 'bg-white border-slate-200 text-slate-900 focus:outline-none focus:border-orange-500'
-                                                            }`}
-                                                        />
-                                                    </div>
-                                                </div>
-
-                                                <div>
-                                                    <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
-                                                        Tertiary Phone
-                                                    </label>
-                                                    <div className="relative">
-                                                        <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                                                        <input
-                                                            type="tel"
-                                                            value={tertiaryPhone}
-                                                            maxLength={10}
-                                                            disabled={!isEditing}
-                                                            onChange={(e) => setTertiaryPhone(sanitizePhoneInput(e.target.value))}
-                                                            placeholder="10 Digits"
-                                                            className={`w-full pl-10 pr-3 py-3 border rounded-xl font-bold text-sm transition-all ${
-                                                                !isEditing 
-                                                                    ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed' 
-                                                                    : 'bg-white border-slate-200 text-slate-900 focus:outline-none focus:border-orange-500'
-                                                            }`}
-                                                        />
-                                                    </div>
+                                <form onSubmit={handleSaveProfile} className="space-y-5 sm:space-y-6">
+                                    
+                                    {/* Group 1: Basic Identity */}
+                                    <div className="space-y-3 sm:space-y-4">
+                                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                            Basic Details
+                                        </h4>
+                                        
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4">
+                                            {/* Full Name */}
+                                            <div className="sm:col-span-1">
+                                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                    Full Name <span className="text-rose-500">*</span>
+                                                </label>
+                                                <div className="relative">
+                                                    <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
+                                                    <input
+                                                        type="text"
+                                                        value={name}
+                                                        onChange={(e) => setName(e.target.value)}
+                                                        disabled={!isEditing}
+                                                        placeholder="Your Full Name"
+                                                        className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
+                                                            !isEditing 
+                                                                ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
+                                                                : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
+                                                        }`}
+                                                        required
+                                                    />
                                                 </div>
                                             </div>
-                                        </div>
 
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                                            {/* Gender */}
                                             <div>
-                                                <label className="block text-xs sm:text-sm font-bold text-slate-700 uppercase tracking-wider mb-2.5">
+                                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                                                     Gender
                                                 </label>
                                                 <div className="relative">
-                                                    <Users className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
+                                                    <Users className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
                                                     <select
                                                         value={gender}
                                                         disabled={!isEditing}
                                                         onChange={(e) => setGender(e.target.value)}
-                                                        className={`w-full pl-12 pr-5 py-3.5 border rounded-2xl font-bold text-base transition-all shadow-xs appearance-none ${
+                                                        className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors appearance-none ${
                                                             !isEditing 
-                                                                ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed' 
-                                                                : 'bg-slate-50 border-slate-200 text-slate-900 focus:outline-none focus:border-orange-500 focus:bg-white'
+                                                                ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
+                                                                : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
                                                         }`}
                                                     >
                                                         <option value="">Select Gender</option>
@@ -1047,459 +1000,640 @@ export default function AdminProfile() {
                                                 </div>
                                             </div>
 
+                                            {/* Date of Birth */}
                                             <div>
-                                                <label className="block text-xs sm:text-sm font-bold text-slate-700 uppercase tracking-wider mb-2.5">
-                                                    Date of Birth <span className="text-slate-400 text-xs font-semibold">(18+ Required)</span>
+                                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                    Date of Birth <span className="text-[10px] sm:text-[11px] font-normal text-slate-400">(18+ Only)</span>
                                                 </label>
                                                 <div className="relative">
-                                                    <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
+                                                    <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
                                                     <input
                                                         type="date"
                                                         value={dob}
                                                         max={maxDobDate}
                                                         disabled={!isEditing}
                                                         onChange={(e) => setDob(e.target.value)}
-                                                        className={`w-full pl-12 pr-5 py-3.5 border rounded-2xl font-bold text-base transition-all shadow-xs ${
+                                                        className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
                                                             !isEditing 
-                                                                ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed' 
-                                                                : 'bg-slate-50 border-slate-200 text-slate-900 focus:outline-none focus:border-orange-500 focus:bg-white'
+                                                                ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
+                                                                : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
                                                         }`}
                                                     />
                                                 </div>
                                             </div>
                                         </div>
+                                    </div>
 
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                                            <div>
-                                                <label className="block text-xs sm:text-sm font-bold text-slate-700 uppercase tracking-wider mb-2.5">
-                                                    Emergency Contact Number (10 Digits)
-                                                </label>
-                                                <div className="relative">
-                                                    <PhoneCall className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-                                                    <input
-                                                        type="tel"
-                                                        value={emergencyContact}
-                                                        maxLength={10}
-                                                        disabled={!isEditing}
-                                                        onChange={(e) => setEmergencyContact(sanitizePhoneInput(e.target.value))}
-                                                        placeholder="10 Digits Number"
-                                                        className={`w-full pl-12 pr-5 py-3.5 border rounded-2xl font-bold text-base transition-all shadow-xs ${
-                                                            !isEditing 
-                                                                ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed' 
-                                                                : 'bg-slate-50 border-slate-200 text-slate-900 focus:outline-none focus:border-orange-500 focus:bg-white'
-                                                        }`}
-                                                    />
+                                    {/* Group 2: Contact Numbers (Strict 10-Digit Inputs) */}
+                                    <div className="space-y-3 sm:space-y-4 pt-1">
+                                        <div className="flex items-center justify-between">
+                                            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                                Phone Contact Numbers
+                                            </h4>
+                                            <span className="text-[10px] sm:text-[11px] font-semibold text-slate-400">
+                                                10 Digits Required
+                                            </span>
+                                        </div>
+
+                                        <div className="p-3.5 sm:p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3.5 sm:space-y-4">
+                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4">
+                                                
+                                                {/* Primary Phone */}
+                                                <div>
+                                                    <div className="flex items-center justify-between mb-1.5 gap-2">
+                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider truncate">
+                                                            Primary Phone <span className="text-rose-500">*</span>
+                                                        </label>
+                                                        {isPhoneVerified ? (
+                                                            <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded shrink-0">
+                                                                <CheckCircle2 size={10} /> Verified
+                                                            </span>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                onClick={handleSendPhoneOtp}
+                                                                disabled={sendingOtp || !phone || phone.length !== 10}
+                                                                className="text-[10px] sm:text-[11px] font-bold text-orange-600 bg-orange-50 border border-orange-200 hover:bg-orange-100 disabled:opacity-50 disabled:cursor-not-allowed px-1.5 py-0.5 rounded transition-colors cursor-pointer flex items-center gap-1 shrink-0"
+                                                                title="Verify primary phone via SMS OTP"
+                                                            >
+                                                                {sendingOtp ? <RefreshCw className="animate-spin" size={10} /> : null}
+                                                                <span>Verify OTP</span>
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                    <div className="relative">
+                                                        <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                                        <input
+                                                            type="tel"
+                                                            value={phone}
+                                                            maxLength={10}
+                                                            disabled={!isEditing}
+                                                            onChange={(e) => {
+                                                                setPhone(sanitizePhoneInput(e.target.value));
+                                                                if (isPhoneVerified) setIsPhoneVerified(false);
+                                                            }}
+                                                            placeholder="10 Digits"
+                                                            className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
+                                                                !isEditing 
+                                                                    ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
+                                                                    : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
+                                                            }`}
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                {/* Secondary Phone */}
+                                                <div>
+                                                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 truncate">
+                                                        Secondary Phone <span className="text-[10px] font-normal text-slate-400">(Optional)</span>
+                                                    </label>
+                                                    <div className="relative">
+                                                        <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                                        <input
+                                                            type="tel"
+                                                            value={secondaryPhone}
+                                                            maxLength={10}
+                                                            disabled={!isEditing}
+                                                            onChange={(e) => setSecondaryPhone(sanitizePhoneInput(e.target.value))}
+                                                            placeholder="10 Digits"
+                                                            className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
+                                                                !isEditing 
+                                                                    ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
+                                                                    : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
+                                                            }`}
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                {/* Tertiary Phone */}
+                                                <div>
+                                                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 truncate">
+                                                        Tertiary Phone <span className="text-[10px] font-normal text-slate-400">(Optional)</span>
+                                                    </label>
+                                                    <div className="relative">
+                                                        <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                                        <input
+                                                            type="tel"
+                                                            value={tertiaryPhone}
+                                                            maxLength={10}
+                                                            disabled={!isEditing}
+                                                            onChange={(e) => setTertiaryPhone(sanitizePhoneInput(e.target.value))}
+                                                            placeholder="10 Digits"
+                                                            className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
+                                                                !isEditing 
+                                                                    ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
+                                                                    : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
+                                                            }`}
+                                                        />
+                                                    </div>
                                                 </div>
                                             </div>
 
+                                            {/* Emergency Contact */}
+                                            <div className="pt-2 border-t border-slate-200">
+                                                <div className="max-w-md">
+                                                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                        Emergency Contact Number <span className="text-[10px] font-normal text-slate-400">(10 Digits)</span>
+                                                    </label>
+                                                    <div className="relative">
+                                                        <PhoneCall className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                                        <input
+                                                            type="tel"
+                                                            value={emergencyContact}
+                                                            maxLength={10}
+                                                            disabled={!isEditing}
+                                                            onChange={(e) => setEmergencyContact(sanitizePhoneInput(e.target.value))}
+                                                            placeholder="10 Digits Emergency Phone"
+                                                            className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
+                                                                !isEditing 
+                                                                    ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
+                                                                    : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
+                                                            }`}
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Group 3: Location & Account Identity */}
+                                    <div className="space-y-3 sm:space-y-4 pt-1">
+                                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                            Location & Account Details
+                                        </h4>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+                                            {/* Address */}
                                             <div>
-                                                <label className="block text-xs sm:text-sm font-bold text-slate-700 uppercase tracking-wider mb-2.5">
-                                                    City / Address Location
+                                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                    City / Residential Address
                                                 </label>
                                                 <div className="relative">
-                                                    <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
+                                                    <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
                                                     <input
                                                         type="text"
                                                         value={address}
                                                         disabled={!isEditing}
                                                         onChange={(e) => setAddress(e.target.value)}
-                                                        placeholder="City, State"
-                                                        className={`w-full pl-12 pr-5 py-3.5 border rounded-2xl font-bold text-base transition-all shadow-xs ${
+                                                        placeholder="City, State, Country"
+                                                        className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
                                                             !isEditing 
-                                                                ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed' 
-                                                                : 'bg-slate-50 border-slate-200 text-slate-900 focus:outline-none focus:border-orange-500 focus:bg-white'
+                                                                ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
+                                                                : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
                                                         }`}
                                                     />
                                                 </div>
                                             </div>
-                                        </div>
 
-                                        <div>
-                                            <label className="block text-xs sm:text-sm font-bold text-slate-700 uppercase tracking-wider mb-2.5">
-                                                Email Address (Primary Login)
-                                            </label>
-                                            <div className="relative">
-                                                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-                                                <input
-                                                    type="email"
-                                                    value={user?.email || ''}
-                                                    disabled
-                                                    className="w-full pl-12 pr-5 py-3.5 bg-slate-100 border border-slate-200 rounded-2xl font-bold text-slate-500 text-base cursor-not-allowed"
-                                                />
+                                            {/* Primary Email */}
+                                            <div>
+                                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                    Primary Login Email <span className="text-[10px] font-normal text-slate-400">(Read-Only)</span>
+                                                </label>
+                                                <div className="relative">
+                                                    <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
+                                                    <input
+                                                        type="email"
+                                                        value={user?.email || ''}
+                                                        disabled
+                                                        className="w-full pl-10 pr-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-semibold text-slate-600 cursor-not-allowed"
+                                                    />
+                                                </div>
+                                                <p className="text-[10px] sm:text-[11px] font-medium text-slate-400 mt-1">
+                                                    Email is permanently linked to your authentication credentials.
+                                                </p>
                                             </div>
-                                            <p className="text-xs font-semibold text-slate-400 mt-2">
-                                                Email is linked to your login credentials and cannot be changed directly.
-                                            </p>
-                                        </div>
-
-                                        {isEditing && (
-                                            <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-100 animate-in fade-in duration-300">
-                                                <button
-                                                    type="button"
-                                                    onClick={handleCancelEdit}
-                                                    disabled={saving}
-                                                    className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-6 py-3.5 rounded-2xl border border-slate-200 transition-all text-base flex items-center gap-2"
-                                                >
-                                                    <X size={18} />
-                                                    <span>Cancel</span>
-                                                </button>
-
-                                                <button
-                                                    type="submit"
-                                                    disabled={saving}
-                                                    className="bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white font-bold px-8 py-3.5 rounded-2xl transition-all shadow-md shadow-orange-500/25 active:scale-95 flex items-center gap-2.5 text-base"
-                                                >
-                                                    {saving ? <RefreshCw className="animate-spin" size={18} /> : <Save size={18} />}
-                                                    <span>Save Profile Details</span>
-                                                </button>
-                                            </div>
-                                        )}
-                                    </form>
-                                </div>
-                            )}
-
-                            {/* SECURITY TAB (WITH AIRTIGHT RE-AUTH & STRENGTH METER) */}
-                            {activeTab === 'security' && (
-                                <div className="bg-white border border-slate-200 rounded-3xl p-8 shadow-sm space-y-8">
-                                    <div className="flex items-center gap-4 pb-5 border-b border-slate-100">
-                                        <div className="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-md">
-                                            <KeyRound size={22} />
-                                        </div>
-                                        <div>
-                                            <h2 className="text-xl font-[1000] text-slate-900">Change Security Password</h2>
-                                            <p className="text-sm font-semibold text-slate-500 mt-0.5">Verify current password strictly and analyze new password strength</p>
                                         </div>
                                     </div>
 
-                                    <form onSubmit={handleUpdatePassword} className="space-y-6">
+                                    {/* Action Buttons in Edit Mode (Full-width on mobile) */}
+                                    {isEditing && (
+                                        <div className="pt-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 border-t border-slate-200">
+                                            <button
+                                                type="button"
+                                                onClick={handleCancelEdit}
+                                                disabled={saving}
+                                                className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold rounded-xl transition-colors text-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                                            >
+                                                <X size={15} />
+                                                <span>Cancel</span>
+                                            </button>
+
+                                            <button
+                                                type="submit"
+                                                disabled={saving}
+                                                className="px-6 py-2.5 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white font-bold rounded-xl transition-colors text-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                            >
+                                                {saving ? <RefreshCw className="animate-spin" size={15} /> : <Save size={15} />}
+                                                <span>Save Profile Details</span>
+                                            </button>
+                                        </div>
+                                    )}
+                                </form>
+                            </div>
+                        )}
+
+                        {/* ============================================================== */}
+                        {/* TAB 2: SECURITY & PASSWORD MANAGEMENT */}
+                        {/* ============================================================== */}
+                        {activeTab === 'security' && (
+                            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-8 shadow-xs space-y-5 sm:space-y-6">
+                                
+                                {/* Card Header */}
+                                <div className="flex items-center gap-3 pb-4 border-b border-slate-200">
+                                    <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                                        <KeyRound size={18} />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                                            Change Account Password
+                                        </h3>
+                                        <p className="text-xs sm:text-sm font-medium text-slate-500">
+                                            Verify your current password and establish a new strong password to secure your admin account.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <form onSubmit={handleUpdatePassword} className="space-y-5 sm:space-y-6 max-w-2xl">
+                                    
+                                    {/* Current Password */}
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                            Current Password <span className="text-rose-500">*</span>
+                                        </label>
+                                        <div className="relative">
+                                            <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
+                                            <input
+                                                type={showCurrentPassword ? "text" : "password"}
+                                                value={currentPassword}
+                                                onChange={(e) => setCurrentPassword(e.target.value)}
+                                                placeholder="Enter current password"
+                                                className="w-full pl-10 pr-10 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:border-orange-500 transition-colors"
+                                                required
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                                                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                                                aria-label={showCurrentPassword ? "Hide password" : "Show password"}
+                                            >
+                                                {showCurrentPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* New Password & Confirm Password Grid */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+                                        
+                                        {/* New Password */}
                                         <div>
-                                            <label className="block text-xs sm:text-sm font-bold text-slate-700 uppercase tracking-wider mb-2.5">
-                                                Current Password <span className="text-red-500">*</span>
+                                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                New Password <span className="text-rose-500">*</span>
                                             </label>
                                             <div className="relative">
-                                                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
+                                                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
                                                 <input
-                                                    type={showCurrentPassword ? "text" : "password"}
-                                                    value={currentPassword}
-                                                    onChange={(e) => setCurrentPassword(e.target.value)}
-                                                    placeholder="Enter your current password"
-                                                    className="w-full pl-12 pr-12 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-900 text-base focus:outline-none focus:border-orange-500 focus:bg-white transition-all shadow-xs"
+                                                    type={showNewPassword ? "text" : "password"}
+                                                    value={newPassword}
+                                                    onChange={(e) => setNewPassword(e.target.value)}
+                                                    placeholder="Min. 8 characters"
+                                                    className="w-full pl-10 pr-10 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:border-orange-500 transition-colors"
                                                     required
                                                 />
                                                 <button
                                                     type="button"
-                                                    onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                                                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                                                    onClick={() => setShowNewPassword(!showNewPassword)}
+                                                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                                                    aria-label={showNewPassword ? "Hide password" : "Show password"}
                                                 >
-                                                    {showCurrentPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                                                    {showNewPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                                                 </button>
                                             </div>
                                         </div>
 
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                                            <div>
-                                                <label className="block text-xs sm:text-sm font-bold text-slate-700 uppercase tracking-wider mb-2.5">
-                                                    New Password <span className="text-red-500">*</span>
-                                                </label>
-                                                <div className="relative">
-                                                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-                                                    <input
-                                                        type={showNewPassword ? "text" : "password"}
-                                                        value={newPassword}
-                                                        onChange={(e) => setNewPassword(e.target.value)}
-                                                        placeholder="At least 8 characters"
-                                                        className="w-full pl-12 pr-12 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-900 text-base focus:outline-none focus:border-orange-500 focus:bg-white transition-all shadow-xs"
-                                                        required
-                                                    />
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setShowNewPassword(!showNewPassword)}
-                                                        className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                                                    >
-                                                        {showNewPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                                                    </button>
-                                                </div>
-                                            </div>
-
-                                            <div>
-                                                <label className="block text-xs sm:text-sm font-bold text-slate-700 uppercase tracking-wider mb-2.5">
-                                                    Confirm New Password <span className="text-red-500">*</span>
-                                                </label>
-                                                <div className="relative">
-                                                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-                                                    <input
-                                                        type={showNewPassword ? "text" : "password"}
-                                                        value={confirmPassword}
-                                                        onChange={(e) => setConfirmPassword(e.target.value)}
-                                                        placeholder="Re-enter new password"
-                                                        className="w-full pl-12 pr-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-900 text-base focus:outline-none focus:border-orange-500 focus:bg-white transition-all shadow-xs"
-                                                        required
-                                                    />
-                                                </div>
-                                                {confirmPassword && newPassword !== confirmPassword && (
-                                                    <p className="text-xs font-bold text-red-500 mt-1.5 flex items-center gap-1">
-                                                        <XCircle size={14} /> Passwords do not match
-                                                    </p>
-                                                )}
+                                        {/* Confirm Password */}
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                Confirm New Password <span className="text-rose-500">*</span>
+                                            </label>
+                                            <div className="relative">
+                                                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
+                                                <input
+                                                    type={showConfirmPassword ? "text" : "password"}
+                                                    value={confirmPassword}
+                                                    onChange={(e) => setConfirmPassword(e.target.value)}
+                                                    placeholder="Re-enter password"
+                                                    className="w-full pl-10 pr-10 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:border-orange-500 transition-colors"
+                                                    required
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                                                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                                                    aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                                                >
+                                                    {showConfirmPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                                                </button>
                                             </div>
                                         </div>
-
-                                        {newPassword && (
-                                            <div className="p-6 bg-slate-50 border border-slate-200 rounded-2xl space-y-4 animate-in fade-in duration-300">
-                                                <div className="flex items-center justify-between">
-                                                    <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                                                        Password Strength Analysis
-                                                    </span>
-                                                    <span className={`text-xs font-black uppercase px-3 py-1 rounded-lg border ${strengthInfo.color}`}>
-                                                        {strengthInfo.label}
-                                                    </span>
-                                                </div>
-
-                                                <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-                                                    <div 
-                                                        className={`h-full transition-all duration-300 ${strengthInfo.barColor}`} 
-                                                        style={{ width: `${strengthInfo.percent}%` }}
-                                                    />
-                                                </div>
-
-                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
-                                                    <div className={`text-xs font-bold flex items-center gap-2 ${criteria.length ? 'text-emerald-700' : 'text-slate-400'}`}>
-                                                        {criteria.length ? <CheckCircle2 size={16} className="text-emerald-600" /> : <XCircle size={16} className="text-slate-400" />}
-                                                        <span>Minimum 8 characters</span>
-                                                    </div>
-
-                                                    <div className={`text-xs font-bold flex items-center gap-2 ${criteria.hasUpper ? 'text-emerald-700' : 'text-slate-400'}`}>
-                                                        {criteria.hasUpper ? <CheckCircle2 size={16} className="text-emerald-600" /> : <XCircle size={16} className="text-slate-400" />}
-                                                        <span>Uppercase letter (A-Z)</span>
-                                                    </div>
-
-                                                    <div className={`text-xs font-bold flex items-center gap-2 ${criteria.hasLower ? 'text-emerald-700' : 'text-slate-400'}`}>
-                                                        {criteria.hasLower ? <CheckCircle2 size={16} className="text-emerald-600" /> : <XCircle size={16} className="text-slate-400" />}
-                                                        <span>Lowercase letter (a-z)</span>
-                                                    </div>
-
-                                                    <div className={`text-xs font-bold flex items-center gap-2 ${criteria.hasNumber ? 'text-emerald-700' : 'text-slate-400'}`}>
-                                                        {criteria.hasNumber ? <CheckCircle2 size={16} className="text-emerald-600" /> : <XCircle size={16} className="text-slate-400" />}
-                                                        <span>At least 1 number (0-9)</span>
-                                                    </div>
-
-                                                    <div className={`text-xs font-bold flex items-center gap-2 ${criteria.hasSpecial ? 'text-emerald-700' : 'text-slate-400'}`}>
-                                                        {criteria.hasSpecial ? <CheckCircle2 size={16} className="text-emerald-600" /> : <XCircle size={16} className="text-slate-400" />}
-                                                        <span>Special character (!@#$)</span>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        )}
-
-                                        <div className="pt-4 flex justify-end">
-                                            <button
-                                                type="submit"
-                                                disabled={savingPassword || (newPassword && score < 3)}
-                                                className="bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold px-8 py-3.5 rounded-2xl transition-all shadow-md shadow-slate-900/10 active:scale-95 flex items-center gap-2.5 text-base"
-                                            >
-                                                {savingPassword ? <RefreshCw className="animate-spin" size={18} /> : <ShieldCheck size={18} />}
-                                                <span>Update Password & Terminate Other Sessions</span>
-                                            </button>
-                                        </div>
-                                    </form>
-                                </div>
-                            )}
-
-                            {/* ACTIVE SESSIONS TAB */}
-                            {activeTab === 'sessions' && (
-                                <div className="bg-white border border-slate-200 rounded-3xl p-8 shadow-sm space-y-6">
-                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
-                                        <div className="flex items-center gap-4">
-                                            <div className="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-md">
-                                                <Laptop size={22} />
-                                            </div>
-                                            <div>
-                                                <h2 className="text-xl font-[1000] text-slate-900">Active Sessions & Logged-In Devices</h2>
-                                                <p className="text-sm font-semibold text-slate-500 mt-0.5">Real-time device tracking, location, and remote session termination</p>
-                                            </div>
-                                        </div>
-
-                                        {sessions.filter(s => !s.is_current_session).length > 0 && (
-                                            <button
-                                                type="button"
-                                                onClick={handleRevokeAllOther}
-                                                className="px-5 py-2.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold rounded-2xl transition-all flex items-center gap-2 text-sm self-start sm:self-auto"
-                                            >
-                                                <ShieldAlert size={16} />
-                                                <span>Logout All Other Devices</span>
-                                            </button>
-                                        )}
                                     </div>
 
-                                    {loadingSessions ? (
-                                        <div className="py-12 text-center">
-                                            <RefreshCw className="animate-spin w-8 h-8 text-orange-500 mx-auto mb-2" />
-                                            <p className="text-sm font-bold text-slate-600">Loading active sessions...</p>
-                                        </div>
-                                    ) : sessions.length === 0 ? (
-                                        <div className="p-10 bg-slate-50 border border-slate-200 rounded-2xl text-center">
-                                            <Laptop className="w-10 h-10 text-slate-400 mx-auto mb-3" />
-                                            <p className="text-base font-bold text-slate-800">No Active Sessions Recorded</p>
-                                            <p className="text-xs sm:text-sm font-semibold text-slate-400 mt-1">Logged-in devices will appear here in real-time.</p>
-                                        </div>
-                                    ) : (
-                                        <div className="space-y-4">
-                                            {sessions.map((session) => {
-                                                const isCurrent = session.is_current_session;
-                                                const isMobileDevice = session.device_type === 'Mobile';
-                                                
-                                                return (
-                                                    <div 
-                                                        key={session.id}
-                                                        className={`p-6 border rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all ${
-                                                            isCurrent 
-                                                                ? 'bg-emerald-50/50 border-emerald-200 shadow-xs' 
-                                                                : 'bg-slate-50 border-slate-200 hover:border-slate-300'
-                                                        }`}
-                                                    >
-                                                        <div className="flex items-start gap-4">
-                                                            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-sm ${
-                                                                isCurrent ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-white'
-                                                            }`}>
-                                                                {isMobileDevice ? <Smartphone size={22} /> : <Laptop size={22} />}
-                                                            </div>
+                                    {/* Mismatch Alert */}
+                                    {confirmPassword && newPassword !== confirmPassword && (
+                                        <p className="text-xs font-bold text-rose-600 flex items-center gap-1.5">
+                                            <XCircle size={14} /> Passwords do not match.
+                                        </p>
+                                    )}
 
-                                                            <div className="space-y-1">
-                                                                <div className="flex items-center gap-3 flex-wrap">
-                                                                    <h3 className="font-extrabold text-slate-900 text-base">
-                                                                        {session.browser || 'Browser'} on {session.os || 'OS'} ({session.device_type || 'Desktop'})
-                                                                    </h3>
+                                    {/* Live Password Strength Meter & Checklist */}
+                                    {newPassword && (
+                                        <div className="p-3.5 sm:p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5 sm:space-y-3">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">
+                                                    Password Strength
+                                                </span>
+                                                <span className={`text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded-md border ${strengthInfo.color}`}>
+                                                    {strengthInfo.label}
+                                                </span>
+                                            </div>
 
-                                                                    {isCurrent ? (
-                                                                        <span className="bg-emerald-600 text-white text-[10px] font-black uppercase px-2.5 py-1 rounded-md tracking-wider">
-                                                                            Current Device
-                                                                        </span>
-                                                                    ) : (
-                                                                        <span className="bg-slate-200 text-slate-700 text-[10px] font-bold uppercase px-2 py-0.5 rounded-md">
-                                                                            Active Session
-                                                                        </span>
-                                                                    )}
-                                                                </div>
+                                            {/* Segmented Strength Bar */}
+                                            <div className="grid grid-cols-3 gap-1.5">
+                                                <div className={`h-1.5 rounded-full transition-colors ${
+                                                    strengthInfo.level >= 1 ? (strengthInfo.level === 1 ? 'bg-rose-500' : strengthInfo.level === 2 ? 'bg-amber-500' : 'bg-emerald-500') : 'bg-slate-200'
+                                                }`} />
+                                                <div className={`h-1.5 rounded-full transition-colors ${
+                                                    strengthInfo.level >= 2 ? (strengthInfo.level === 2 ? 'bg-amber-500' : 'bg-emerald-500') : 'bg-slate-200'
+                                                }`} />
+                                                <div className={`h-1.5 rounded-full transition-colors ${
+                                                    strengthInfo.level >= 3 ? 'bg-emerald-500' : 'bg-slate-200'
+                                                }`} />
+                                            </div>
 
-                                                                <div className="flex items-center gap-4 text-xs font-semibold text-slate-500 flex-wrap pt-1">
-                                                                    <span className="flex items-center gap-1.5 text-slate-700 font-bold">
-                                                                        <Globe size={14} className="text-slate-400" />
-                                                                        {session.location || 'India'}
-                                                                    </span>
+                                            {/* Criteria Checklist */}
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2 pt-1">
+                                                <div className={`text-xs font-semibold flex items-center gap-1.5 ${criteria.length ? 'text-emerald-700' : 'text-slate-400'}`}>
+                                                    {criteria.length ? <CheckCircle2 size={13} className="text-emerald-600 shrink-0" /> : <XCircle size={13} className="text-slate-300 shrink-0" />}
+                                                    <span>Minimum 8 characters</span>
+                                                </div>
 
-                                                                    <span className="text-slate-400">
-                                                                        IP: <code className="bg-slate-200/60 px-1.5 py-0.5 rounded font-mono text-[11px] text-slate-800">{session.ip_address || '127.0.0.1'}</code>
-                                                                    </span>
+                                                <div className={`text-xs font-semibold flex items-center gap-1.5 ${criteria.hasUpper ? 'text-emerald-700' : 'text-slate-400'}`}>
+                                                    {criteria.hasUpper ? <CheckCircle2 size={13} className="text-emerald-600 shrink-0" /> : <XCircle size={13} className="text-slate-300 shrink-0" />}
+                                                    <span>Uppercase letter (A-Z)</span>
+                                                </div>
 
-                                                                    <span className="flex items-center gap-1 text-slate-400">
-                                                                        <Clock size={14} />
-                                                                        {session.last_active_at ? new Date(session.last_active_at).toLocaleString() : 'Recently'}
-                                                                    </span>
-                                                                </div>
-                                                            </div>
-                                                        </div>
+                                                <div className={`text-xs font-semibold flex items-center gap-1.5 ${criteria.hasLower ? 'text-emerald-700' : 'text-slate-400'}`}>
+                                                    {criteria.hasLower ? <CheckCircle2 size={13} className="text-emerald-600 shrink-0" /> : <XCircle size={13} className="text-slate-300 shrink-0" />}
+                                                    <span>Lowercase letter (a-z)</span>
+                                                </div>
 
-                                                        <div className="self-end sm:self-center shrink-0">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleRevokeSession(session.id, isCurrent)}
-                                                                disabled={revokingId === session.id}
-                                                                className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
-                                                                    isCurrent
-                                                                        ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
-                                                                        : 'bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 shadow-xs'
-                                                                }`}
-                                                            >
-                                                                {revokingId === session.id ? (
-                                                                    <RefreshCw className="animate-spin" size={14} />
-                                                                ) : (
-                                                                    <LogOut size={14} />
-                                                                )}
-                                                                <span>{isCurrent ? 'Logout Current' : 'Logout Device'}</span>
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                );
-                                            })}
+                                                <div className={`text-xs font-semibold flex items-center gap-1.5 ${criteria.hasNumber ? 'text-emerald-700' : 'text-slate-400'}`}>
+                                                    {criteria.hasNumber ? <CheckCircle2 size={13} className="text-emerald-600 shrink-0" /> : <XCircle size={13} className="text-slate-300 shrink-0" />}
+                                                    <span>Number (0-9)</span>
+                                                </div>
+
+                                                <div className={`text-xs font-semibold flex items-center gap-1.5 ${criteria.hasSpecial ? 'text-emerald-700' : 'text-slate-400'}`}>
+                                                    {criteria.hasSpecial ? <CheckCircle2 size={13} className="text-emerald-600 shrink-0" /> : <XCircle size={13} className="text-slate-300 shrink-0" />}
+                                                    <span>Special character (!@#$%^&*)</span>
+                                                </div>
+                                            </div>
                                         </div>
                                     )}
-                                </div>
-                            )}
 
-                            {/* HOSTELS TAB WITH LOGO DISPLAY & ADDRESS DETAILS */}
-                            {activeTab === 'hostels' && (
-                                <div className="bg-white border border-slate-200 rounded-3xl p-8 shadow-sm space-y-6">
-                                    <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                                        <div className="flex items-center gap-4">
-                                            <div className="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-md">
-                                                <Building size={22} />
-                                            </div>
-                                            <div>
-                                                <h2 className="text-xl font-[1000] text-slate-900">Assigned Properties</h2>
-                                                <p className="text-sm font-semibold text-slate-500 mt-0.5">Hostel properties, logos, and addresses managed by your account</p>
-                                            </div>
-                                        </div>
-                                        <span className="bg-slate-900 text-white text-sm font-extrabold px-4 py-1.5 rounded-xl">
-                                            {detailedHostels?.length || 0} Total
+                                    {/* Security Note */}
+                                    <div className="flex items-start gap-2.5 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-600">
+                                        <ShieldCheck size={15} className="text-slate-500 shrink-0 mt-0.5" />
+                                        <span>
+                                            Updating your password will automatically terminate all other logged-in device sessions.
                                         </span>
                                     </div>
 
-                                    {detailedHostels && detailedHostels.length > 0 ? (
-                                        <div className="space-y-4">
-                                            {detailedHostels.map((h, i) => (
+                                    {/* Submit Button (Full-width on mobile) */}
+                                    <div className="pt-1">
+                                        <button
+                                            type="submit"
+                                            disabled={savingPassword || (newPassword && score < 3)}
+                                            className="w-full sm:w-auto px-6 py-2.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                                        >
+                                            {savingPassword ? <RefreshCw className="animate-spin" size={15} /> : <ShieldCheck size={15} />}
+                                            <span>Update Password & Secure Sessions</span>
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        )}
+
+                        {/* ============================================================== */}
+                        {/* TAB 3: ACTIVE SESSIONS & LOGGED-IN DEVICES */}
+                        {/* ============================================================== */}
+                        {activeTab === 'sessions' && (
+                            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-8 shadow-xs space-y-5 sm:space-y-6">
+                                
+                                {/* Card Header */}
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                                            <Laptop size={18} />
+                                        </div>
+                                        <div>
+                                            <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                                                Active Devices & Sessions
+                                            </h3>
+                                            <p className="text-xs sm:text-sm font-medium text-slate-500">
+                                                Monitor active logins in real time and revoke sessions remotely if needed.
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {sessions.filter(s => !s.is_current_session).length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={handleRevokeAllOther}
+                                            className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 self-stretch sm:self-auto cursor-pointer"
+                                        >
+                                            <ShieldAlert size={14} />
+                                            <span>Logout All Other Devices</span>
+                                        </button>
+                                    )}
+                                </div>
+
+                                {/* Sessions List */}
+                                {loadingSessions ? (
+                                    <div className="py-10 text-center">
+                                        <RefreshCw className="animate-spin w-6 h-6 text-orange-500 mx-auto mb-2" />
+                                        <p className="text-xs sm:text-sm font-semibold text-slate-600">Loading active sessions...</p>
+                                    </div>
+                                ) : sessions.length === 0 ? (
+                                    <div className="p-6 sm:p-8 bg-slate-50 border border-slate-200 rounded-xl text-center">
+                                        <Laptop className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                                        <p className="text-sm font-bold text-slate-800">No Active Sessions Recorded</p>
+                                        <p className="text-xs text-slate-400 mt-0.5">Logged-in devices will appear here automatically.</p>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-3">
+                                        {sessions.map((session) => {
+                                            const isCurrent = session.is_current_session;
+                                            const isMobileDevice = session.device_type === 'Mobile';
+                                            const isTabletDevice = session.device_type === 'Tablet';
+
+                                            return (
                                                 <div 
-                                                    key={h.id || i}
-                                                    className="p-5 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between hover:border-slate-300 transition-all shadow-xs gap-4"
+                                                    key={session.id}
+                                                    className={`p-3.5 sm:p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 transition-colors ${
+                                                        isCurrent 
+                                                            ? 'bg-emerald-50/40 border-emerald-200' 
+                                                            : 'bg-slate-50 border-slate-200 hover:border-slate-300'
+                                                    }`}
                                                 >
-                                                    <div className="flex items-center gap-4">
-                                                        {/* HOSTEL LOGO DISPLAY */}
-                                                        <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
-                                                            {h.logo_url ? (
-                                                                <img 
-                                                                    src={h.logo_url} 
-                                                                    alt={h.name || 'Hostel Logo'} 
-                                                                    className="w-full h-full object-contain p-1"
-                                                                />
-                                                            ) : (
-                                                                <Building className="w-6 h-6 text-slate-400" />
-                                                            )}
+                                                    <div className="flex items-start gap-3 min-w-0">
+                                                        <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                                                            isCurrent ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-white'
+                                                        }`}>
+                                                            {isMobileDevice ? <Smartphone size={16} /> : isTabletDevice ? <Tablet size={16} /> : <Laptop size={16} />}
                                                         </div>
 
-                                                        <div>
-                                                            <h3 className="font-extrabold text-slate-900 text-base">
-                                                                {h.name || h.hostel_name || 'Hostel Property'}
-                                                            </h3>
-                                                            <p className="text-xs sm:text-sm font-semibold text-slate-500 mt-0.5 flex items-center gap-1.5">
-                                                                <MapPin size={14} className="text-slate-400 shrink-0" />
-                                                                <span>{h.address || h.location || 'Address not provided'}</span>
-                                                            </p>
+                                                        <div className="space-y-0.5 min-w-0 flex-1">
+                                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                                <h4 className="font-bold text-slate-900 text-xs sm:text-sm truncate">
+                                                                    {session.browser || 'Browser'} on {session.os || 'OS'}
+                                                                </h4>
+                                                                {isCurrent ? (
+                                                                    <span className="bg-emerald-600 text-white text-[9px] sm:text-[10px] font-extrabold uppercase px-1.5 py-0.2 rounded">
+                                                                        Current Device
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="bg-slate-200 text-slate-700 text-[9px] sm:text-[10px] font-bold uppercase px-1.5 py-0.2 rounded">
+                                                                        Active
+                                                                    </span>
+                                                                )}
+                                                            </div>
+
+                                                            <div className="flex items-center gap-2 sm:gap-3 text-[11px] font-medium text-slate-500 flex-wrap">
+                                                                <span className="flex items-center gap-1 text-slate-700 font-semibold">
+                                                                    <Globe size={12} className="text-slate-400" />
+                                                                    {session.location || 'India'}
+                                                                </span>
+                                                                <span>
+                                                                    IP: <code className="bg-slate-200/60 px-1 py-0.2 rounded font-mono text-[10px] text-slate-800">{session.ip_address || '127.0.0.1'}</code>
+                                                                </span>
+                                                                <span className="flex items-center gap-1 text-slate-400">
+                                                                    <Clock size={12} />
+                                                                    {session.last_active_at ? new Date(session.last_active_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}
+                                                                </span>
+                                                            </div>
                                                         </div>
                                                     </div>
 
-                                                    <span className="bg-emerald-100 text-emerald-800 text-xs font-black uppercase px-3 py-1.5 rounded-lg shrink-0">
-                                                        Active
-                                                    </span>
+                                                    <div className="self-end sm:self-center shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleRevokeSession(session.id, isCurrent)}
+                                                            disabled={revokingId === session.id}
+                                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer ${
+                                                                isCurrent
+                                                                    ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                                                                    : 'bg-white border border-rose-200 text-rose-600 hover:bg-rose-50'
+                                                            }`}
+                                                        >
+                                                            {revokingId === session.id ? (
+                                                                <RefreshCw className="animate-spin" size={12} />
+                                                            ) : (
+                                                                <LogOut size={12} />
+                                                            )}
+                                                            <span>{isCurrent ? 'Logout Current' : 'Terminate'}</span>
+                                                        </button>
+                                                    </div>
                                                 </div>
-                                            ))}
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* ============================================================== */}
+                        {/* TAB 4: ASSIGNED HOSTEL PROPERTIES */}
+                        {/* ============================================================== */}
+                        {activeTab === 'hostels' && (
+                            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-8 shadow-xs space-y-5 sm:space-y-6">
+                                
+                                {/* Card Header */}
+                                <div className="flex items-center justify-between pb-4 border-b border-slate-200">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                                            <Building size={18} />
                                         </div>
-                                    ) : (
-                                        <div className="p-10 bg-slate-50 border border-slate-200 rounded-2xl text-center">
-                                            <Building className="w-10 h-10 text-slate-400 mx-auto mb-3" />
-                                            <p className="text-base font-bold text-slate-800">No Hostels Assigned</p>
-                                            <p className="text-xs sm:text-sm font-semibold text-slate-400 mt-1">Properties assigned to your account will appear here.</p>
+                                        <div>
+                                            <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                                                Assigned Properties
+                                            </h3>
+                                            <p className="text-xs sm:text-sm font-medium text-slate-500">
+                                                Hostel branches and properties assigned under your administrator account.
+                                            </p>
                                         </div>
-                                    )}
+                                    </div>
+                                    <span className="bg-slate-900 text-white text-xs font-extrabold px-2.5 py-1 rounded-lg">
+                                        {detailedHostels?.length || 0} Total
+                                    </span>
                                 </div>
-                            )}
 
-                            {/* SUBSCRIPTION TAB */}
-                            {activeTab === 'subscription' && (
-                                <SubscriptionTab detailedHostels={detailedHostels} />
-                            )}
+                                {detailedHostels && detailedHostels.length > 0 ? (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+                                        {detailedHostels.map((h, i) => (
+                                            <div 
+                                                key={h.id || i}
+                                                className="p-3.5 sm:p-4 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between hover:border-slate-300 transition-colors gap-3"
+                                            >
+                                                <div className="flex items-center gap-3 min-w-0">
+                                                    {/* Hostel Logo Display */}
+                                                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-white border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
+                                                        {h.logo_url ? (
+                                                            <img 
+                                                                src={h.logo_url} 
+                                                                alt={h.name || 'Hostel Logo'} 
+                                                                className="w-full h-full object-contain p-0.5"
+                                                            />
+                                                        ) : (
+                                                            <Building className="w-5 h-5 text-slate-400" />
+                                                        )}
+                                                    </div>
 
-                        </div>
+                                                    <div className="min-w-0">
+                                                        <h4 className="font-bold text-slate-900 text-xs sm:text-sm truncate">
+                                                            {h.name || h.hostel_name || 'Hostel Property'}
+                                                        </h4>
+                                                        <p className="text-[11px] sm:text-xs font-medium text-slate-500 truncate flex items-center gap-1 mt-0.5">
+                                                            <MapPin size={12} className="text-slate-400 shrink-0" />
+                                                            <span className="truncate">{h.address || h.location || 'Address not specified'}</span>
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <span className="bg-emerald-100 text-emerald-800 text-[10px] sm:text-[11px] font-extrabold uppercase px-2 py-0.5 rounded shrink-0">
+                                                    Active
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="p-6 sm:p-8 bg-slate-50 border border-slate-200 rounded-xl text-center">
+                                        <Building className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                                        <p className="text-sm font-bold text-slate-800">No Hostels Assigned</p>
+                                        <p className="text-xs text-slate-400 mt-0.5">Properties linked to your account will be listed here.</p>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* ============================================================== */}
+                        {/* TAB 5: SUBSCRIPTION & BILLING */}
+                        {/* ============================================================== */}
+                        {activeTab === 'subscription' && (
+                            <SubscriptionTab detailedHostels={detailedHostels} />
+                        )}
+
                     </div>
-            </main>
+                </main>
             </div>
 
             {/* Toast Notification */}
@@ -1522,8 +1656,6 @@ export default function AdminProfile() {
                 error={otpError}
                 title="Verify Primary Mobile Number"
             />
-
         </div>
     );
 }
-

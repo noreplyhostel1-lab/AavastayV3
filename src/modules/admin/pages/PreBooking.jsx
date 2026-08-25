@@ -9,12 +9,17 @@ import Pagination from '../../../components/Pagination';
 import Toast from '../components/Toast';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { usePreBooking } from '../hooks/usePreBooking';
+import { useSubscription } from '@/context/SubscriptionContext';
 
 export default function PreBooking() {
     const navigate = useNavigate();
 
     // Centralized context
     const { userName, hostels, logout } = useAdminAuth();
+    const { isHostelManaged } = useSubscription();
+
+    // Paid module: only hostels with a paid+active plan are manageable.
+    const managedHostels = hostels?.filter((h) => isHostelManaged(h.id)) || [];
 
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
@@ -123,7 +128,7 @@ export default function PreBooking() {
                                                             className="w-full bg-slate-50 border border-slate-200 rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 appearance-none transition-all"
                                                         >
                                                             <option value="">Choose Hostel...</option>
-                                                            {hostels.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
+                                                            {managedHostels.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
                                                         </select>
                                                     </div>
                                                 </div>

@@ -3,10 +3,17 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, X, User, Phone, MapPin, Calendar, FileText, CheckCircle, Home, Loader2 } from 'lucide-react';
 import { supabase } from '@/services/supabase';
+import { useSubscription } from '@/context/SubscriptionContext';
 
 export default function AddEnquiryModal({ isOpen, onClose, onSave, hostels = [] }) {
+  const { paidHostelIds } = useSubscription();
+
+  // Only paid (Vistaar/Vikas) hostels may receive enquiries. Free (Uday) hostels
+  // are hidden from the Add Enquiry dropdown until upgraded.
+  const eligibleHostels = (hostels || []).filter((h) => paidHostelIds.includes(h.id));
+
   const [formData, setFormData] = useState({
-    hostelId: hostels.length === 1 ? hostels[0].id : '',
+    hostelId: eligibleHostels.length === 1 ? eligibleHostels[0].id : '',
     name: '',
     mobile: '',
     source: 'Walk-in',
@@ -48,7 +55,7 @@ export default function AddEnquiryModal({ isOpen, onClose, onSave, hostels = [] 
       onClose();
       // Reset form
       setFormData({
-        hostelId: hostels.length === 1 ? hostels[0].id : '',
+        hostelId: eligibleHostels.length === 1 ? eligibleHostels[0].id : '',
         name: '',
         mobile: '',
         source: 'Walk-in',
@@ -154,22 +161,22 @@ export default function AddEnquiryModal({ isOpen, onClose, onSave, hostels = [] 
                 </div>
 
                 {/* Hostel Selection (Only if multiple hostels are provided) */}
-                {hostels.length > 0 && (
+                {eligibleHostels.length > 0 && (
                   <div>
                     <label className="block text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-2">
-                      Select Property {hostels.length > 1 && <span className="text-rose-500">*</span>}
+                      Select Property {eligibleHostels.length > 1 && <span className="text-rose-500">*</span>}
                     </label>
                     <div className="relative">
                       <Home className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500 w-5 h-5 pointer-events-none" />
                       <select
                         name="hostelId"
-                        required={hostels.length > 1}
+                        required={eligibleHostels.length > 1}
                         value={formData.hostelId}
                         onChange={handleChange}
                         className="w-full pl-12 pr-4 py-3.5 bg-slate-50 dark:bg-[#18181b] border-2 border-slate-200 dark:border-[#27272a] text-slate-900 dark:text-zinc-100 rounded-xl focus:bg-white dark:focus:bg-[#18181b] focus:border-orange-500 outline-none font-semibold text-sm appearance-none cursor-pointer"
                       >
                         <option value="" disabled className="bg-white dark:bg-[#18181b] text-slate-400 dark:text-zinc-500">-- Select Property --</option>
-                        {hostels.map(h => (
+                        {eligibleHostels.map(h => (
                           <option key={h.id} value={h.id} className="bg-white dark:bg-[#18181b] text-slate-900 dark:text-zinc-100">{h.name}</option>
                         ))}
                       </select>

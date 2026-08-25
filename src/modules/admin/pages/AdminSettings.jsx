@@ -8,6 +8,7 @@ import { Settings, IndianRupee, Loader2, Save, QrCode, ShieldAlert, Key, Refresh
 import Toast from '../components/Toast';
 import ConfirmationModal from '../../../components/ConfirmationModal';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
+import { useSubscription } from '../../../context/SubscriptionContext';
 import { supabase } from '../../../services/supabase';
 
 import BrandingSettingsCard from '../components/settings/BrandingSettingsCard';
@@ -23,6 +24,7 @@ export default function AdminSettings() {
 
     const adminAuthContext = useAdminAuth();
     const { userName, logout, hostels } = adminAuthContext;
+    const { paidHostelIds } = useSubscription();
 
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
@@ -219,6 +221,11 @@ export default function AdminSettings() {
         logout();
     };
 
+    // Filter logic: Only show VISTAAR plan (paid) hostels for advanced settings
+    const vistaarHostels = hostels?.filter(h => paidHostelIds.includes(h.id)) || [];
+    const vistaarPaymentSettings = paymentSettings?.filter(p => paidHostelIds.includes(p.hostel_id)) || [];
+    const vistaarWardenSetups = wardenSetups?.filter(w => paidHostelIds.includes(w.hostel_id)) || [];
+
     return (
         <div className="min-h-screen bg-slate-50 flex font-body">
             <AdminSidebar
@@ -263,8 +270,9 @@ export default function AdminSettings() {
                             handleSaveLogo={handleSaveLogo}
                         />
 
-                                                <SignatureUploadCard
-                                hostels={hostels}
+                        {vistaarHostels.length > 0 && (
+                            <SignatureUploadCard
+                                hostels={vistaarHostels}
                                 selectedSignatureHostel={selectedSignatureHostel}
                                 setSelectedSignatureHostel={setSelectedSignatureHostel}
                                 existingSignatureUrl={existingSignatureUrl}
@@ -276,62 +284,71 @@ export default function AdminSettings() {
                                 signatureUploadFile={signatureUploadFile}
                                 handleSaveSignature={handleSaveSignature}
                             />
+                        )}
 
-                        <FinancialControlsCard 
-                                paymentSettings={paymentSettings}
+                        {vistaarPaymentSettings.length > 0 && (
+                            <FinancialControlsCard 
+                                paymentSettings={vistaarPaymentSettings}
                                 loadingPayments={loadingPayments}
                                 savingPayment={savingPayment}
                                 handlePaymentClick={handlePaymentClick}
                             />
+                        )}
 
-                        <RentAgreementCard
-                                hostels={hostels}
+                        {vistaarHostels.length > 0 && (
+                            <RentAgreementCard
+                                hostels={vistaarHostels}
                                 agreementSettings={agreementSettings}
                                 loadingAgreements={loadingAgreements}
                                 savingAgreement={savingAgreement}
                                 handleAgreementToggle={handleAgreementToggle}
                             />
+                        )}
 
-                        <WardenPaymentAccessCard 
-                                wardenSetups={wardenSetups}
+                        {vistaarWardenSetups.length > 0 && (
+                            <WardenPaymentAccessCard 
+                                wardenSetups={vistaarWardenSetups}
                                 loadingWardens={loadingWardens}
                                 savingWarden={savingWarden}
                                 handleWardenClick={handleWardenClick}
                             />
+                        )}
 
-                        <AutomatedLateFeesCard 
-                            isGlobalLateFeeEnabled={isGlobalLateFeeEnabled}
-                            setIsGlobalLateFeeEnabled={setIsGlobalLateFeeEnabled}
-                            lateFeeAmount={lateFeeAmount}
-                            setLateFeeAmount={setLateFeeAmount}
-                            gracePeriodDays={gracePeriodDays}
-                            setGracePeriodDays={setGracePeriodDays}
-                            isSavingLateFee={isSavingLateFee}
-                            saveGlobalLateFeePolicy={saveGlobalLateFeePolicy}
-                            paymentSettings={paymentSettings}
-                            setCustomLateFeeModal={setCustomLateFeeModal}
-                        />
+                        {vistaarPaymentSettings.length > 0 && (
+                            <AutomatedLateFeesCard 
+                                isGlobalLateFeeEnabled={isGlobalLateFeeEnabled}
+                                setIsGlobalLateFeeEnabled={setIsGlobalLateFeeEnabled}
+                                lateFeeAmount={lateFeeAmount}
+                                setLateFeeAmount={setLateFeeAmount}
+                                gracePeriodDays={gracePeriodDays}
+                                setGracePeriodDays={setGracePeriodDays}
+                                isSavingLateFee={isSavingLateFee}
+                                saveGlobalLateFeePolicy={saveGlobalLateFeePolicy}
+                                paymentSettings={vistaarPaymentSettings}
+                                setCustomLateFeeModal={setCustomLateFeeModal}
+                            />
+                        )}
 
                         {/* QR Check-In Settings Card */}
-                        <motion.div
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            className="bg-white rounded-[24px] border border-slate-200 shadow-sm overflow-hidden mt-8"
-                        >
-                            <div className="p-6 md:p-8">
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3 mb-6">
-                                    <h3 className="text-sm font-bold text-slate-900 uppercase tracking-widest flex items-center gap-2">
-                                        <QrCode size={18} className="text-orange-600" />
-                                        QR Check-In Settings
-                                    </h3>
-                                </div>
-                                
-                                <div className="space-y-6">
-                                    <p className="text-sm text-slate-500 max-w-3xl leading-relaxed">
-                                        Configure QR-based student check-in/check-out for each property. Enable automated tracking to improve security.
-                                    </p>
+                        {vistaarHostels.length > 0 && (
+                            <motion.div
+                                initial={{ opacity: 0, y: 10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                className="bg-white rounded-[24px] border border-slate-200 shadow-sm overflow-hidden mt-8"
+                            >
+                                <div className="p-6 md:p-8">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3 mb-6">
+                                        <h3 className="text-sm font-bold text-slate-900 uppercase tracking-widest flex items-center gap-2">
+                                            <QrCode size={18} className="text-orange-600" />
+                                            QR Check-In Settings
+                                        </h3>
+                                    </div>
+                                    
+                                    <div className="space-y-6">
+                                        <p className="text-sm text-slate-500 max-w-3xl leading-relaxed">
+                                            Configure QR-based student check-in/check-out for each property. Enable automated tracking to improve security.
+                                        </p>
 
-                                    {hostels?.length > 0 && (
                                         <div className="max-w-md">
                                             <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Select Property</label>
                                             <select
@@ -340,203 +357,203 @@ export default function AdminSettings() {
                                                 onChange={(e) => setSelectedQrHostelId(e.target.value)}
                                             >
                                                 <option value="" disabled>Select a hostel...</option>
-                                                {hostels.map((h) => (
+                                                {vistaarHostels.map((h) => (
                                                     <option key={h.id} value={h.id}>{h.name}</option>
                                                 ))}
                                             </select>
                                         </div>
-                                    )}
 
-                                    {qrConfig ? (
-                                        <div className="space-y-6 max-w-3xl">
-                                            {/* Status + Access Code */}
-                                            <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col gap-4">
-                                                <div className="flex items-center justify-between">
-                                                    <div className="flex items-center gap-2">
-                                                        <span className={`h-2.5 w-2.5 rounded-full ${qrConfig.is_active ? 'bg-green-500' : 'bg-red-500'}`}></span>
-                                                        <span className="text-sm font-bold text-slate-900">{qrConfig.is_active ? 'System Active' : 'System Terminated'}</span>
+                                        {qrConfig ? (
+                                            <div className="space-y-6 max-w-3xl">
+                                                {/* Status + Access Code */}
+                                                <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col gap-4">
+                                                    <div className="flex items-center justify-between">
+                                                        <div className="flex items-center gap-2">
+                                                            <span className={`h-2.5 w-2.5 rounded-full ${qrConfig.is_active ? 'bg-green-500' : 'bg-red-500'}`}></span>
+                                                            <span className="text-sm font-bold text-slate-900">{qrConfig.is_active ? 'System Active' : 'System Terminated'}</span>
+                                                        </div>
                                                     </div>
-                                                </div>
 
-                                                {/* Access Code Display */}
-                                                <div className="flex items-center justify-between p-4 bg-white rounded-xl border border-slate-200">
-                                                    <div>
-                                                        <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider mb-1">Access Code</p>
-                                                        <span className="font-mono text-xl font-bold tracking-[0.3em] text-slate-900">
-                                                            {qrConfig.access_code}
-                                                        </span>
-                                                    </div>
-                                                    <button
-                                                        onClick={handleRotateCode}
-                                                        disabled={qrRotating}
-                                                        className="flex items-center gap-2 bg-orange-50 hover:bg-orange-100 text-orange-600 px-4 py-2 rounded-xl text-sm font-bold transition-all"
-                                                        title="Permanently retire this code and generate a new one"
-                                                    >
-                                                        <RefreshCcw size={16} className={qrRotating ? 'animate-spin' : ''} />
-                                                        {qrRotating ? 'Rotating...' : 'Rotate Code'}
-                                                    </button>
-                                                </div>
-                                                <p className="text-xs text-slate-500 font-medium">
-                                                    Rotating generates a new code server-side. The old code is permanently retired.
-                                                </p>
-                                            </div>
-
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                                {/* Interval */}
-                                                <div>
-                                                    <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">
-                                                        Refresh Interval (seconds)
-                                                    </label>
-                                                    <input
-                                                        type="number"
-                                                        min="5"
-                                                        className="w-full bg-white border border-slate-200 rounded-xl py-2.5 px-4 text-slate-900 font-bold focus:outline-none focus:border-orange-500 transition-all"
-                                                        value={qrInterval}
-                                                        onChange={(e) => setQrInterval(e.target.value)}
-                                                    />
-                                                    <p className="text-xs text-slate-500 mt-2 font-medium">How often the QR code refreshes. Minimum 5s.</p>
-                                                </div>
-
-                                                {/* Closing Time */}
-                                                <div>
-                                                    <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">
-                                                        Hostel Closing Time
-                                                    </label>
-                                                    <input
-                                                        type="time"
-                                                        className="w-full bg-white border border-slate-200 rounded-xl py-2.5 px-4 text-slate-900 font-bold focus:outline-none focus:border-orange-500 transition-all"
-                                                        value={qrClosingTime}
-                                                        onChange={(e) => setQrClosingTime(e.target.value)}
-                                                    />
-                                                    <p className="text-xs text-slate-500 mt-2 font-medium">Students not checked in by this time are marked absent.</p>
-                                                </div>
-                                            </div>
-
-                                            {/* Hardware Device (Bonrix) Section */}
-                                            <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50 space-y-4">
-                                                <div>
-                                                    <h4 className="text-xs font-bold text-slate-900 uppercase tracking-widest mb-1">Hardware Display (Bonrix)</h4>
-                                                    <p className="text-xs text-slate-500 font-medium">Link a physical Bonrix QR display by entering its 12-character MAC address.</p>
-                                                </div>
-
-                                                {qrConfig?.bonrix_device_mac ? (
-                                                    <div className="flex items-center justify-between p-4 bg-emerald-50 rounded-xl border border-emerald-200">
+                                                    {/* Access Code Display */}
+                                                    <div className="flex items-center justify-between p-4 bg-white rounded-xl border border-slate-200">
                                                         <div>
-                                                            <p className="text-[10px] uppercase font-bold text-emerald-600 tracking-wider">Linked Device</p>
-                                                            <p className="font-mono text-lg font-bold text-emerald-800 tracking-[0.15em]">{qrConfig.bonrix_device_mac}</p>
+                                                            <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider mb-1">Access Code</p>
+                                                            <span className="font-mono text-xl font-bold tracking-[0.3em] text-slate-900">
+                                                                {qrConfig.access_code}
+                                                            </span>
                                                         </div>
                                                         <button
-                                                            onClick={handleUnlinkBonrix}
-                                                            disabled={savingMac}
-                                                            className="text-xs font-bold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-4 py-2 rounded-xl transition-colors border border-red-200"
+                                                            onClick={handleRotateCode}
+                                                            disabled={qrRotating}
+                                                            className="flex items-center gap-2 bg-orange-50 hover:bg-orange-100 text-orange-600 px-4 py-2 rounded-xl text-sm font-bold transition-all"
+                                                            title="Permanently retire this code and generate a new one"
                                                         >
-                                                            {savingMac ? 'Unlinking...' : 'Unlink Device'}
+                                                            <RefreshCcw size={16} className={qrRotating ? 'animate-spin' : ''} />
+                                                            {qrRotating ? 'Rotating...' : 'Rotate Code'}
                                                         </button>
                                                     </div>
-                                                ) : null}
-
-                                                <div className="flex gap-3">
-                                                    <input
-                                                        type="text"
-                                                        maxLength={17}
-                                                        value={bonrixMac}
-                                                        onChange={(e) => setBonrixMac(e.target.value.toUpperCase().replace(/[^A-F0-9]/g, ''))}
-                                                        placeholder="e.g. 744DBD460F24"
-                                                        className="flex-1 bg-white border border-slate-200 rounded-xl py-2.5 px-4 text-slate-900 font-mono font-bold tracking-wider focus:outline-none focus:border-orange-500 transition-all uppercase placeholder:text-slate-300 placeholder:tracking-normal placeholder:font-sans"
-                                                    />
-                                                    <button
-                                                        onClick={handleSaveBonrixMac}
-                                                        disabled={savingMac || !bonrixMac.trim()}
-                                                        className="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-colors disabled:opacity-50 flex items-center gap-2 whitespace-nowrap"
-                                                    >
-                                                        {savingMac ? <Loader2 size={16} className="animate-spin" /> : null}
-                                                        {savingMac ? 'Saving...' : 'Link Device'}
-                                                    </button>
+                                                    <p className="text-xs text-slate-500 font-medium">
+                                                        Rotating generates a new code server-side. The old code is permanently retired.
+                                                    </p>
                                                 </div>
-                                            </div>
 
-                                            <div className="flex items-center gap-3 pt-2">
-                                                <button
-                                                    onClick={handleSaveQrSettings}
-                                                    disabled={qrSaving}
-                                                    className="bg-slate-900 hover:bg-slate-800 text-white px-6 py-2.5 rounded-xl text-sm font-bold transition-colors flex items-center gap-2"
-                                                >
-                                                    {qrSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                                                    Save Settings
-                                                </button>
-                                                {qrConfig.is_active && (
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                                    {/* Interval */}
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">
+                                                            Refresh Interval (seconds)
+                                                        </label>
+                                                        <input
+                                                            type="number"
+                                                            min="5"
+                                                            className="w-full bg-white border border-slate-200 rounded-xl py-2.5 px-4 text-slate-900 font-bold focus:outline-none focus:border-orange-500 transition-all"
+                                                            value={qrInterval}
+                                                            onChange={(e) => setQrInterval(e.target.value)}
+                                                        />
+                                                        <p className="text-xs text-slate-500 mt-2 font-medium">How often the QR code refreshes. Minimum 5s.</p>
+                                                    </div>
+
+                                                    {/* Closing Time */}
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">
+                                                            Hostel Closing Time
+                                                        </label>
+                                                        <input
+                                                            type="time"
+                                                            className="w-full bg-white border border-slate-200 rounded-xl py-2.5 px-4 text-slate-900 font-bold focus:outline-none focus:border-orange-500 transition-all"
+                                                            value={qrClosingTime}
+                                                            onChange={(e) => setQrClosingTime(e.target.value)}
+                                                        />
+                                                        <p className="text-xs text-slate-500 mt-2 font-medium">Students not checked in by this time are marked absent.</p>
+                                                    </div>
+                                                </div>
+
+                                                {/* Hardware Device (Bonrix) Section */}
+                                                <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50 space-y-4">
+                                                    <div>
+                                                        <h4 className="text-xs font-bold text-slate-900 uppercase tracking-widest mb-1">Hardware Display (Bonrix)</h4>
+                                                        <p className="text-xs text-slate-500 font-medium">Link a physical Bonrix QR display by entering its 12-character MAC address.</p>
+                                                    </div>
+
+                                                    {qrConfig?.bonrix_device_mac ? (
+                                                        <div className="flex items-center justify-between p-4 bg-emerald-50 rounded-xl border border-emerald-200">
+                                                            <div>
+                                                                <p className="text-[10px] uppercase font-bold text-emerald-600 tracking-wider">Linked Device</p>
+                                                                <p className="font-mono text-lg font-bold text-emerald-800 tracking-[0.15em]">{qrConfig.bonrix_device_mac}</p>
+                                                            </div>
+                                                            <button
+                                                                onClick={handleUnlinkBonrix}
+                                                                disabled={savingMac}
+                                                                className="text-xs font-bold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-4 py-2 rounded-xl transition-colors border border-red-200"
+                                                            >
+                                                                {savingMac ? 'Unlinking...' : 'Unlink Device'}
+                                                            </button>
+                                                        </div>
+                                                    ) : null}
+
+                                                    <div className="flex gap-3">
+                                                        <input
+                                                            type="text"
+                                                            maxLength={17}
+                                                            value={bonrixMac}
+                                                            onChange={(e) => setBonrixMac(e.target.value.toUpperCase().replace(/[^A-F0-9]/g, ''))}
+                                                            placeholder="e.g. 744DBD460F24"
+                                                            className="flex-1 bg-white border border-slate-200 rounded-xl py-2.5 px-4 text-slate-900 font-mono font-bold tracking-wider focus:outline-none focus:border-orange-500 transition-all uppercase placeholder:text-slate-300 placeholder:tracking-normal placeholder:font-sans"
+                                                        />
+                                                        <button
+                                                            onClick={handleSaveBonrixMac}
+                                                            disabled={savingMac || !bonrixMac.trim()}
+                                                            className="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-colors disabled:opacity-50 flex items-center gap-2 whitespace-nowrap"
+                                                        >
+                                                            {savingMac ? <Loader2 size={16} className="animate-spin" /> : null}
+                                                            {savingMac ? 'Saving...' : 'Link Device'}
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex items-center gap-3 pt-2">
                                                     <button
-                                                        onClick={handleTerminateQr}
-                                                        className="bg-red-50 hover:bg-red-100 text-red-600 px-6 py-2.5 rounded-xl text-sm font-bold transition-colors flex items-center gap-2"
+                                                        onClick={handleSaveQrSettings}
+                                                        disabled={qrSaving}
+                                                        className="bg-slate-900 hover:bg-slate-800 text-white px-6 py-2.5 rounded-xl text-sm font-bold transition-colors flex items-center gap-2"
                                                     >
-                                                        <Power size={16} />
-                                                        Terminate System
+                                                        {qrSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                                                        Save Settings
                                                     </button>
+                                                    {qrConfig.is_active && (
+                                                        <button
+                                                            onClick={handleTerminateQr}
+                                                            className="bg-red-50 hover:bg-red-100 text-red-600 px-6 py-2.5 rounded-xl text-sm font-bold transition-colors flex items-center gap-2"
+                                                        >
+                                                            <Power size={16} />
+                                                            Terminate System
+                                                        </button>
+                                                    )}
+                                                </div>
+
+                                                {/* Re-activate banner when terminated */}
+                                                {!qrConfig.is_active && (
+                                                    <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+                                                        <div className="flex items-center justify-between gap-4 flex-wrap">
+                                                            <div className="flex items-center gap-3">
+                                                                <div className="flex-shrink-0 h-10 w-10 flex items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                                                                    <ShieldAlert size={20} />
+                                                                </div>
+                                                                <div>
+                                                                    <h4 className="text-sm font-bold text-amber-900">
+                                                                        QR System is Terminated
+                                                                    </h4>
+                                                                    <p className="text-xs text-amber-700 mt-1 font-medium">
+                                                                        <Key size={12} className="inline mr-1" />
+                                                                        Your existing code <span className="font-mono font-bold bg-amber-100 px-1 rounded">{qrConfig.access_code}</span> will be restored automatically.
+                                                                    </p>
+                                                                </div>
+                                                            </div>
+                                                            <button
+                                                                onClick={handleRestoreQr}
+                                                                disabled={qrReactivating}
+                                                                className="bg-green-600 hover:bg-green-700 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2"
+                                                            >
+                                                                {qrReactivating ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} />}
+                                                                Restore System
+                                                            </button>
+                                                        </div>
+                                                    </div>
                                                 )}
                                             </div>
-
-                                            {/* Re-activate banner when terminated */}
-                                            {!qrConfig.is_active && (
-                                                <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5">
-                                                    <div className="flex items-center justify-between gap-4 flex-wrap">
-                                                        <div className="flex items-center gap-3">
-                                                            <div className="flex-shrink-0 h-10 w-10 flex items-center justify-center rounded-full bg-amber-100 text-amber-700">
-                                                                <ShieldAlert size={20} />
-                                                            </div>
-                                                            <div>
-                                                                <h4 className="text-sm font-bold text-amber-900">
-                                                                    QR System is Terminated
-                                                                </h4>
-                                                                <p className="text-xs text-amber-700 mt-1 font-medium">
-                                                                    <Key size={12} className="inline mr-1" />
-                                                                    Your existing code <span className="font-mono font-bold bg-amber-100 px-1 rounded">{qrConfig.access_code}</span> will be restored automatically.
-                                                                </p>
-                                                            </div>
-                                                        </div>
-                                                        <button
-                                                            onClick={handleRestoreQr}
-                                                            disabled={qrReactivating}
-                                                            className="bg-green-600 hover:bg-green-700 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2"
-                                                        >
-                                                            {qrReactivating ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} />}
-                                                            Restore System
-                                                        </button>
+                                        ) : (
+                                            <div className="py-4">
+                                                <div className="text-center p-8 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 max-w-xl mx-auto">
+                                                    <div className="h-16 w-16 mx-auto mb-4 rounded-full bg-orange-100 flex items-center justify-center">
+                                                        <QrCode className="text-orange-500" size={28} />
                                                     </div>
+                                                    <h4 className="text-lg font-bold text-slate-900 mb-2">
+                                                        QR System Not Configured
+                                                    </h4>
+                                                    <p className="text-sm text-slate-500 mb-6 font-medium leading-relaxed">
+                                                        The QR check-in system hasn't been set up for this property yet. Click below to generate a secure access code and activate the system.
+                                                    </p>
+                                                    <button
+                                                        onClick={handleGenerateQrActivate}
+                                                        disabled={qrGenerating}
+                                                        className="bg-slate-900 hover:bg-slate-800 text-white px-8 py-3 rounded-xl text-sm font-bold transition-all inline-flex items-center gap-2"
+                                                    >
+                                                        {qrGenerating ? <Loader2 size={18} className="animate-spin" /> : <Zap size={18} />}
+                                                        {qrGenerating ? 'Generating...' : 'Generate Code & Activate'}
+                                                    </button>
                                                 </div>
-                                            )}
-                                        </div>
-                                    ) : (
-                                        <div className="py-4">
-                                            <div className="text-center p-8 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 max-w-xl mx-auto">
-                                                <div className="h-16 w-16 mx-auto mb-4 rounded-full bg-orange-100 flex items-center justify-center">
-                                                    <QrCode className="text-orange-500" size={28} />
-                                                </div>
-                                                <h4 className="text-lg font-bold text-slate-900 mb-2">
-                                                    QR System Not Configured
-                                                </h4>
-                                                <p className="text-sm text-slate-500 mb-6 font-medium leading-relaxed">
-                                                    The QR check-in system hasn't been set up for this property yet. Click below to generate a secure access code and activate the system.
-                                                </p>
-                                                <button
-                                                    onClick={handleGenerateQrActivate}
-                                                    disabled={qrGenerating}
-                                                    className="bg-slate-900 hover:bg-slate-800 text-white px-8 py-3 rounded-xl text-sm font-bold transition-all inline-flex items-center gap-2"
-                                                >
-                                                    {qrGenerating ? <Loader2 size={18} className="animate-spin" /> : <Zap size={18} />}
-                                                    {qrGenerating ? 'Generating...' : 'Generate Code & Activate'}
-                                                </button>
                                             </div>
-                                        </div>
-                                    )}
+                                        )}
+                                    </div>
                                 </div>
-                            </div>
-                        </motion.div>
+                            </motion.div>
+                        )}
 
                         <AdvancedSystemControlsCard 
-                                isDemoOnboardingEnabled={isDemoOnboardingEnabled}
-                                isTogglingMode={isTogglingMode}
-                                toggleDemoMode={toggleDemoMode}
-                            />
+                            isDemoOnboardingEnabled={isDemoOnboardingEnabled}
+                            isTogglingMode={isTogglingMode}
+                            toggleDemoMode={toggleDemoMode}
+                        />
 
                     </div>
                 </main>

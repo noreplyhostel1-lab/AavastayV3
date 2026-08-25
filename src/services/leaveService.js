@@ -138,19 +138,10 @@ export const leaveService = {
      * @returns {{ active: number, history: number }}
      */
     fetchAdminLeaveCounts: async () => {
-        const { count: active, error: activeErr } = await supabase
-            .from('leave_requests')
-            .select('id', { count: 'exact', head: true })
-            .in('status', [LEAVE_STATUSES.PENDING, LEAVE_STATUSES.APPROVED]);
-
-        const { count: history, error: historyErr } = await supabase
-            .from('leave_requests')
-            .select('id', { count: 'exact', head: true })
-            .not('status', 'in', `("${LEAVE_STATUSES.PENDING}","${LEAVE_STATUSES.APPROVED}")`);
-
-        if (activeErr) throw activeErr;
-        if (historyErr) throw historyErr;
-        return { active: active || 0, history: history || 0 };
+        const { data, error } = await supabase.rpc('rpc_admin_get_leave_counts');
+        if (error) throw error;
+        if (data && !data.success) throw new Error(data.error || 'Failed to fetch leave counts.');
+        return { active: data?.active || 0, history: data?.history || 0 };
     },
 
     /**

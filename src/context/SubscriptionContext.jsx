@@ -3,9 +3,11 @@ import {
     getMySubscription, getMySubscriptions, getSubscriptionSnapshot, getUserId,
     invalidateSubscriptionCache, planCan, planHasCapacity, getSelectedHostelId,
     setSelectedHostelId, UDAY_FALLBACK,
+    isActivePaidSubscription, getPaidHostelIds,
 } from '@/services/subscriptionService';
 import { supabase } from '@/services/supabase';
-import UpgradeSubscriptionModal from '@/components/UpgradeSubscriptionModal';
+import { useNavigate } from 'react-router-dom';
+import UpgradeModal from '@/components/UpgradeModal';
 
 const SubscriptionContext = createContext({});
 
@@ -86,6 +88,7 @@ const UPGRADE_COPY = {
 };
 
 export const SubscriptionProvider = ({ children }) => {
+    const navigate = useNavigate();
     const [subscriptions, setSubscriptions] = useState([]);          // all per-hostel
     const [subscription, setSubscription] = useState(null);          // selected hostel
     const [selectedHostelId, setSelectedHostelIdState] = useState(null);
@@ -102,7 +105,19 @@ export const SubscriptionProvider = ({ children }) => {
                 setSubscriptions(subs);
                 const selectedId = await getSelectedHostelId();
                 const match = subs.find((s) => s.hostel_id === selectedId);
-                const next = match || subs[0] || null;
+                let next = match || subs[0] || null;
+
+                // Prefer a PAID/active hostel whenever the resolved selection is
+                // a free (Uday) or expired plan but a paid plan exists - so paid
+                // modules (sidebar locks etc.) unlock immediately for the admin.
+                if (next && !isActivePaidSubscription(next)) {
+                    const paid = subs.find((s) => isActivePaidSubscription(s));
+                    if (paid) {
+                        next = paid;
+                        await setSelectedHostelId(paid.hostel_id);
+                    }
+                }
+
                 setSubscription(next);
                 setSelectedHostelIdState(next?.hostel_id ?? null);
                 setError(null);
@@ -183,6 +198,17 @@ export const SubscriptionProvider = ({ children }) => {
 
     const can = useCallback((feature) => planCan(subscription, feature), [subscription]);
 
+    // Hostels with a PAID + ACTIVE plan. Used to hide non-paid (free/expired)
+    // hostels from paid modules. When the admin has NO paid hostel at all,
+    // every hostel is treated as visible so free-only admins keep working.
+    const paidHostelIds = useMemo(() => getPaidHostelIds(subscriptions), [subscriptions]);
+
+    const isHostelManaged = useCallback((hostelId) => {
+        if (!hostelId) return true;
+        if (paidHostelIds.length === 0) return true; // free-only admin: show all
+        return paidHostelIds.includes(hostelId);
+    }, [paidHostelIds]);
+
     const canForHostel = useCallback((hostelId, feature) => {
         if (!hostelId) return can(feature);
         return planCan(subscriptionForHostel(hostelId), feature);
@@ -211,6 +237,8 @@ export const SubscriptionProvider = ({ children }) => {
     const value = useMemo(() => ({
         subscription,
         subscriptions,
+        paidHostelIds,
+        isHostelManaged,
         selectedHostelId,
         loading,
         error,
@@ -224,12 +252,21 @@ export const SubscriptionProvider = ({ children }) => {
         subscriptionForHostel,
         requestUpgrade,
         closeUpgrade
-    }), [subscription, subscriptions, selectedHostelId, loading, error, refresh, invalidate, selectHostel, can, canForHostel, hasCapacity, hasCapacityForHostel, subscriptionForHostel, requestUpgrade, closeUpgrade]);
+    }), [subscription, subscriptions, paidHostelIds, isHostelManaged, selectedHostelId, loading, error, refresh, invalidate, selectHostel, can, canForHostel, hasCapacity, hasCapacityForHostel, subscriptionForHostel, requestUpgrade, closeUpgrade]);
 
     return (
         <SubscriptionContext.Provider value={value}>
             {children}
-            <UpgradeSubscriptionModal request={upgradeRequest} onClose={closeUpgrade} />
+            <UpgradeModal 
+                isOpen={!!upgradeRequest}
+                onClose={closeUpgrade}
+                title={upgradeRequest?.title}
+                description={upgradeRequest?.message}
+                onUpgrade={() => {
+                    closeUpgrade();
+                    navigate('/admin/profile?tab=subscription');
+                }}
+            />
         </SubscriptionContext.Provider>
     );
 };

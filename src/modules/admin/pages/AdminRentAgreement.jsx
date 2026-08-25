@@ -10,6 +10,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/services/supabase';
 import { hostelService } from '@/services/hostelService';
+import { useSubscription } from '@/context/SubscriptionContext';
 import AdminSidebar from '../components/AdminSidebar';
 import AdminNavbar from '../components/AdminNavbar';
 import Toast from '../components/Toast';
@@ -23,6 +24,8 @@ import { isValidUUID, calculateAgreementEndDate, formatDateDisplay } from '../ut
 
 export default function AdminRentAgreement() {
     const { hostels, userName, logout } = useAdminAuth();
+    const { isHostelManaged } = useSubscription();
+    const managedHostels = hostels?.filter(h => isHostelManaged(h.id)) || [];
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
     const [selectedHostelId, setSelectedHostelId] = useState(null);
 
@@ -264,7 +267,7 @@ export default function AdminRentAgreement() {
         };
     }, []);
 
-    const enabledHostels = hostels?.filter(h => hostelSettingsMap[h.id] === true) || [];
+    const enabledHostels = hostels?.filter(h => isHostelManaged(h.id) && hostelSettingsMap[h.id] === true) || [];
 
     // Do not auto-select hostel initially as requested by user
     // Require admin to manually select a hostel first before proceeding
@@ -1274,7 +1277,7 @@ export default function AdminRentAgreement() {
                                                     </option>
                                                 )
                                             ) : (
-                                                hostels?.map((hostel) => (
+                                                managedHostels?.map((hostel) => (
                                                     <option key={hostel.id} value={hostel.id} className="font-bold text-slate-800 py-1">
                                                         {hostel.name}
                                                     </option>
@@ -1771,7 +1774,7 @@ export default function AdminRentAgreement() {
                                                         disabled={true}
                                                         className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs focus:outline-none focus:border-orange-500 bg-white cursor-pointer shadow-2xs disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed transition-all truncate"
                                                     >
-                                                        {hostels?.filter(h => hostelSettingsMap[h.id] || h.id === allocHostelId).map((h) => (
+                                                        {hostels?.filter(h => (hostelSettingsMap[h.id] || h.id === allocHostelId) && isHostelManaged(h.id)).map((h) => (
                                                             <option key={h.id} value={h.id}>
                                                                 {h.name}
                                                             </option>

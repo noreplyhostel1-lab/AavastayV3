@@ -47,9 +47,9 @@ export default function TenantProfile() {
     const isUdayForProfile = profileHostelId
         ? (subscriptionForHostel(profileHostelId)?.plan?.code || 'uday') === 'uday'
         : false;
-    const blockEdit = (actionLabel) => requestUpgrade('tenant_profile', {
+    const blockEdit = (actionLabel, messageOverride) => requestUpgrade('tenant_profile', {
         title: `${actionLabel} - Paid Feature`,
-        message: 'Tenant Profile editing is view-only on the Uday plan. Upgrade your subscription to manage this tenant.'
+        message: messageOverride || 'Tenant Profile editing is view-only on the Uday plan. Upgrade your subscription to manage this tenant.'
     });
 
     return (
@@ -209,19 +209,21 @@ export default function TenantProfile() {
                                             <div className="w-full grid grid-cols-2 gap-3 z-10 shrink-0">
                                                 <>
                                                     <button
-                                                        onClick={() => { window.print(); }}
+                                                        onClick={() => isUdayForProfile ? blockEdit('Print', 'Printing tenant profiles is available on the Vistaar plan. Upgrade your subscription to unlock it.') : window.print()}
                                                             className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all active:scale-95 bg-indigo-400 hover:bg-indigo-500 text-white shadow-[inset_-2px_-3px_6px_rgba(0,0,0,0.2),inset_2px_3px_6px_rgba(255,255,255,0.4),0_4px_8px_rgba(0,0,0,0.15)]"
                                                         >
                                                             <Printer size={16} />
                                                             <span className="text-xs">Print</span>
+                                                            {isUdayForProfile && <Lock size={12} className="shrink-0" />}
                                                         </button>
 
                                                         <button
-                                                            onClick={handleDownloadPDF}
+                                                            onClick={() => isUdayForProfile ? blockEdit('PDF', 'Downloading tenant profile PDFs is available on the Vistaar plan. Upgrade your subscription to unlock it.') : handleDownloadPDF}
                                                             className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all active:scale-95 bg-emerald-400 hover:bg-emerald-500 text-white shadow-[inset_-2px_-3px_6px_rgba(0,0,0,0.2),inset_2px_3px_6px_rgba(255,255,255,0.4),0_4px_8px_rgba(0,0,0,0.15)]"
                                                         >
                                                             <Download size={16} />
                                                             <span className="text-xs">PDF</span>
+                                                            {isUdayForProfile && <Lock size={12} className="shrink-0" />}
                                                         </button>
 
                                                         <button
@@ -246,12 +248,11 @@ export default function TenantProfile() {
                                                             </button>
 
                                                         <button
-                                                            onClick={isUdayForProfile ? () => blockEdit('Checkout Tenant') : handlePreCheckout}
+                                                            onClick={handlePreCheckout}
                                                             className="col-span-2 flex items-center justify-center gap-2 p-3 rounded-2xl font-black transition-all active:scale-95 bg-rose-500 hover:bg-rose-600 text-white shadow-[inset_-2px_-3px_6px_rgba(0,0,0,0.2),inset_2px_3px_6px_rgba(255,255,255,0.4),0_4px_8px_rgba(0,0,0,0.15)]"
                                                         >
                                                             <LogOut size={16} />
                                                             <span className="text-xs">Checkout Tenant</span>
-                                                            {isUdayForProfile && <Lock size={12} className="shrink-0" />}
                                                         </button>
                                                     </>
                                                 )}

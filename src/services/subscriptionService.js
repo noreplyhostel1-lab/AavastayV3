@@ -288,6 +288,28 @@ export const planCan = (subscription, feature) => {
     return limits.features?.[feature] === true;
 };
 
+// True when a per-hostel subscription is a PAID + ACTIVE plan (i.e. a hostel
+// that should be treated as "managed" by the admin). Master admins are always
+// managed; a free (Uday) plan or an expired paid plan is NOT managed and gets
+// hidden from paid modules.
+export const isActivePaidSubscription = (subscription) => {
+    if (!subscription) return false;
+    if (subscription.is_master || subscription.unlimited) return true;
+    const price = Number(subscription?.plan?.price_inr ?? 0);
+    if (!(price > 0)) return false;
+    const expiresAt = subscription?.plan?.expires_at;
+    if (!expiresAt) return true;
+    return new Date(expiresAt).getTime() > Date.now();
+};
+
+// Hostel ids that carry a paid + active plan for the given per-hostel
+// subscription list (used to hide non-paid hostels from paid modules).
+export const getPaidHostelIds = (subscriptions = []) =>
+    (subscriptions || [])
+        .filter(isActivePaidSubscription)
+        .map((s) => s.hostel_id)
+        .filter(Boolean);
+
 // Resource key (frontend, matches trigger error contract) -> limit key in
 // the plan's limits JSONB (max_<resource>). Students are capped PER HOSTEL
 // (max_students_per_hostel) - use planHasCapacity('students_per_hostel', n)

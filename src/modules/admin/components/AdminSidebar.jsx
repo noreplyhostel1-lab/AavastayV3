@@ -6,13 +6,13 @@ import { useSubscription } from '@/context/SubscriptionContext';
 
 // Sidebar item that turns into a lock button when the plan does not unlock
 // its feature (Uday -> Vistaar gating).
-function SidebarItem({ to, feature, icon, label, badge = null, active, onNavigate, className = '', justifyBetween = false }) {
+function SidebarItem({ to, feature, icon, label, badge = null, active, onNavigate, className = '' }) {
     const { can, requestUpgrade } = useSubscription();
     const locked = !!feature && !can(feature);
 
     const inner = (
         <>
-            <div className={`flex items-center gap-3 ${justifyBetween || locked ? '' : ''}`}>
+            <div className="flex items-center gap-3">
                 {icon}
                 <span className="relative flex items-center gap-1.5">
                     {label}
@@ -20,7 +20,6 @@ function SidebarItem({ to, feature, icon, label, badge = null, active, onNavigat
                     {locked && <Lock size={13} className="text-orange-500 shrink-0" />}
                 </span>
             </div>
-            {locked && <Lock size={14} className="text-orange-500" />}
         </>
     );
 

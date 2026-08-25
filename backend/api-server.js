@@ -1,4 +1,4 @@
-// Aavastay Subscription Cache API (per-hostel)
+﻿// Aavastay Subscription Cache API (per-hostel)
 // -----------------------------------------------------------------------------
 // Stateless Express API that serves per-hostel subscription data backed by
 // Upstash Redis (no TTL - keys stay stable until explicitly invalidated).
@@ -312,10 +312,16 @@ const flushPlanMembers = async (planCode) => {
 // Guards against stacking duplicate channels when (re)starting.
 let realtimeChannelUp = false;
 
+let realtimeChannel = null;
 const setupRealtimeInvalidation = () => {
     if (realtimeChannelUp) return;
     realtimeChannelUp = true;
-    supabase
+    
+    if (realtimeChannel) {
+        supabase.removeChannel(realtimeChannel);
+    }
+    
+    realtimeChannel = supabase
         .channel('realtime:subscription-cache')
         .on(
             'postgres_changes',
@@ -329,28 +335,22 @@ const setupRealtimeInvalidation = () => {
             'postgres_changes',
             { event: '*', schema: 'public', table: 'subscription_plans' },
             (payload) => {
-                const code = payload.new?.code || payload.old?.code;
-                flushPlanMembers(code);
+                const planCode = payload.new?.code || payload.old?.code;
+                flushPlan(planCode);
             }
         )
         .subscribe((status) => {
             console.log(`[RT] realtime subscription-cache channel: ${status}`);
-            // Reconnect is handled by supabase-js automatically; on reconnect
-            // the channel catches up on missed events via the realtime event
-            // log, but we additionally flush everything to guarantee freshness.
             if (status === 'SUBSCRIBED') {
                 flushAllSubscriptionKeys().catch((err) =>
                     console.error('[RT] bootstrap flush failed:', err.message));
             }
-            // Initial connect failure: retry in 5s (supabase-js does not
-            // auto-reconnect on the first failed handshake).
             if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
                 realtimeChannelUp = false;
                 setTimeout(setupRealtimeInvalidation, 5000);
             }
         });
 };
-
 // Startup / reconnect safety: remove every subscription cache key so no stale
 // value survives a process restart or a realtime gap.
 const flushAllSubscriptionKeys = async () => {
@@ -383,3 +383,4 @@ app.listen(PORT, async () => {
     await flushAllSubscriptionKeys();
     setupRealtimeInvalidation();
 });
+

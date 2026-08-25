@@ -129,7 +129,7 @@ export default function PropertyRegistration() {
                     globalSearchQuery={""}
                     searchResults={[]}
                 />
-                <main className="flex-grow flex items-center justify-center px-4 sm:px-6 relative pt-20 pb-10">
+                <main className="flex-grow flex items-center justify-center px-4 sm:px-6 relative pt-32 sm:pt-36 pb-12 sm:pb-16">
                     <motion.div
                         initial={{ opacity: 0, scale: 0.95 }}
                         animate={{ opacity: 1, scale: 1 }}
@@ -172,7 +172,7 @@ export default function PropertyRegistration() {
                 searchResults={[]}
             />
 
-            <main className="flex-grow flex items-center justify-center px-4 sm:px-6 relative pt-20 pb-10">
+                <main className="flex-grow flex items-center justify-center px-4 sm:px-6 relative pt-32 sm:pt-36 pb-12 sm:pb-16">
                 <motion.div
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
