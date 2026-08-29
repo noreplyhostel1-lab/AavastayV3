@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { supabase } from '@/services/supabase';
 import AdminSidebar from '../components/AdminSidebar';
@@ -13,6 +14,15 @@ import {
     Camera, Edit3, X, Laptop, Smartphone, Tablet, Globe, LogOut,
     ShieldAlert, CreditCard, ChevronRight, AlertCircle
 } from 'lucide-react';
+import { 
+    UserCircle, 
+    LockKey, 
+    Devices, 
+    Buildings as PhBuildings, 
+    CreditCard as PhCreditCard, 
+    Stack as PhStack, 
+    ShieldCheck as PhShieldCheck 
+} from '@phosphor-icons/react';
 import { recordCurrentAdminSession } from '../utils/sessionTracker';
 import SubscriptionTab from '../components/SubscriptionTab';
 
@@ -690,11 +700,11 @@ export default function AdminProfile() {
 
     // Navigation Tab Definitions
     const tabItems = [
-        { id: 'general', label: 'Personal Information', icon: User, badge: null },
-        { id: 'security', label: 'Security & Password', icon: KeyRound, badge: null },
-        { id: 'sessions', label: 'Active Sessions', icon: Laptop, badge: sessions.length },
-        { id: 'hostels', label: 'Assigned Hostels', icon: Building, badge: detailedHostels?.length || 0 },
-        { id: 'subscription', label: 'Subscription & Plan', icon: CreditCard, badge: null },
+        { id: 'general', label: 'Personal Information', icon: UserCircle, badge: null },
+        { id: 'security', label: 'Security & Password', icon: LockKey, badge: null },
+        { id: 'sessions', label: 'Active Sessions', icon: Devices, badge: sessions.length },
+        { id: 'hostels', label: 'Assigned Hostels', icon: PhBuildings, badge: detailedHostels?.length || 0 },
+        { id: 'subscription', label: 'Subscription & Plan', icon: PhStack, badge: null },
     ];
 
     return (
@@ -861,21 +871,30 @@ export default function AdminProfile() {
                                             key={tab.id}
                                             type="button"
                                             onClick={() => handleTabChange(tab.id)}
-                                            className={`px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+                                            className={`relative px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition-colors flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
                                                 isActive
-                                                    ? 'bg-orange-500 text-white shadow-2xs'
-                                                    : 'bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200'
+                                                    ? 'text-white'
+                                                    : 'bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 border border-slate-200'
                                             }`}
                                         >
-                                            <IconComponent size={15} className="shrink-0" />
-                                            <span>{tab.label}</span>
-                                            {tab.badge !== null && tab.badge !== undefined && (
-                                                <span className={`text-[10px] sm:text-[11px] font-extrabold px-1.5 py-0.2 rounded-md ${
-                                                    isActive ? 'bg-orange-600 text-white' : 'bg-slate-100 text-slate-700'
-                                                }`}>
-                                                    {tab.badge}
-                                                </span>
+                                            {isActive && (
+                                                <motion.div
+                                                    layoutId="activeAdminProfileTabIndicator"
+                                                    className="absolute inset-0 bg-orange-500 rounded-xl shadow-xs"
+                                                    transition={{ type: 'spring', bounce: 0.15, duration: 0.35 }}
+                                                />
                                             )}
+                                            <span className="relative z-10 flex items-center gap-1.5 sm:gap-2">
+                                                <IconComponent size={16} weight={isActive ? "bold" : "duotone"} className="shrink-0" />
+                                                <span>{tab.label}</span>
+                                                {tab.badge !== null && tab.badge !== undefined && (
+                                                    <span className={`text-[10px] sm:text-[11px] font-black px-1.5 py-0.2 rounded-md ${
+                                                        isActive ? 'bg-orange-700 text-white' : 'bg-slate-100 text-slate-800'
+                                                    }`}>
+                                                        {tab.badge}
+                                                    </span>
+                                                )}
+                                            </span>
                                         </button>
                                     );
                                 })}
@@ -885,24 +904,31 @@ export default function AdminProfile() {
 
                     {/* MAIN TAB CONTENT CONTAINER */}
                     <div className="w-full">
-                        
-                        {/* ============================================================== */}
-                        {/* TAB 1: PERSONAL INFORMATION & MULTI-PHONE MANAGEMENT */}
-                        {/* ============================================================== */}
-                        {activeTab === 'general' && (
-                            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-8 shadow-xs space-y-5 sm:space-y-6">
+                        <AnimatePresence mode="wait">
+                            {/* ============================================================== */}
+                            {/* TAB 1: PERSONAL INFORMATION & MULTI-PHONE MANAGEMENT */}
+                            {/* ============================================================== */}
+                            {activeTab === 'general' && (
+                                <motion.div
+                                    key="general"
+                                    initial={{ opacity: 0, y: 10 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, y: -10 }}
+                                    transition={{ duration: 0.2 }}
+                                    className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-8 shadow-xs space-y-5 sm:space-y-6"
+                                >
                                 
                                 {/* Card Header */}
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                                     <div className="flex items-center gap-3">
-                                        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                                        <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 border border-orange-100 flex items-center justify-center shrink-0">
                                             <User size={18} />
                                         </div>
                                         <div>
-                                            <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                                            <h3 className="text-base sm:text-lg font-black text-slate-900">
                                                 Personal Information
                                             </h3>
-                                            <p className="text-xs sm:text-sm font-medium text-slate-500">
+                                            <p className="text-xs sm:text-sm font-semibold text-slate-500">
                                                 Update your basic details, registered contact numbers, and address.
                                             </p>
                                         </div>
@@ -1230,25 +1256,32 @@ export default function AdminProfile() {
                                         </div>
                                     )}
                                 </form>
-                            </div>
+                            </motion.div>
                         )}
 
                         {/* ============================================================== */}
                         {/* TAB 2: SECURITY & PASSWORD MANAGEMENT */}
                         {/* ============================================================== */}
                         {activeTab === 'security' && (
-                            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-8 shadow-xs space-y-5 sm:space-y-6">
+                            <motion.div
+                                key="security"
+                                initial={{ opacity: 0, y: 10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -10 }}
+                                transition={{ duration: 0.2 }}
+                                className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-8 shadow-xs space-y-5 sm:space-y-6"
+                            >
                                 
                                 {/* Card Header */}
-                                <div className="flex items-center gap-3 pb-4 border-b border-slate-200">
-                                    <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                                <div className="flex items-center gap-3 pb-4 border-b border-slate-100">
+                                    <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 border border-orange-100 flex items-center justify-center shrink-0">
                                         <KeyRound size={18} />
                                     </div>
                                     <div>
-                                        <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                                        <h3 className="text-base sm:text-lg font-black text-slate-900">
                                             Change Account Password
                                         </h3>
-                                        <p className="text-xs sm:text-sm font-medium text-slate-500">
+                                        <p className="text-xs sm:text-sm font-semibold text-slate-500">
                                             Verify your current password and establish a new strong password to secure your admin account.
                                         </p>
                                     </div>
@@ -1420,26 +1453,33 @@ export default function AdminProfile() {
                                         </button>
                                     </div>
                                 </form>
-                            </div>
+                            </motion.div>
                         )}
 
                         {/* ============================================================== */}
                         {/* TAB 3: ACTIVE SESSIONS & LOGGED-IN DEVICES */}
                         {/* ============================================================== */}
                         {activeTab === 'sessions' && (
-                            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-8 shadow-xs space-y-5 sm:space-y-6">
+                            <motion.div
+                                key="sessions"
+                                initial={{ opacity: 0, y: 10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -10 }}
+                                transition={{ duration: 0.2 }}
+                                className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-8 shadow-xs space-y-5 sm:space-y-6"
+                            >
                                 
                                 {/* Card Header */}
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                                     <div className="flex items-center gap-3">
-                                        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                                        <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 border border-orange-100 flex items-center justify-center shrink-0">
                                             <Laptop size={18} />
                                         </div>
                                         <div>
-                                            <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                                            <h3 className="text-base sm:text-lg font-black text-slate-900">
                                                 Active Devices & Sessions
                                             </h3>
-                                            <p className="text-xs sm:text-sm font-medium text-slate-500">
+                                            <p className="text-xs sm:text-sm font-semibold text-slate-500">
                                                 Monitor active logins in real time and revoke sessions remotely if needed.
                                             </p>
                                         </div>
@@ -1478,7 +1518,7 @@ export default function AdminProfile() {
 
                                             return (
                                                 <div 
-                                                    key={session.id}
+                                                    key={session.id} 
                                                     className={`p-3.5 sm:p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 transition-colors ${
                                                         isCurrent 
                                                             ? 'bg-emerald-50/40 border-emerald-200' 
@@ -1548,31 +1588,38 @@ export default function AdminProfile() {
                                         })}
                                     </div>
                                 )}
-                            </div>
+                            </motion.div>
                         )}
 
                         {/* ============================================================== */}
                         {/* TAB 4: ASSIGNED HOSTEL PROPERTIES */}
                         {/* ============================================================== */}
                         {activeTab === 'hostels' && (
-                            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-8 shadow-xs space-y-5 sm:space-y-6">
+                            <motion.div
+                                key="hostels"
+                                initial={{ opacity: 0, y: 10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -10 }}
+                                transition={{ duration: 0.2 }}
+                                className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-8 shadow-xs space-y-5 sm:space-y-6"
+                            >
                                 
                                 {/* Card Header */}
-                                <div className="flex items-center justify-between pb-4 border-b border-slate-200">
+                                <div className="flex items-center justify-between pb-4 border-b border-slate-100">
                                     <div className="flex items-center gap-3">
-                                        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                                        <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 border border-orange-100 flex items-center justify-center shrink-0">
                                             <Building size={18} />
                                         </div>
                                         <div>
-                                            <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                                            <h3 className="text-base sm:text-lg font-black text-slate-900">
                                                 Assigned Properties
                                             </h3>
-                                            <p className="text-xs sm:text-sm font-medium text-slate-500">
+                                            <p className="text-xs sm:text-sm font-semibold text-slate-500">
                                                 Hostel branches and properties assigned under your administrator account.
                                             </p>
                                         </div>
                                     </div>
-                                    <span className="bg-slate-900 text-white text-xs font-extrabold px-2.5 py-1 rounded-lg">
+                                    <span className="bg-orange-50 text-orange-700 border border-orange-200 text-xs font-extrabold px-2.5 py-1 rounded-lg">
                                         {detailedHostels?.length || 0} Total
                                     </span>
                                 </div>
@@ -1622,17 +1669,25 @@ export default function AdminProfile() {
                                         <p className="text-xs text-slate-400 mt-0.5">Properties linked to your account will be listed here.</p>
                                     </div>
                                 )}
-                            </div>
+                            </motion.div>
                         )}
 
                         {/* ============================================================== */}
                         {/* TAB 5: SUBSCRIPTION & BILLING */}
                         {/* ============================================================== */}
                         {activeTab === 'subscription' && (
-                            <SubscriptionTab detailedHostels={detailedHostels} />
+                            <motion.div
+                                key="subscription"
+                                initial={{ opacity: 0, y: 10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -10 }}
+                                transition={{ duration: 0.2 }}
+                            >
+                                <SubscriptionTab detailedHostels={detailedHostels} />
+                            </motion.div>
                         )}
-
-                    </div>
+                    </AnimatePresence>
+                </div>
                 </main>
             </div>
 

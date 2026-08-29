@@ -177,6 +177,38 @@ export const SubscriptionProvider = ({ children }) => {
         };
     }, [refresh]);
 
+    // Cross-tab + visibility edge cases:
+    // 1) Other tab paid / cleared snapshot -> storage event 2) Tab was hidden
+    // during expiry -> on visible, snapshot may be stale Vistaar even within
+    // 3-min TTL (we now also check expires_at in snapshot). Force refresh.
+    useEffect(() => {
+        let bc = null;
+        try {
+            const setup = async () => {
+                const uid = await getUserId();
+                if (!uid || uid === 'anon') return;
+                bc = new BroadcastChannel(`aavastay-sub-${uid}`);
+                bc.onmessage = (e) => {
+                    if (e.data?.type === 'invalidate') refresh({ force: true });
+                };
+            };
+            setup();
+        } catch {}
+        const onStorage = (e) => {
+            if (e.key && e.key.startsWith('aavastay:subscription:invalidate:')) refresh({ force: true });
+        };
+        const onVisible = () => {
+            if (document.visibilityState === 'visible') refresh({ force: true });
+        };
+        window.addEventListener('storage', onStorage);
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            window.removeEventListener('storage', onStorage);
+            document.removeEventListener('visibilitychange', onVisible);
+            try { bc && bc.close(); } catch {}
+        };
+    }, [refresh]);
+
     const invalidate = useCallback(() => {
         invalidateSubscriptionCache().finally(() => refresh({ force: true }));
     }, [refresh]);

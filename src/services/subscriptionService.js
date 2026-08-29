@@ -118,6 +118,11 @@ export const getSubscriptionSnapshot = async (hostelId = null) => {
         if (!raw) return null;
         const { data, at } = JSON.parse(raw);
         if (!data || Date.now() - at > SNAPSHOT_TTL_MS) return null;
+        // Edge case: subscription expired while snapshot still within TTL.
+        // If the cached plan has an expires_at that is already past, discard snapshot
+        // so the fresh Uday plan is fetched — prevents stale Vistaar for up to 3 min.
+        const expiresAt = data?.plan?.expires_at;
+        if (expiresAt && new Date(expiresAt).getTime() <= Date.now()) return null;
         logSubscriptionSource('SNAPSHOT', userId, data);
         return data;
     } catch {
@@ -144,10 +149,29 @@ const clearSnapshots = async () => {
             if (key && key.startsWith(`aavastay:subscription:${userId}:`)) keysToRemove.push(key);
         }
         keysToRemove.forEach((k) => localStorage.removeItem(k));
+        // Cross-tab instant invalidation: notify other tabs via storage event
+        try { localStorage.setItem(`aavastay:subscription:invalidate:${userId}`, String(Date.now())); } catch {}
+        // BroadcastChannel for instant same-origin tabs (faster than storage event)
+        try { new BroadcastChannel(`aavastay-sub-${userId}`).postMessage({ type: 'invalidate' }); } catch {}
     } catch {
         // ignore
     }
 };
+
+// Listen for cross-tab invalidation (other tab paid / expired)
+try {
+    window.addEventListener('storage', (e) => {
+        if (e.key && e.key.startsWith('aavastay:subscription:invalidate:')) {
+            // Another tab cleared snapshots — force this tab to re-fetch
+            forceBackendRefresh = true;
+        }
+    });
+} catch {}
+try {
+    const bcUserId = '_init';
+    // Lazy per-user channel: SubscriptionContext will trigger refresh on message
+    window.__aavastaySubBC = window.__aavastaySubBC || new Map();
+} catch {}
 
 export const getUserId = async () => {
     try {
@@ -162,21 +186,29 @@ export const getUserId = async () => {
 let inflight = null; // single-flight: one network read at a time
 
 // Shape a per-hostel subscription from the backend RPC response.
+// Preserves both monthly_price/price_inr and valid_until/expires_at aliases so
+// SubscriptionTab counters + badge never see `Free forever` for a paid plan.
 const normalizeHostelSubscription = (sub, uid) => {
+    const plan = sub?.plan ?? {};
+    const validUntil = sub?.valid_until ?? plan?.expires_at ?? plan?.valid_until ?? null;
+    const monthlyPrice = plan?.monthly_price ?? plan?.price_inr ?? 0;
     const normalized = {
         is_authenticated: true,
         is_master: !!sub?.is_master,
         unlimited: !!sub?.unlimited,
         hostel_id: sub?.hostel_id ?? null,
         hostel_name: sub?.hostel_name ?? 'Hostel',
+        valid_until: validUntil,
         plan: {
-            id: sub?.plan?.id ?? null,
-            code: sub?.plan?.code ?? 'uday',
-            name: sub?.plan?.name ?? 'Uday',
-            price_inr: sub?.plan?.price_inr ?? 0,
-            billing_period_days: sub?.plan?.billing_period_days ?? null,
-            expires_at: sub?.plan?.expires_at ?? null,
-            limits: sub?.plan?.limits ?? sub?.plan_limits ?? UDAY_FALLBACK.plan.limits,
+            id: plan?.id ?? null,
+            code: plan?.code ?? 'uday',
+            name: plan?.name ?? 'Uday',
+            monthly_price: Number(monthlyPrice) || 0,
+            price_inr: Number(plan?.price_inr ?? monthlyPrice) || 0,
+            billing_period_days: plan?.billing_period_days ?? null,
+            expires_at: plan?.expires_at ?? validUntil,
+            valid_until: validUntil,
+            limits: plan?.limits ?? sub?.plan_limits ?? UDAY_FALLBACK.plan.limits,
         },
         usage: sub?.usage ?? {},
     };
@@ -266,6 +298,20 @@ supabase.auth.onAuthStateChange((event) => {
     }
 });
 
+// --- Per-hostel payment history (for My Subscription per-property expansion) ---
+export const getHostelPaymentHistory = async (hostelId) => {
+    if (!hostelId) return [];
+    const { data, error } = await supabase.rpc('rpc_get_hostel_payment_history', { p_hostel_id: hostelId });
+    if (error) throw error;
+    return data?.history || [];
+};
+
+export const getMySubscriptionHistory = async () => {
+    const { data, error } = await supabase.rpc('rpc_get_my_subscription_history');
+    if (error) throw error;
+    return data?.history || [];
+};
+
 // --- Plans catalog (public, realtime-live) -----------------------------------
 // TTL 30s + explicit invalidate: master price/discount edits push via
 // supabase_realtime (SubscriptionTab/MasterPlanManagement), so we clear cache
@@ -318,9 +364,9 @@ export const planCan = (subscription, feature) => {
 export const isActivePaidSubscription = (subscription) => {
     if (!subscription) return false;
     if (subscription.is_master || subscription.unlimited) return true;
-    const price = Number(subscription?.plan?.price_inr ?? 0);
+    const price = Number(subscription?.plan?.price_inr ?? subscription?.plan?.monthly_price ?? 0);
     if (!(price > 0)) return false;
-    const expiresAt = subscription?.plan?.expires_at;
+    const expiresAt = subscription?.valid_until ?? subscription?.plan?.expires_at ?? subscription?.plan?.valid_until;
     if (!expiresAt) return true;
     return new Date(expiresAt).getTime() > Date.now();
 };
