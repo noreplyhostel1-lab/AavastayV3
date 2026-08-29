@@ -743,20 +743,29 @@ export default function SubscriptionTab({ detailedHostels }) {
                                                     {isExpanded && (() => {
                                                         const addMonths = (d, m) => { const x = new Date(d); const day = x.getDate(); x.setMonth(x.getMonth() + m); if (x.getDate() < day) x.setDate(0); return x; };
                                                         
-                                                        // Include synthetic trial grant if no transaction records exist but hostel has an active Vistaar trial grant
+                                                        // Include synthetic trial grant if no transaction logs exist but live row is a trial Vistaar
+                                                        // Activation = valid_until - tenure (calendar months), not now-30d
                                                         let rawList = [...hist];
                                                         if (rawList.length === 0 && sub?.plan?.code === 'vistaar' && validUntil) {
-                                                            const tenureMs = new Date(validUntil).getTime() - Date.now();
-                                                            const approxMonths = Math.max(1, Math.round(tenureMs / (30 * 86400000)));
-                                                            const months = [1, 3, 6, 12].reduce((a, c) => Math.abs(c - approxMonths) < Math.abs(a - approxMonths) ? c : a, 1);
+                                                            const subMonths = [1,3,6,12].reduce((a,c)=>{
+                                                                const test = addMonths(new Date(validUntil), -c).getTime();
+                                                                const diff = Math.abs(test - Date.now());
+                                                                const curDiff = Math.abs(addMonths(new Date(validUntil), -a).getTime() - Date.now());
+                                                                return diff < curDiff ? c : a;
+                                                            }, 1);
+                                                            // Try to infer real start as valid_until - tenure (calendar)
+                                                            let trialStart;
+                                                            try { trialStart = addMonths(new Date(validUntil), -subMonths); } catch (e) { trialStart = new Date(Date.now() - subMonths*30*86400000); }
                                                             rawList = [{
                                                                 id: sub?.id || `trial-${h.id}`,
                                                                 event: 'master_assignment',
                                                                 plan_name: 'Vistaar Trial Plan',
-                                                                tenure_months: months,
-                                                                created_at: sub?.created_at || new Date(Date.now() - (30 * 86400000)).toISOString(),
+                                                                tenure_months: subMonths,
+                                                                tenure_days: subMonths*30,
+                                                                created_at: trialStart.toISOString(),
                                                                 amount: 0,
                                                                 valid_until: validUntil,
+                                                                expiry_at: validUntil,
                                                                 _is_trial: true
                                                             }];
                                                         }
@@ -932,9 +941,11 @@ export default function SubscriptionTab({ detailedHostels }) {
                                                                                                 </div>
                                                                                             </div>
 
-                                                                                            {/* Bottom Right: Purchased Date */}
+                                                                                            {/* Bottom Right: Activation / Purchased Date */}
                                                                                             <div className="flex flex-col items-end">
-                                                                                                <span className="text-[8px] font-black text-slate-400 uppercase tracking-tight">Purchased Date</span>
+                                                                                                <span className="text-[8px] font-black text-slate-400 uppercase tracking-tight">
+                                                                                                    {isTrial ? 'Activation Date' : 'Purchased Date'}
+                                                                                                </span>
                                                                                                 <span className="text-[11px] font-extrabold text-slate-800 font-mono">
                                                                                                     {new Date(r.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                                                                                                 </span>
@@ -994,7 +1005,7 @@ export default function SubscriptionTab({ detailedHostels }) {
                                                                                             </div>
                                                                                         </div>
 
-                                                                                        {/* Right: Amount & 18% GST in 1 ROW, and Purchased Date at Bottom */}
+                                                                                        {/* Right: Amount & 18% GST in 1 ROW, and Activation/Purchased Date at Bottom */}
                                                                                         <div className="text-left md:text-right shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100 flex flex-row md:flex-col items-center md:items-end justify-between md:justify-start gap-1">
                                                                                             {/* 1 ROW: Price + smaller 18% GST Incl. */}
                                                                                             <div className="flex items-baseline md:justify-end gap-1.5">
@@ -1006,10 +1017,10 @@ export default function SubscriptionTab({ detailedHostels }) {
                                                                                                 </span>
                                                                                             </div>
 
-                                                                                            {/* Bottom of Price: Purchased Date */}
+                                                                                            {/* Bottom of Price: Activation/Purchased Date */}
                                                                                             <div className="flex items-center md:justify-end gap-1 text-[10px] sm:text-[11px] font-semibold text-slate-500">
                                                                                                 <CalendarBlank size={11} weight="duotone" className="text-orange-500" />
-                                                                                                <span>Purchased: <strong className="text-slate-700">{new Date(r.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</strong></span>
+                                                                                                <span>{isTrial ? 'Activated:' : 'Purchased:'} <strong className="text-slate-700">{new Date(r.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</strong></span>
                                                                                             </div>
                                                                                         </div>
 

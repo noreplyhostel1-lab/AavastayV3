@@ -195,49 +195,71 @@ export function NotificationProvider({ children, tenantId, isStaff = false }) {
             );
 
         if (isStaff) {
+            // Debounced to avoid burst (bulk status update = many events)
+            let debounceTimer = null;
+            const debounced = () => { if (debounceTimer) clearTimeout(debounceTimer); debounceTimer = setTimeout(() => fetchBadgeCountsRef.current(), 300); };
             // Additional listeners for backend-calculated dynamic badges
             channel = channel
                 .on(
                     'postgres_changes',
                     { event: '*', schema: 'public', table: 'student_complaints' },
-                    () => fetchBadgeCountsRef.current()
+                    () => debounced()
                 )
                 .on(
                     'postgres_changes',
                     { event: '*', schema: 'public', table: 'visitor_passes' },
-                    () => fetchBadgeCountsRef.current()
+                    () => debounced()
                 )
                 .on(
                     'postgres_changes',
                     { event: '*', schema: 'public', table: 'warden_overdue_reports' },
-                    () => fetchBadgeCountsRef.current()
+                    () => debounced()
                 )
                 .on(
                     'postgres_changes',
                     { event: '*', schema: 'public', table: 'tenant_payments' },
-                    () => fetchBadgeCountsRef.current()
+                    () => debounced()
                 )
                 .on(
                     'postgres_changes',
                     { event: '*', schema: 'public', table: 'pre_bookings' },
-                    () => fetchBadgeCountsRef.current()
+                    () => debounced()
                 )
                 .on(
                     'postgres_changes',
                     { event: '*', schema: 'public', table: 'enquiries' },
-                    () => fetchBadgeCountsRef.current()
+                    () => debounced()
                 )
                 .on(
                     'postgres_changes',
                     { event: '*', schema: 'public', table: 'leave_requests' },
-                    () => fetchBadgeCountsRef.current()
+                    () => debounced()
+                )
+                .on(
+                    'postgres_changes',
+                    { event: '*', schema: 'public', table: 'announcements' },
+                    () => debounced()
                 );
         }
 
-        channelRef.current = channel.subscribe();
+        channelRef.current = channel.subscribe((status) => {
+            if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                setTimeout(() => fetchBadgeCountsRef.current(), 2000);
+            }
+        });
+
+        // Polling + visibility fallback (30s) — ensures midnight expiry & reconnect
+        const onVisible = () => { if (document.visibilityState === 'visible') fetchBadgeCountsRef.current(); };
+        const interval = setInterval(() => { if (document.visibilityState === 'visible') fetchBadgeCountsRef.current(); }, 30000);
+        document.addEventListener('visibilitychange', onVisible);
+        window.addEventListener('focus', onVisible);
 
         return () => {
             if (channelRef.current) supabase.removeChannel(channelRef.current);
+            clearInterval(interval);
+            document.removeEventListener('visibilitychange', onVisible);
+            window.removeEventListener('focus', onVisible);
+            if (debounceTimer) clearTimeout(debounceTimer);
         };
     }, [tenantId, isStaff]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -6,9 +6,9 @@ import {
     markAdminNotificationRead,
     markAllAdminNotificationsRead,
     deleteAdminNotification,
-    getAdminBadgeCounts,
     markAdminModuleRead
 } from '@/services/adminNotificationService';
+import { getBadgeCounts, debouncedGetBadgeCounts } from '@/services/badgeService';
 
 const AdminNotificationContext = createContext(null);
 
@@ -52,15 +52,17 @@ export const AdminNotificationProvider = ({ children, limit = 20 }) => {
         return counts;
     }, [badgeCountsByType]);
 
-    const fetchBadgeCounts = useCallback(async () => {
+    const fetchBadgeCounts = useCallback(async ({ force = false } = {}) => {
         if (!adminId) return;
         try {
-            const data = await getAdminBadgeCounts();
+            const data = await getBadgeCounts({ force });
             setBadgeCountsByType(data);
         } catch (err) {
             console.error('Error fetching admin badge counts:', err);
         }
     }, [adminId]);
+
+    const debouncedFetchBadges = useCallback(() => debouncedGetBadgeCounts((c) => setBadgeCountsByType(c)), []);
 
     const fetchNotifications = useCallback(async (offset = 0, isLoadMore = false) => {
         if (!adminId) return;
@@ -90,13 +92,15 @@ export const AdminNotificationProvider = ({ children, limit = 20 }) => {
         }
     }, [adminId, limit, fetchBadgeCounts]);
 
-    // Initial fetch
+    // Initial fetch + reset on admin switch
     const hasFetchedRef = useRef(false);
     useEffect(() => {
-        if (!adminId || hasFetchedRef.current) return;
+        hasFetchedRef.current = false;
+        if (!adminId) return;
+        if (hasFetchedRef.current) return;
         hasFetchedRef.current = true;
         fetchNotifications();
-    }, [adminId]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [adminId]);
 
     // Stable refs for callbacks used inside realtime subscription
     const fetchBadgeCountsRef = useRef(fetchBadgeCounts);
@@ -104,77 +108,64 @@ export const AdminNotificationProvider = ({ children, limit = 20 }) => {
     useEffect(() => { fetchBadgeCountsRef.current = fetchBadgeCounts; }, [fetchBadgeCounts]);
     useEffect(() => { fetchNotificationsRef.current = fetchNotifications; }, [fetchNotifications]);
 
-    // Set up Supabase Realtime subscription
+    // Set up Supabase Realtime subscription (debounced, retry, + missing visitor_passes)
     useEffect(() => {
         if (!adminId) return;
 
-        const suffix = Date.now().toString();
-        const channel = supabase
-            .channel(`admin_notifications_${adminId}_${suffix}`)
-            .on(
-                'postgres_changes',
-                {
-                    event: 'INSERT',
-                    schema: 'public',
-                    table: 'admin_notifications',
-                    filter: `admin_id=eq.${adminId}`
-                },
-                (payload) => {
-                    const newNotif = payload.new;
-                    setNotifications(prev => [newNotif, ...prev]);
-                    setUnreadCount(prev => prev + 1);
-                    setBadgeCountsByType(prev => ({
-                        ...prev,
-                        [newNotif.type]: (prev[newNotif.type] || 0) + 1
-                    }));
-                }
-            )
-            // Listen to enquiries table changes for live badge refresh
-            .on(
-                'postgres_changes',
-                { event: '*', schema: 'public', table: 'enquiries' },
-                () => fetchBadgeCountsRef.current()
-            )
-            // Listen to leave_requests for live badge refresh
-            .on(
-                'postgres_changes',
-                { event: '*', schema: 'public', table: 'leave_requests' },
-                () => fetchBadgeCountsRef.current()
-            )
-            // Listen to announcements for live badge refresh
-            .on(
-                'postgres_changes',
-                { event: '*', schema: 'public', table: 'announcements' },
-                () => fetchBadgeCountsRef.current()
-            )
-            // Listen to complaints for live badge refresh
-            .on(
-                'postgres_changes',
-                { event: '*', schema: 'public', table: 'student_complaints' },
-                () => fetchBadgeCountsRef.current()
-            )
-            // Listen to pre_bookings for live badge refresh
-            .on(
-                'postgres_changes',
-                { event: '*', schema: 'public', table: 'pre_bookings' },
-                () => fetchBadgeCountsRef.current()
-            )
-            // Listen to tenant_penalties for live badge refresh
-            .on(
-                'postgres_changes',
-                { event: '*', schema: 'public', table: 'tenant_penalties' },
-                () => fetchBadgeCountsRef.current()
-            )
-            // Listen to tenant_payments for live overdue badge refresh
-            .on(
-                'postgres_changes',
-                { event: '*', schema: 'public', table: 'tenant_payments' },
-                () => fetchBadgeCountsRef.current()
-            )
-            .subscribe();
+        let channel = null;
+        let retryTimer = null;
+        const setup = () => {
+            const suffix = Date.now().toString();
+            channel = supabase
+                .channel(`admin_notifications_${adminId}_${suffix}`)
+                .on(
+                    'postgres_changes',
+                    {
+                        event: 'INSERT',
+                        schema: 'public',
+                        table: 'admin_notifications',
+                        filter: `admin_id=eq.${adminId}`
+                    },
+                    (payload) => {
+                        const newNotif = payload.new;
+                        setNotifications(prev => [newNotif, ...prev]);
+                        setUnreadCount(prev => prev + 1);
+                        setBadgeCountsByType(prev => ({
+                            ...prev,
+                            [newNotif.type]: (prev[newNotif.type] || 0) + 1
+                        }));
+                    }
+                )
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'enquiries' }, () => debouncedFetchBadges())
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'leave_requests' }, () => debouncedFetchBadges())
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'announcements' }, () => debouncedFetchBadges())
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'student_complaints' }, () => debouncedFetchBadges())
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'pre_bookings' }, () => debouncedFetchBadges())
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'tenant_penalties' }, () => debouncedFetchBadges())
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'tenant_payments' }, () => debouncedFetchBadges())
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'visitor_passes' }, () => debouncedFetchBadges())
+                .subscribe((status) => {
+                    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                        supabase.removeChannel(channel);
+                        retryTimer = setTimeout(setup, 5000);
+                    }
+                });
+        };
+        setup();
+
+        // Polling + visibility fallback (1-2 sec realtime primary, 30s safety)
+        const onVisible = () => { if (document.visibilityState === 'visible') fetchBadgeCounts({ force: true }); };
+        const onFocus = () => fetchBadgeCounts({ force: true });
+        const interval = setInterval(() => { if (document.visibilityState === 'visible') fetchBadgeCounts({ force: true }); }, 30000);
+        document.addEventListener('visibilitychange', onVisible);
+        window.addEventListener('focus', onFocus);
 
         return () => {
-            supabase.removeChannel(channel);
+            if (channel) supabase.removeChannel(channel);
+            if (retryTimer) clearTimeout(retryTimer);
+            clearInterval(interval);
+            document.removeEventListener('visibilitychange', onVisible);
+            window.removeEventListener('focus', onFocus);
             if (fetchTimerRef.current) clearTimeout(fetchTimerRef.current);
         };
     }, [adminId]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -1,8 +1,11 @@
+import React, { useState } from 'react';
 import { Home, Users, Building, Settings, LogOut, X, UserPlus, ArrowRightLeft, Contact, NotebookText, CreditCard, BellRing, ClipboardCheck, Plane, AlertTriangle, UtensilsCrossed, UserCheck, Wifi, Briefcase, IndianRupee, Network, Wallet, Scale, ScanFace, User, Construction, Lock } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAdminNotifications } from '../hooks/useAdminNotifications';
 import { usePushNotifications } from '../../../hooks/usePushNotifications';
 import { useSubscription } from '@/context/SubscriptionContext';
+import { useAdminAuth } from '@/context/AdminAuthContext';
+import ConfirmationModal from '@/components/ConfirmationModal';
 
 // Sidebar item that turns into a lock button when the plan does not unlock
 // its feature (Uday -> Vistaar gating).
@@ -45,6 +48,8 @@ function SidebarItem({ to, feature, icon, label, badge = null, active, onNavigat
 }
 
 export default function AdminSidebar({ onLogout, isOpen, setIsOpen }) {
+    const { logout: authLogout } = useAdminAuth();
+    const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
     usePushNotifications();
     const location = useLocation();
     const { unreadCount, moduleBadges } = useAdminNotifications();
@@ -412,7 +417,8 @@ export default function AdminSidebar({ onLogout, isOpen, setIsOpen }) {
 
                 <div className="p-4 border-t border-slate-100">
                     <button
-                        onClick={onLogout}
+                        type="button"
+                        onClick={() => setIsLogoutModalOpen(true)}
                         className="flex w-full items-center gap-3 px-4 py-2.5 text-sm rounded-xl text-red-600 hover:bg-red-50 font-bold transition-colors cursor-pointer"
                     >
                         <LogOut size={18} />
@@ -420,6 +426,25 @@ export default function AdminSidebar({ onLogout, isOpen, setIsOpen }) {
                     </button>
                 </div>
             </aside>
+
+            {/* Logout Confirmation Modal */}
+            <ConfirmationModal
+                isOpen={isLogoutModalOpen}
+                onClose={() => setIsLogoutModalOpen(false)}
+                onConfirm={async () => {
+                    setIsLogoutModalOpen(false);
+                    if (typeof onLogout === 'function') {
+                        await onLogout();
+                    } else if (authLogout) {
+                        await authLogout();
+                    }
+                }}
+                title="Log out of Aavastay?"
+                message="You will be safely logged out and your active session will be securely cleared."
+                confirmText="Yes, Log Out"
+                cancelText="Cancel"
+                isDestructive={true}
+            />
         </>
     );
 }

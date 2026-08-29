@@ -137,10 +137,24 @@ export const AdminAuthProvider = ({ children }) => {
         if (loggingOutRef.current) return;
         loggingOutRef.current = true;
         try {
-            await unregisterPushSubscription();
-            await authService.signOut();
+            try {
+                await unregisterPushSubscription();
+            } catch (e) {
+                // push unregister fallback
+            }
+            try {
+                await authService.signOut();
+            } catch (e) {
+                // supabase signOut fallback
+            }
         } finally {
-            localStorage.removeItem('admin_session_id');
+            try {
+                // Completely flush all storage, tokens, snapshots & active sessions
+                localStorage.clear();
+                sessionStorage.clear();
+            } catch (e) {
+                localStorage.removeItem('admin_session_id');
+            }
             navigate('/login', { replace: true });
         }
     }, [navigate]);

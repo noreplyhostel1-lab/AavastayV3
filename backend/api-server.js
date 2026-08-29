@@ -72,10 +72,14 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
 
 const jwks = createRemoteJWKSet(new URL(`${SUPABASE_URL}/auth/v1/.well-known/jwks.json`));
 
-// --- Key helpers (per-hostel) ------------------------------------------------
+// --- Key helpers (per-hostel + per-admin badge) ------------------------------
 const keySubscription = (hostelId) => `subscription:hostel:${hostelId}`;
 const keyPlanMembers = (planCode) => `subs:hostel:plan:${planCode}`;
 const keyRateLimit = (uid) => `rl:sub:${uid}`;
+const keyBadgeAdmin = (adminId) => `badge:admin:${adminId}`;
+const keyBadgeStaff = (staffId) => `badge:staff:${staffId}`;
+const keyBadgeRateLimit = (uid) => `rl:badge:${uid}`;
+const BADGE_TTL_SECONDS = Math.max(30, Math.min(Number(process.env.BADGE_TTL_SECONDS) || 45, 300));
 
 // --- Middleware --------------------------------------------------------------
 const app = express();
@@ -128,8 +132,38 @@ const safeEqual = (a, b) => {
     return crypto.timingSafeEqual(ba, bb);
 };
 
-// In-flight dedup per hostel: concurrent misses for same hostel share one RPC.
+// In-flight dedup per hostel/badge: concurrent misses share one RPC.
 const inflightHostel = new Map();
+const inflightBadgeAdmin = new Map();
+const inflightBadgeStaff = new Map();
+
+const enforceBadgeRateLimit = async (uid) => {
+    const count = await redis.incr(keyBadgeRateLimit(uid));
+    if (count === 1) await redis.expire(keyBadgeRateLimit(uid), 60);
+    if (count > Number(RATE_LIMIT_PER_MIN)) throw Object.assign(new Error('Too many badge requests. Please try again in a minute.'), { status: 429 });
+};
+
+const getBadgeCounts = async (uid, isStaff = false) => {
+    const cacheKey = isStaff ? keyBadgeStaff(uid) : keyBadgeAdmin(uid);
+    const inflightMap = isStaff ? inflightBadgeStaff : inflightBadgeAdmin;
+    const cached = await redis.get(cacheKey);
+    if (cached) {
+        const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
+        if (parsed && typeof parsed === 'object') return { data: parsed, fromCache: true };
+    }
+    if (inflightMap.has(uid)) return inflightMap.get(uid);
+    const promise = (async () => {
+        await enforceBadgeRateLimit(uid);
+        const rpc = isStaff ? 'rpc_get_staff_unread_badge_counts_for_staff' : 'rpc_get_admin_unread_badge_counts_for_admin';
+        const params = isStaff ? { p_user_id: uid } : { p_admin_id: uid };
+        const { data, error } = await supabase.rpc(rpc, params);
+        if (error) throw new Error(error.message);
+        await redis.set(cacheKey, data, { ex: BADGE_TTL_SECONDS });
+        return { data, fromCache: false };
+    })();
+    inflightMap.set(uid, promise);
+    try { return await promise; } finally { inflightMap.delete(uid); }
+};
 
 // Fetch one hostel's subscription: Redis first, DB on miss, track plan members.
 const getHostelSubscription = async (uid, hostelId, opts = {}) => {
@@ -298,6 +332,27 @@ app.post('/api/v1/subscription/cache/invalidate', (req, res) => {
     return res.status(400).json({ error: 'hostel_id or plan_code required.' });
 });
 
+// --- Badge API (per-admin/per-warden, 45s TTL, per-admin invalidation) ---
+app.get('/api/v1/badges/me', requireAuth, async (req, res) => {
+    const uid = req.uid;
+    // Detect role via cheap profile lookup (admin vs warden) — fallback to admin if unknown
+    let isStaff = false;
+    try {
+        const { data } = await supabase.from('staff_records').select('user_id').eq('user_id', uid).limit(1).maybeSingle();
+        isStaff = !!data;
+    } catch {}
+    try {
+        const { data, fromCache } = await getBadgeCounts(uid, isStaff);
+        res.set('X-Cache', fromCache ? 'HIT' : 'MISS');
+        res.set('X-Admin-Id', uid);
+        res.set('Cache-Control', 'private, no-store');
+        res.json({ ok: true, counts: data });
+    } catch (err) {
+        if (err.status === 429) return res.status(429).json({ error: err.message });
+        res.status(502).json({ error: `Upstream failure: ${err.message}` });
+    }
+});
+
 // --- Invalidation ------------------------------------------------------------
 // DB is the source of truth: any change to a hostel's subscription or a
 // plan's pricing/limits flushes the affected Redis keys instantly. Only
@@ -325,6 +380,45 @@ const flushPlanMembers = async (planCode) => {
     }
 };
 
+const flushBadgeAdmin = (adminId) => {
+    if (!adminId) return;
+    redis.del(keyBadgeAdmin(adminId)).then((n) => console.log(`[RT][BADGE] admin ${adminId} flushed ${n}`)).catch((e) => console.error(e.message));
+};
+const flushBadgeStaff = (staffId) => {
+    if (!staffId) return;
+    redis.del(keyBadgeStaff(staffId)).then((n) => console.log(`[RT][BADGE] staff ${staffId} flushed ${n}`)).catch((e) => console.error(e.message));
+};
+const flushBadgesForHostel = async (hostelId) => {
+    if (!hostelId) return;
+    try {
+        const { data: h } = await supabase.from('hostels').select('admin_id').eq('id', hostelId).maybeSingle();
+        if (h?.admin_id) await redis.del(keyBadgeAdmin(h.admin_id));
+        const { data: assigns } = await supabase.from('staff_assignments').select('staff_id, staff_records!inner(user_id)').eq('hostel_id', hostelId);
+        if (Array.isArray(assigns)) {
+            for (const a of assigns) {
+                const uid = a.staff_records?.user_id || a.staff_id;
+                if (uid) await redis.del(keyBadgeStaff(uid));
+            }
+        }
+    } catch (e) { console.error('[RT][BADGE] flushBadgesForHostel failed', e.message); }
+};
+const flushBadgesForComplaint = async (payload) => {
+    const tenantId = payload.new?.tenant_id || payload.old?.tenant_id;
+    if (!tenantId) return flushBadgesForHostel(payload.new?.hostel_id || payload.old?.hostel_id);
+    try {
+        const { data: stay } = await supabase.from('tenant_stays').select('hostel_id').eq('tenant_id', tenantId).eq('status', 'Active').limit(1).maybeSingle();
+        if (stay?.hostel_id) return flushBadgesForHostel(stay.hostel_id);
+        // Fallback: try hostel_id directly if present (future schema)
+        if (payload.new?.hostel_id || payload.old?.hostel_id) return flushBadgesForHostel(payload.new?.hostel_id || payload.old?.hostel_id);
+    } catch {}
+};
+const flushBadgesForEnquiry = async (payload) => {
+    const adminId = payload.new?.admin_id || payload.old?.admin_id;
+    if (adminId) await redis.del(keyBadgeAdmin(adminId));
+    const hid = payload.new?.hostel_id || payload.old?.hostel_id;
+    if (hid) await flushBadgesForHostel(hid);
+};
+
 // Guards against stacking duplicate channels when (re)starting.
 let realtimeChannelUp = false;
 
@@ -345,6 +439,7 @@ const setupRealtimeInvalidation = () => {
             (payload) => {
                 const hostelId = payload.new?.hostel_id || payload.old?.hostel_id;
                 flushHostelSub(hostelId);
+                flushBadgesForHostel(hostelId);
             }
         )
         .on(
@@ -355,6 +450,18 @@ const setupRealtimeInvalidation = () => {
                 flushPlanMembers(planCode);
             }
         )
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'enquiries' }, (p) => flushBadgesForEnquiry(p))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'leave_requests' }, (p) => flushBadgesForHostel(p.new?.hostel_id || p.old?.hostel_id))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'announcements' }, (p) => {
+            const ids = p.new?.target_hostel_ids || p.old?.target_hostel_ids || [];
+            if (Array.isArray(ids) && ids.length) ids.forEach(flushBadgesForHostel); else { redis.scan(0,{match:'badge:*',count:100}).then(([n,keys])=>{ if(keys?.length) redis.del(...keys); }); }
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'student_complaints' }, (p) => flushBadgesForComplaint(p))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'pre_bookings' }, (p) => flushBadgesForHostel(p.new?.hostel_id || p.old?.hostel_id))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'tenant_penalties' }, (p) => { const hid = p.new?.hostel_id || p.old?.hostel_id; if (hid) flushBadgesForHostel(hid); else if (p.new?.admin_id) flushBadgeAdmin(p.new.admin_id); })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'visitor_passes' }, (p) => flushBadgesForHostel(p.new?.hostel_id || p.old?.hostel_id))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'admin_notifications' }, (p) => flushBadgeAdmin(p.new?.admin_id || p.old?.admin_id))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_notifications' }, (p) => flushBadgeStaff(p.new?.staff_id || p.old?.staff_id))
         .subscribe((status) => {
             console.log(`[RT] realtime subscription-cache channel: ${status}`);
             if (status === 'SUBSCRIBED') {
@@ -367,11 +474,10 @@ const setupRealtimeInvalidation = () => {
             }
         });
 };
-// Startup / reconnect safety: remove every subscription cache key so no stale
-// value survives a process restart or a realtime gap.
+// Startup / reconnect safety: remove every subscription + badge cache key
 const flushAllSubscriptionKeys = async () => {
     let deleted = 0;
-    for (const pattern of ['subscription:hostel:*', 'subs:hostel:plan:*']) {
+    for (const pattern of ['subscription:hostel:*', 'subs:hostel:plan:*', 'badge:admin:*', 'badge:staff:*']) {
         let cursor = '0';
         do {
             const [next, keys] = await redis.scan(cursor, { match: pattern, count: 100 });
@@ -381,7 +487,7 @@ const flushAllSubscriptionKeys = async () => {
             }
         } while (cursor && cursor !== '0');
     }
-    console.log(`[SYS] boot flush deleted ${deleted} subscription cache keys`);
+    console.log(`[SYS] boot flush deleted ${deleted} subscription+badge cache keys`);
     return deleted;
 };
 
