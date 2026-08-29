@@ -1,25 +1,26 @@
 ﻿// Aavastay Subscription Cache API (per-hostel)
 // -----------------------------------------------------------------------------
 // Stateless Express API that serves per-hostel subscription data backed by
-// Upstash Redis (no TTL - keys stay stable until explicitly invalidated).
+// Upstash Redis (5-min safety TTL + explicit invalidation).
 // Deployed on Render / Vercel alongside the MQTT worker.
 //
-// Flow:  Frontend (60s memory cache) -> GET /api/v1/subscription/me|hostel/:id
+// Flow:  Frontend (instant snapshot) -> GET /api/v1/subscription/me|hostel/:id
 //        -> JWT verified (jose + Supabase JWKS) -> Redis GET subscription:hostel:<id>
+//        -> hit  -> serve instantly (green banner, 0 DB calls)
 //        -> miss -> Supabase rpc_server_get_subscription(uid, hostelId)
-//        -> Redis SET (stable)
+//        -> Redis SETEX 300s (5-min safety TTL)
 //
 // INVALIDATION MODEL (DB is the source of truth):
 //   * Realtime subscriber below listens for changes on hostel_subscriptions,
-//     subscription_plans and hostels - any write (purchase via edge fn,
-//     master plan change, pg_cron expiry downgrade) deletes the affected
-//     Redis keys instantly. No 10-minute TTL, no edge-function round trips.
+//     subscription_plans - any write (purchase via edge fn, master plan change,
+//     pg_cron expiry downgrade) deletes the affected Redis keys instantly.
 //   * All keys are flushed on startup (changes made while this process was
 //     down cannot be replayed through realtime).
 //   * POST /api/v1/subscription/cache/invalidate remains as a manual /
 //     emergency flush (shared-secret protected).
-//   * Optional CACHE_SAFETY_TTL_HOURS (default 0 = no TTL) can be set as a
-//     belt-and-suspenders safety net.
+//   * 5-min TTL is the safety net: if realtime ever drops (network blip,
+//     Supabase outage), no admin ever sees stale data for more than 5 min.
+//     Before this fix TTL was 0 (infinite) — stale forever if realtime missed.
 //
 // MULTI-TENANCY & SECURITY:
 //  * The admin id used for every DB call comes ONLY from the verified JWT
@@ -50,7 +51,8 @@ const {
     CORS_ORIGINS = '',
     CACHE_INVALIDATE_SECRET = '',
     RATE_LIMIT_PER_MIN = 120,
-    CACHE_SAFETY_TTL_HOURS = 0,   // 0 = no TTL (stable until invalidated)
+    CACHE_SAFETY_TTL_HOURS = 0,   // 0 = use default 5-min safety TTL
+    CACHE_TTL_SECONDS = 300,      // per-hostel subscription TTL (seconds)
 } = process.env;
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
@@ -126,43 +128,63 @@ const safeEqual = (a, b) => {
     return crypto.timingSafeEqual(ba, bb);
 };
 
-// Fetch one hostel's subscription: Redis first, DB on miss, track plan members.
-const getHostelSubscription = async (uid, hostelId) => {
-    const cacheKey = keySubscription(hostelId);
+// In-flight dedup per hostel: concurrent misses for same hostel share one RPC.
+const inflightHostel = new Map();
 
-    const cached = await redis.get(cacheKey);
-    if (cached) {
-        const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
-        if (parsed && typeof parsed === 'object') {
-            return { data: parsed, fromCache: true };
+// Fetch one hostel's subscription: Redis first, DB on miss, track plan members.
+const getHostelSubscription = async (uid, hostelId, opts = {}) => {
+    const cacheKey = keySubscription(hostelId);
+    const skipCache = opts.refresh === true;
+
+    if (!skipCache) {
+        const cached = await redis.get(cacheKey);
+        if (cached) {
+            const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
+            if (parsed && typeof parsed === 'object') {
+                return { data: parsed, fromCache: true };
+            }
         }
     }
 
-    await enforceRateLimit(uid);
-
-    const { data, error } = await supabase.rpc('rpc_server_get_subscription', {
-        p_admin_uid: uid,
-        p_hostel_id: hostelId,
-    });
-    if (error) throw new Error(error.message);
-    if (!data?.ok) throw new Error(data?.error || 'Subscription lookup failed.');
-
-    // Stable cache entry: no TTL by default (invalidated on DB change via
-    // the realtime subscriber). CACHE_SAFETY_TTL_HOURS opt-in safety net.
-    const safetyTtl = Math.max(0, Math.floor(Number(CACHE_SAFETY_TTL_HOURS) * 3600));
-    if (safetyTtl > 0) {
-        await redis.set(cacheKey, data, { ex: safetyTtl });
-    } else {
-        await redis.set(cacheKey, data);
+    // Thundering-herd guard: if another request is already fetching this hostel, join it
+    if (inflightHostel.has(hostelId)) {
+        return inflightHostel.get(hostelId);
     }
 
-    const planCode = data.subscription?.plan?.code;
-    if (planCode) {
-        await redis.sadd(keyPlanMembers(planCode), hostelId);
-        await redis.expire(keyPlanMembers(planCode), 86400);
-    }
+    const promise = (async () => {
+        await enforceRateLimit(uid);
 
-    return { data, fromCache: false };
+        const { data, error } = await supabase.rpc('rpc_server_get_subscription', {
+            p_admin_uid: uid,
+            p_hostel_id: hostelId,
+        });
+        if (error) throw new Error(error.message);
+        if (!data?.ok) throw new Error(data?.error || 'Subscription lookup failed.');
+
+        // 5-min safety TTL + explicit realtime invalidation. Previously 0 (infinite)
+        // caused stale forever if realtime dropped — now every key auto-expires.
+        let ttl = Math.floor(Number(CACHE_TTL_SECONDS) || 300);
+        // Back-compat: if CACHE_SAFETY_TTL_HOURS is set (>0), it overrides
+        const hoursOverride = Math.floor(Number(CACHE_SAFETY_TTL_HOURS) * 3600);
+        if (hoursOverride > 0) ttl = hoursOverride;
+        ttl = Math.max(60, Math.min(ttl, 3600)); // clamp 1 min .. 1 hour
+        await redis.set(cacheKey, data, { ex: ttl });
+
+        const planCode = data.subscription?.plan?.code;
+        if (planCode) {
+            await redis.sadd(keyPlanMembers(planCode), hostelId);
+            await redis.expire(keyPlanMembers(planCode), 86400);
+        }
+
+        return { data, fromCache: false };
+    })();
+
+    inflightHostel.set(hostelId, promise);
+    try {
+        return await promise;
+    } finally {
+        inflightHostel.delete(hostelId);
+    }
 };
 
 // --- Routes ------------------------------------------------------------------
@@ -177,60 +199,54 @@ app.get('/health', async (_req, res) => {
     });
 });
 
-// All subscriptions for the authenticated admin (per-hostel).
+// All subscriptions for the authenticated admin (per-hostel) - parallelized.
 app.get('/api/v1/subscription/me', requireAuth, async (req, res) => {
     const uid = req.uid;
     const refresh = req.query.refresh === '1';
 
     try {
-        // Hostel id + name list for this admin only (service role bypasses RLS,
-        // but the WHERE clause is pinned to the verified JWT uid).
         const { data: hostels, error: hostelError } = await supabase
             .from('hostels')
             .select('id, name')
             .eq('admin_id', uid);
         if (hostelError) throw new Error(hostelError.message);
 
-        const subscriptions = [];
-        for (const h of hostels || []) {
-            if (!refresh) {
-                const cached = await redis.get(keySubscription(h.id));
-                if (cached) {
-                    const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
-                    if (parsed?.ok) {
-                        subscriptions.push(parsed.subscription);
-                        continue;
-                    }
-                }
-            }
-            const { data, fromCache } = await getHostelSubscription(uid, h.id);
-            if (data?.ok && data.subscription) {
-                subscriptions.push({ ...data.subscription, hostel_name: h.name });
-            }
-            if (fromCache) {
-                res.set('X-Cache', 'HIT');
-            }
-        }
+        const list = hostels || [];
+        // Parallel fetch: all hostels at once (was sequential N+1, now ~1x latency)
+        const results = await Promise.all(
+            list.map(async (h) => {
+                const { data, fromCache } = await getHostelSubscription(uid, h.id, { refresh });
+                const sub = data?.ok && data.subscription ? { ...data.subscription, hostel_name: h.name } : null;
+                return { sub, fromCache };
+            })
+        );
 
-        console.log(`[API] GET /me uid=${uid} hostels=${subscriptions.length}`);
+        const subscriptions = results.map((r) => r.sub).filter(Boolean);
+        const allHit = results.length > 0 && results.every((r) => r.fromCache);
+        const anyHit = results.some((r) => r.fromCache);
+
+        // Truthful header: HIT only if every hostel came from Redis, MISS if any was fetched
+        res.set('X-Cache', allHit ? 'HIT' : anyHit ? 'PARTIAL' : 'MISS');
         res.set('X-Admin-Id', uid);
         res.set('Cache-Control', 'private, no-store');
+        console.log(`[API] GET /me uid=${uid} hostels=${subscriptions.length} cache=${allHit ? 'HIT' : anyHit ? 'PARTIAL' : 'MISS'}`);
         res.json({ ok: true, subscriptions });
     } catch (err) {
         res.status(502).json({ error: `Upstream failure: ${err.message}` });
     }
 });
 
-// Single hostel subscription (used by per-page gates).
+// Single hostel subscription (used by per-page gates). ?refresh=1 bypasses Redis.
 app.get('/api/v1/subscription/hostel/:hostelId', requireAuth, async (req, res) => {
     const uid = req.uid;
     const { hostelId } = req.params;
+    const refresh = req.query.refresh === '1';
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(hostelId || '')) {
         return res.status(400).json({ error: 'Invalid hostel id.' });
     }
 
     try {
-        const { data, fromCache } = await getHostelSubscription(uid, hostelId);
+        const { data, fromCache } = await getHostelSubscription(uid, hostelId, { refresh });
         res.set('X-Cache', fromCache ? 'HIT' : 'MISS');
         res.set('X-Admin-Id', uid);
         res.set('Cache-Control', 'private, no-store');
@@ -336,7 +352,7 @@ const setupRealtimeInvalidation = () => {
             { event: '*', schema: 'public', table: 'subscription_plans' },
             (payload) => {
                 const planCode = payload.new?.code || payload.old?.code;
-                flushPlan(planCode);
+                flushPlanMembers(planCode);
             }
         )
         .subscribe((status) => {
@@ -376,9 +392,12 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(PORT, async () => {
+    const ttlSec = Math.floor(Number(process.env.CACHE_TTL_SECONDS) || 300);
+    const hoursOverride = Math.floor(Number(CACHE_SAFETY_TTL_HOURS) * 3600);
+    const effectiveTtl = hoursOverride > 0 ? hoursOverride : ttlSec;
     console.log(`[SYS] Subscription cache API listening on port ${PORT}`);
     console.log(`[SYS] Redis: ${UPSTASH_REDIS_REST_URL}`);
-    console.log(`[SYS] Cache TTL: ${Number(CACHE_SAFETY_TTL_HOURS) > 0 ? `${CACHE_SAFETY_TTL_HOURS}h safety TTL` : 'none (stable until explicit invalidation)'}`);
+    console.log(`[SYS] Cache TTL: ${effectiveTtl}s safety TTL (realtime invalidation primary)`);
 
     await flushAllSubscriptionKeys();
     setupRealtimeInvalidation();

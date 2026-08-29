@@ -37,8 +37,12 @@ const callEdgeFunction = async (name, payload) => {
     return data;
 };
 
-export const createSubscriptionOrder = ({ planCode, hostelId = null, tenureDays = 30 } = {}) => {
+export const createSubscriptionOrder = ({ planCode, hostelId = null, tenureDays = 30, hostels = null } = {}) => {
     if (!planCode) throw new Error('planCode is required to create a subscription order.');
+    // hostels: [{ hostelId, tenureDays }] lets the edge create ONE combined Razorpay order for all toggled-ON properties
+    if (Array.isArray(hostels) && hostels.length > 0) {
+        return callEdgeFunction('subscription-checkout', { action: 'create', planCode, hostels });
+    }
     return callEdgeFunction('subscription-checkout', { action: 'create', planCode, hostelId, tenureDays });
 };
 

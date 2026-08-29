@@ -133,7 +133,10 @@ export default function SubscriptionTab({ detailedHostels }) {
         [detailedHostels, subscriptionForHostel]
     );
 
-    // Sequential per-hostel checkout: one Razorpay order per included property.
+    // Combined cart checkout: ONE Razorpay order for all toggled-ON properties.
+    // The gateway amount is the sum of each selected hostel's discounted+GST total —
+    // exactly the "Total Payable" shown in the Billing Summary. Only hostels
+    // whose toggle is ON (rows) are charged.
     const handlePayNow = useCallback(async () => {
         if (paying || rows.length === 0) return;
         setPaying(true);
@@ -143,42 +146,41 @@ export default function SubscriptionTab({ detailedHostels }) {
             const loaded = await loadRazorpayScript();
             if (!loaded) throw new Error('Payment gateway failed to load. Check your connection.');
 
-            for (const r of rows) {
-                const orderData = await createSubscriptionOrder({
-                    planCode: vistaar?.code || 'vistaar',
-                    hostelId: r.hostel.id,
-                    tenureDays: r.months * 30,
+            const orderData = await createSubscriptionOrder({
+                planCode: vistaar?.code || 'vistaar',
+                hostels: rows.map((r) => ({ hostelId: r.hostel.id, tenureDays: r.months * 30 })),
+            });
+
+            await new Promise((resolve, reject) => {
+                const totalLabel = rows.length === 1 ? `${rows[0].months} month(s)` : `${rows.length} properties`;
+                const options = {
+                    key: orderData.keyId,
+                    amount: orderData.amount,
+                    currency: orderData.currency,
+                    name: 'Aavastay',
+                    description: `${orderData.plan?.name || vistaar?.name || 'Vistaar'} Plan - ${totalLabel} · ${fmtINR(total)} total`,
+                    order_id: orderData.orderId,
+                    theme: { color: '#ea580c' },
+                    handler: async (response) => {
+                        try {
+                            await verifySubscriptionPayment({
+                                orderId: response.razorpay_order_id,
+                                paymentId: response.razorpay_payment_id,
+                                signature: response.razorpay_signature,
+                            });
+                            resolve();
+                        } catch (err) {
+                            reject(err);
+                        }
+                    },
+                    modal: { ondismiss: () => reject(new Error('Payment window closed before completing.')) },
+                };
+                const rzp = new window.Razorpay(options);
+                rzp.on('payment.failed', (resp) => {
+                    reject(new Error(resp?.error?.description || 'Payment failed. Please try again.'));
                 });
-                await new Promise((resolve, reject) => {
-                    const options = {
-                        key: orderData.keyId,
-                        amount: orderData.amount,
-                        currency: orderData.currency,
-                        name: 'Aavastay',
-                        description: `${orderData.plan?.name || vistaar?.name || 'Vistaar'} Plan - ${r.months} month(s) (${r.hostel.name || 'Hostel'})`,
-                        order_id: orderData.orderId,
-                        theme: { color: '#ea580c' },
-                        handler: async (response) => {
-                            try {
-                                await verifySubscriptionPayment({
-                                    orderId: response.razorpay_order_id,
-                                    paymentId: response.razorpay_payment_id,
-                                    signature: response.razorpay_signature,
-                                });
-                                resolve();
-                            } catch (err) {
-                                reject(err);
-                            }
-                        },
-                        modal: { ondismiss: () => reject(new Error('Payment window closed before completing.')) },
-                    };
-                    const rzp = new window.Razorpay(options);
-                    rzp.on('payment.failed', (resp) => {
-                        reject(new Error(resp?.error?.description || 'Payment failed. Please try again.'));
-                    });
-                    rzp.open();
-                });
-            }
+                rzp.open();
+            });
 
             await invalidate();
             await refresh({ force: true });
@@ -188,7 +190,7 @@ export default function SubscriptionTab({ detailedHostels }) {
         } finally {
             setPaying(false);
         }
-    }, [paying, rows, vistaar, invalidate, refresh]);
+    }, [paying, rows, vistaar, invalidate, refresh, total]);
 
     const planBadge = (hostelId) => {
         const sub = subscriptionForHostel(hostelId);

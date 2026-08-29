@@ -1,4 +1,4 @@
-import { supabase } from '@/services/supabase';
+﻿import { supabase } from '@/services/supabase';
 
 // Helper to parse User Agent
 export const parseUserAgent = () => {
@@ -26,30 +26,40 @@ export const parseUserAgent = () => {
 
 // Helper to fetch IP and Location
 export const fetchIpAndLocation = async () => {
+    // Check cache first
+    const cached = sessionStorage.getItem('admin_session_ip_location');
+    if (cached) {
+        try {
+            return JSON.parse(cached);
+        } catch (e) {}
+    }
+
+    let result = { ip: '127.0.0.1', location: 'Local Session' };
+
     try {
         const res = await fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(3000) });
         if (res.ok) {
             const data = await res.json();
-            return {
+            result = {
                 ip: data.ip || 'Unknown IP',
                 location: `${data.city || 'Unknown'}, ${data.region || ''}, ${data.country_name || 'India'}`
             };
+            sessionStorage.setItem('admin_session_ip_location', JSON.stringify(result));
+            return result;
         }
-    } catch (err) {
-        // Fallback
-    }
+    } catch (err) {}
 
     try {
         const res = await fetch('https://api.ipify.org?format=json', { signal: AbortSignal.timeout(3000) });
         if (res.ok) {
             const data = await res.json();
-            return { ip: data.ip || '127.0.0.1', location: 'India' };
+            result = { ip: data.ip || '127.0.0.1', location: 'India' };
+            sessionStorage.setItem('admin_session_ip_location', JSON.stringify(result));
+            return result;
         }
-    } catch (err) {
-        // Fallback
-    }
+    } catch (err) {}
 
-    return { ip: '127.0.0.1', location: 'Local Session' };
+    return result;
 };
 
 // Main function to record admin session
@@ -81,3 +91,5 @@ export const recordCurrentAdminSession = async (user) => {
         console.error('Session record error:', err);
     }
 };
+
+

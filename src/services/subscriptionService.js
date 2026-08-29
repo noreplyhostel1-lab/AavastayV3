@@ -2,7 +2,7 @@ import { supabase } from '@/services/supabase';
 
 // Subscription reads (PER-HOSTEL) - every read goes through exactly one of
 // these sources (visible in the console):
-//   1. Upstash Redis (backend API, 10-min TTL) - green banner
+//   1. Upstash Redis (backend API, 5-min safety TTL) - green banner
 //   2. Supabase database (backend RPC, or direct RPC fallback) - blue/orange
 //   3. Anonymous visitors get a local Uday fallback so the rate-limited RPC
 //      is never fired by public marketing pages.
@@ -102,8 +102,11 @@ export const setSelectedHostelId = async (hostelId) => {
     }
 };
 
-// --- Instant-render snapshot (localStorage, per admin+hostel, 10 min TTL) ----
-const SNAPSHOT_TTL_MS = 10 * 60_000;
+// --- Instant-render snapshot (localStorage, per admin+hostel, 3 min TTL) -----
+// Reduced from 10 min: after expiry/downgrade the snapshot showed stale Vistaar
+// for up to 10 min before background refresh. 3 min keeps instant-render fast
+// while guaranteeing fresh limits quickly. Backend safety TTL is 5 min.
+const SNAPSHOT_TTL_MS = 3 * 60_000;
 const snapshotKey = (userId, hostelId) => `aavastay:subscription:${userId}:${hostelId}`;
 
 export const getSubscriptionSnapshot = async (hostelId = null) => {
@@ -263,10 +266,18 @@ supabase.auth.onAuthStateChange((event) => {
     }
 });
 
-// --- Plans catalog (public, realtime-live via the provider) ------------------
+// --- Plans catalog (public, realtime-live) -----------------------------------
+// TTL 30s + explicit invalidate: master price/discount edits push via
+// supabase_realtime (SubscriptionTab/MasterPlanManagement), so we clear cache
+// on any postgres_changes event. Previously 60s stale window hid price edits.
 let plansCache = null;
 let plansCacheAt = 0;
-const PLANS_CACHE_MS = 60_000;
+const PLANS_CACHE_MS = 30_000;
+
+export const invalidatePlansCache = () => {
+    plansCache = null;
+    plansCacheAt = 0;
+};
 
 export const getAvailablePlans = async ({ force = false } = {}) => {
     if (!force && plansCache && Date.now() - plansCacheAt < PLANS_CACHE_MS) return plansCache;
@@ -277,6 +288,18 @@ export const getAvailablePlans = async ({ force = false } = {}) => {
     plansCacheAt = Date.now();
     return plans;
 };
+
+// Auto-invalidate plans catalog on any plan change (pricing/discount)
+try {
+    supabase
+        .channel('realtime:plans-cache')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'subscription_plans' }, () => {
+            invalidatePlansCache();
+        })
+        .subscribe();
+} catch {
+    // Realtime optional — TTL still handles it
+}
 
 // --- Permissions --------------------------------------------------------------
 // True when the given feature is unlocked by the caller's plan.
