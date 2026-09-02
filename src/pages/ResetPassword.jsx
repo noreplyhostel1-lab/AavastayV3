@@ -40,31 +40,41 @@ export default function ResetPassword() {
                     return;
                 }
 
-                // PKCE: exchange code for session if present (detectSessionInUrl is true but we ensure it)
+                // PKCE: detectSessionInUrl:true already auto-exchanges code in supabase.js
+                // Do NOT call exchangeCodeForSession manually here — it causes "code verifier not found"
+                // when link is opened in a different browser/device or verifier was cleared.
+                // Instead wait for session via getSession + PASSWORD_RECOVERY event below.
                 if (code) {
-                    const { error: exchErr } = await supabase.auth.exchangeCodeForSession(window.location.href);
-                    if (exchErr) {
-                        // Fallback: let detectSessionInUrl handle, but surface error if still no session
-                        console.warn('exchangeCodeForSession failed:', exchErr.message);
-                    }
+                    // Give detectSessionInUrl a moment to finish. If verifier missing (cross-device),
+                    // Supabase will set ?error=... and we already handled above. For PKCE verifier missing
+                    // without error param, detect via subsequent getSession === null.
+                    // Clean the URL to avoid re-processing code on refresh
+                    try { window.history.replaceState({}, '', window.location.pathname); } catch {}
                 }
 
                 const { data: { session } } = await supabase.auth.getSession();
                 if (cancelled) return;
                 if (!session) {
-                    // No session and no code/error -> direct access -> redirect to login
-                    // But if code was present and exchange just happened, session may be PASSWORD_RECOVERY type
-                    // Check again after a short tick via onAuthStateChange
-                    const hasRecoveryParams = url.searchParams.has('code') || url.hash.includes('type=recovery');
+                    const hasRecoveryParams = url.searchParams.has('code') || url.searchParams.has('error') || url.hash.includes('type=recovery');
                     if (!hasRecoveryParams) {
                         navigate('/login', { replace: true });
                     } else {
-                        // Wait briefly for auth state to settle (PKCE async)
+                        // Wait briefly for auth state to settle (PKCE async via detectSessionInUrl)
+                        // If still no session after wait, it's a cross-device / cleared-storage case
                         setTimeout(async () => {
+                            if (cancelled) return;
                             const { data: { session: s2 } } = await supabase.auth.getSession();
-                            if (!s2 && !cancelled) navigate('/login', { replace: true });
+                            if (!s2) {
+                                // Check if we had a code but no session -> likely PKCE verifier missing (different browser)
+                                if (code) {
+                                    setError('This reset link was opened in a different browser or device, or your storage was cleared. Please open the link in the same browser where you requested the reset, or request a new link from the login page.');
+                                    setCheckingSession(false);
+                                    return;
+                                }
+                                navigate('/login', { replace: true });
+                            }
                             if (!cancelled) setCheckingSession(false);
-                        }, 800);
+                        }, 1200);
                         return;
                     }
                 }
