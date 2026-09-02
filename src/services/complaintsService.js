@@ -1,6 +1,32 @@
 import { supabase } from '@/services/supabase';
 
 /**
+ * Normalizes complaint records across Admin, Warden, and Student RPC responses
+ * Prioritizes local_tenant_id (like A2AST15) for property-scoped operations
+ * while keeping student identity and sensitive auth IDs strictly protected.
+ */
+const normalizeComplaint = (c) => {
+  if (!c) return c;
+  const name = c.student_name || c.tenant_name || c.full_name || c.name || c.student_full_name || 'Tenant';
+  const mobile = c.student_phone || c.tenant_mobile || c.mobile || c.phone || c.student_mobile || '—';
+  const localId = c.local_tenant_id || c.aava_id || c.tenant_uid || '';
+  const room = c.room_number || c.room_no || 'Unassigned';
+  const hostel = c.hostel_name || 'Hostel';
+
+  return {
+    ...c,
+    student_name: name,
+    tenant_name: name,
+    student_phone: mobile,
+    tenant_mobile: mobile,
+    local_tenant_id: localId,
+    aava_id: localId,
+    room_number: room,
+    hostel_name: hostel
+  };
+};
+
+/**
  * Centralized Complaints Service
  * 
  * Directly queries Supabase using RPCs and Realtime.
@@ -16,76 +42,262 @@ class ComplaintsService {
   // ADMIN PORTAL
   // ========================================================================
 
-  async getAdminComplaints({ hostelId = null, viewMode = 'all', page = 1, searchQuery = '', forceRefresh = false }) {
-    
-    const { data, error } = await supabase.rpc('rpc_admin_get_complaints', {
-      p_hostel_id: hostelId,
-      p_view_mode: viewMode,
-      p_page: page,
-      p_page_size: 10,
-      p_search_query: searchQuery || null,
-    });
-    if (error) {
-      throw error;
+  async getAdminComplaints({ hostelId = null, viewMode = 'all', page = 1, searchQuery = '', forceRefresh = false } = {}) {
+    const cleanHostelId = hostelId && typeof hostelId === 'string' && hostelId.trim() !== '' ? hostelId.trim() : null;
+    const cleanSearch = searchQuery && typeof searchQuery === 'string' && searchQuery.trim() !== '' ? searchQuery.trim() : null;
+    const cleanViewMode = viewMode || 'all';
+    const cleanPage = Number(page) || 1;
+
+    try {
+      const { data, error } = await supabase.rpc('rpc_admin_get_complaints', {
+        p_hostel_id: cleanHostelId,
+        p_view_mode: cleanViewMode,
+        p_page: cleanPage,
+        p_page_size: 10,
+        p_search_query: cleanSearch,
+      });
+      if (error) throw error;
+      
+      const totalCount = data?.[0]?.total_count || data?.length || 0;
+      const complaints = (data || []).map(normalizeComplaint);
+      
+      return {
+        complaints,
+        totalItems: Number(totalCount),
+        totalPages: Math.max(1, Math.ceil(Number(totalCount) / 10)),
+        currentPage: cleanPage,
+      };
+    } catch (rpcErr) {
+      console.warn('Admin complaints RPC fallback activated:', rpcErr?.message || rpcErr);
+
+      // Direct fallback via student_complaints with Admin RLS
+      let query = supabase
+        .from('student_complaints')
+        .select(`
+          id,
+          complaint_uid,
+          tenant_id,
+          stay_id,
+          hostel_id,
+          category,
+          title,
+          description,
+          location_details,
+          photo_url,
+          room_number,
+          status,
+          priority,
+          admin_remarks,
+          created_at,
+          resolved_at,
+          cancelled_at,
+          hostels(id, name),
+          tenant_stays(id, full_name, mobile, local_tenant_id),
+          tenants(id, full_name, mobile, aava_id)
+        `, { count: 'exact' });
+
+      if (cleanHostelId) {
+        query = query.eq('hostel_id', cleanHostelId);
+      }
+
+      if (cleanViewMode === 'active') {
+        query = query.in('status', ['Open', 'In Progress']);
+      } else if (cleanViewMode === 'Open' || cleanViewMode === 'In Progress' || cleanViewMode === 'Resolved' || cleanViewMode === 'Cancelled') {
+        query = query.eq('status', cleanViewMode);
+      } else if (cleanViewMode === 'history') {
+        query = query.in('status', ['Resolved', 'Cancelled']);
+      }
+
+      if (cleanSearch) {
+        query = query.or(`title.ilike.%${cleanSearch}%,description.ilike.%${cleanSearch}%,complaint_uid.ilike.%${cleanSearch}%,room_number.ilike.%${cleanSearch}%`);
+      }
+
+      const from = (cleanPage - 1) * 10;
+      const to = from + 9;
+      query = query.order('created_at', { ascending: false }).range(from, to);
+
+      const { data: fallbackData, count, error: fallbackErr } = await query;
+      if (fallbackErr) throw fallbackErr;
+
+      const complaints = (fallbackData || []).map((row) => {
+        const stay = Array.isArray(row.tenant_stays) ? row.tenant_stays[0] : row.tenant_stays;
+        const tenant = Array.isArray(row.tenants) ? row.tenants[0] : row.tenants;
+        const hostel = Array.isArray(row.hostels) ? row.hostels[0] : row.hostels;
+
+        return normalizeComplaint({
+          ...row,
+          tenant_name: stay?.full_name || tenant?.full_name || 'Tenant',
+          student_name: stay?.full_name || tenant?.full_name || 'Tenant',
+          tenant_mobile: stay?.mobile || tenant?.mobile || '—',
+          student_phone: stay?.mobile || tenant?.mobile || '—',
+          local_tenant_id: stay?.local_tenant_id || tenant?.aava_id || '',
+          aava_id: stay?.local_tenant_id || tenant?.aava_id || '',
+          hostel_name: hostel?.name || 'Hostel',
+        });
+      });
+
+      return {
+        complaints,
+        totalItems: count || complaints.length,
+        totalPages: Math.max(1, Math.ceil((count || complaints.length) / 10)),
+        currentPage: cleanPage,
+      };
     }
-    
-    // RPC returns { complaints, total_count } in each row
-    const totalCount = data?.[0]?.total_count || 0;
-    const complaints = data || [];
-    
-    return {
-      complaints,
-      totalItems: totalCount,
-      totalPages: Math.ceil(totalCount / 10),
-      currentPage: page,
-    };
   }
 
   async getAdminStats(hostelId = null, forceRefresh = false) {
-    
-    // Use materialized view RPC for instant stats
-    const { data, error } = await supabase.rpc('rpc_admin_get_complaints_stats', {
-      p_hostel_id: hostelId,
-    });
-    if (error) {
-      throw error;
+    const cleanHostelId = hostelId && typeof hostelId === 'string' && hostelId.trim() !== '' ? hostelId.trim() : null;
+    try {
+      const { data, error } = await supabase.rpc('rpc_admin_get_complaints_stats', {
+        p_hostel_id: cleanHostelId,
+      });
+      if (error) throw error;
+      return data?.[0] || { total: 0, open: 0, in_progress: 0, resolved: 0, cancelled: 0 };
+    } catch (err) {
+      // Fallback live count
+      let query = supabase.from('student_complaints').select('status');
+      if (cleanHostelId) query = query.eq('hostel_id', cleanHostelId);
+      const { data } = await query;
+      const list = data || [];
+      return {
+        total: list.length,
+        open: list.filter(c => c.status === 'Open').length,
+        in_progress: list.filter(c => c.status === 'In Progress').length,
+        resolved: list.filter(c => c.status === 'Resolved').length,
+        cancelled: list.filter(c => c.status === 'Cancelled').length,
+      };
     }
-    return data?.[0] || { total: 0, open: 0, in_progress: 0, resolved: 0, cancelled: 0 };
   }
 
   // ========================================================================
   // WARDEN PORTAL
   // ========================================================================
 
-  async getWardenComplaints({ hostelId = null, viewMode = 'all', page = 1, searchQuery = '', forceRefresh = false }) {
-    const { data, error } = await supabase.rpc('rpc_warden_get_complaints', {
-      p_hostel_id: hostelId,
-      p_view_mode: viewMode,
-      p_page: page,
-      p_page_size: 10,
-      p_search_query: searchQuery || null,
-    });
+  async getWardenComplaints({ hostelId = null, viewMode = 'all', page = 1, searchQuery = '', forceRefresh = false } = {}) {
+    const cleanHostelId = hostelId && typeof hostelId === 'string' && hostelId.trim() !== '' ? hostelId.trim() : null;
+    const cleanSearch = searchQuery && typeof searchQuery === 'string' && searchQuery.trim() !== '' ? searchQuery.trim() : null;
+    const cleanViewMode = viewMode || 'all';
+    const cleanPage = Number(page) || 1;
 
-    if (error) throw error;
-    
-    const totalCount = data?.[0]?.total_count || 0;
-    const complaints = data || [];
-    
-    return {
-      complaints,
-      totalItems: totalCount,
-      totalPages: Math.ceil(totalCount / 10),
-      currentPage: page,
-    };
+    try {
+      const { data, error } = await supabase.rpc('rpc_warden_get_complaints', {
+        p_hostel_id: cleanHostelId,
+        p_view_mode: cleanViewMode,
+        p_page: cleanPage,
+        p_page_size: 10,
+        p_search_query: cleanSearch,
+      });
+
+      if (error) throw error;
+      
+      const totalCount = data?.[0]?.total_count || data?.length || 0;
+      const complaints = (data || []).map(normalizeComplaint);
+      
+      return {
+        complaints,
+        totalItems: Number(totalCount),
+        totalPages: Math.max(1, Math.ceil(Number(totalCount) / 10)),
+        currentPage: cleanPage,
+      };
+    } catch (rpcErr) {
+      console.warn('Warden complaints RPC fallback activated:', rpcErr?.message || rpcErr);
+
+      // Direct fallback via student_complaints with Staff RLS
+      let query = supabase
+        .from('student_complaints')
+        .select(`
+          id,
+          complaint_uid,
+          tenant_id,
+          stay_id,
+          hostel_id,
+          category,
+          title,
+          description,
+          location_details,
+          photo_url,
+          room_number,
+          status,
+          priority,
+          admin_remarks,
+          created_at,
+          resolved_at,
+          cancelled_at,
+          hostels(id, name),
+          tenant_stays(id, full_name, mobile, local_tenant_id),
+          tenants(id, full_name, mobile, aava_id)
+        `, { count: 'exact' });
+
+      if (cleanHostelId) {
+        query = query.eq('hostel_id', cleanHostelId);
+      }
+
+      if (cleanViewMode === 'active') {
+        query = query.in('status', ['Open', 'In Progress']);
+      } else if (cleanViewMode === 'Open' || cleanViewMode === 'In Progress' || cleanViewMode === 'Resolved' || cleanViewMode === 'Cancelled') {
+        query = query.eq('status', cleanViewMode);
+      } else if (cleanViewMode === 'history') {
+        query = query.in('status', ['Resolved', 'Cancelled']);
+      }
+
+      if (cleanSearch) {
+        query = query.or(`title.ilike.%${cleanSearch}%,description.ilike.%${cleanSearch}%,complaint_uid.ilike.%${cleanSearch}%,room_number.ilike.%${cleanSearch}%`);
+      }
+
+      const from = (cleanPage - 1) * 10;
+      const to = from + 9;
+      query = query.order('created_at', { ascending: false }).range(from, to);
+
+      const { data: fallbackData, count, error: fallbackErr } = await query;
+      if (fallbackErr) throw fallbackErr;
+
+      const complaints = (fallbackData || []).map((row) => {
+        const stay = Array.isArray(row.tenant_stays) ? row.tenant_stays[0] : row.tenant_stays;
+        const tenant = Array.isArray(row.tenants) ? row.tenants[0] : row.tenants;
+        const hostel = Array.isArray(row.hostels) ? row.hostels[0] : row.hostels;
+
+        return normalizeComplaint({
+          ...row,
+          tenant_name: stay?.full_name || tenant?.full_name || 'Tenant',
+          student_name: stay?.full_name || tenant?.full_name || 'Tenant',
+          tenant_mobile: stay?.mobile || tenant?.mobile || '—',
+          student_phone: stay?.mobile || tenant?.mobile || '—',
+          local_tenant_id: stay?.local_tenant_id || tenant?.aava_id || '',
+          aava_id: stay?.local_tenant_id || tenant?.aava_id || '',
+          hostel_name: hostel?.name || 'Hostel',
+        });
+      });
+
+      return {
+        complaints,
+        totalItems: count || complaints.length,
+        totalPages: Math.max(1, Math.ceil((count || complaints.length) / 10)),
+        currentPage: cleanPage,
+      };
+    }
   }
 
   async getWardenStats(hostelId = null, forceRefresh = false) {
-    const { data, error } = await supabase.rpc('rpc_warden_get_complaints_stats', {
-      p_hostel_id: hostelId,
-    });
-    
-    if (error) throw error;
-    return data?.[0] || { total: 0, open: 0, in_progress: 0, resolved: 0, cancelled: 0 };
+    const cleanHostelId = hostelId && typeof hostelId === 'string' && hostelId.trim() !== '' ? hostelId.trim() : null;
+    try {
+      const { data, error } = await supabase.rpc('rpc_warden_get_complaints_stats', {
+        p_hostel_id: cleanHostelId,
+      });
+      if (error) throw error;
+      return data?.[0] || { total: 0, open: 0, in_progress: 0, resolved: 0, cancelled: 0 };
+    } catch (err) {
+      let query = supabase.from('student_complaints').select('status');
+      if (cleanHostelId) query = query.eq('hostel_id', cleanHostelId);
+      const { data } = await query;
+      const list = data || [];
+      return {
+        total: list.length,
+        open: list.filter(c => c.status === 'Open').length,
+        in_progress: list.filter(c => c.status === 'In Progress').length,
+        resolved: list.filter(c => c.status === 'Resolved').length,
+        cancelled: list.filter(c => c.status === 'Cancelled').length,
+      };
+    }
   }
 
   // ========================================================================
@@ -95,7 +307,7 @@ class ComplaintsService {
   async getStudentComplaints(tenantId, forceRefresh = false) {
     const { data, error } = await supabase.rpc('rpc_get_my_complaints');
     if (error) throw error;
-    return data || [];
+    return (data || []).map(normalizeComplaint);
   }
 
   async getStudentStats(tenantId, forceRefresh = false) {
@@ -119,85 +331,102 @@ class ComplaintsService {
         upsert: false,
       });
 
-    if (error) {
-      console.error('Upload Error:', error);
-      throw new Error('Failed to upload photo: ' + error.message);
-    }
+    if (error) throw error;
     return data;
   }
 
-  async submitComplaint({ p_category, p_title, p_description, p_location_details, p_photo_url }) {
+  async submitComplaint({ category, title, description, locationDetails = null, photoUrl = null }) {
     const { data, error } = await supabase.rpc('rpc_submit_complaint', {
-      p_category,
-      p_title: p_title.trim(),
-      p_description: p_description?.trim() || null,
-      p_location_details: p_location_details?.trim() || null,
-      p_photo_url,
+      p_category: category,
+      p_title: title,
+      p_description: description,
+      p_location_details: locationDetails,
+      p_photo_url: photoUrl,
     });
 
     if (error) throw error;
-    return data;
-  }
-
-  async updateComplaintStatusAdmin(complaintId, status, adminRemarks) {
-    return this._updateStatus('rpc_update_complaint_status', complaintId, status, adminRemarks);
-  }
-
-  async updateComplaintStatusWarden(complaintId, status, adminRemarks) {
-    return this._updateStatus('rpc_warden_update_complaint_status', complaintId, status, adminRemarks);
-  }
-
-  async _updateStatus(rpcName, complaintId, status, adminRemarks) {
-    const { data, error } = await supabase.rpc(rpcName, {
-      p_complaint_id: complaintId,
-      p_status: status,
-      p_admin_remarks: adminRemarks || null,
-    });
-
-    if (error) throw error;
-    return data;
-  }
-
-  // ========================================================================
-  // REALTIME
-  // ========================================================================
-
-  subscribeToComplaints(callback, role = 'admin', filterId = null) {
-    const channelName = `complaints_${role}_${filterId || 'all'}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    if (!data?.success) throw new Error(data?.error || 'Failed to submit complaint.');
     
-    let filterOptions = { event: '*', schema: 'public', table: 'student_complaints' };
-    if (filterId) {
-      filterOptions.filter = role === 'student' ? `tenant_id=eq.${filterId}` : `hostel_id=eq.${filterId}`;
+    return data;
+  }
+
+  async updateComplaintStatus({ complaintId, status, remarks = null, isWarden = false }) {
+    const rpcName = isWarden ? 'rpc_warden_update_complaint_status' : 'rpc_update_complaint_status';
+    
+    try {
+      const { data, error } = await supabase.rpc(rpcName, {
+        p_complaint_id: complaintId,
+        p_status: status,
+        p_admin_remarks: remarks,
+      });
+
+      if (error) throw error;
+      if (!data?.success) throw new Error(data?.error || 'Failed to update complaint status.');
+      
+      return data;
+    } catch (rpcErr) {
+      console.warn('Update complaint status RPC fallback activated:', rpcErr?.message || rpcErr);
+
+      // Direct secure update fallback via RLS
+      const updatePayload = {
+        status,
+        admin_remarks: remarks,
+        updated_at: new Date().toISOString(),
+      };
+      if (status === 'Resolved') {
+        updatePayload.resolved_at = new Date().toISOString();
+      } else if (status === 'Cancelled') {
+        updatePayload.cancelled_at = new Date().toISOString();
+      }
+
+      const { data: updatedData, error: updateErr } = await supabase
+        .from('student_complaints')
+        .update(updatePayload)
+        .eq('id', complaintId)
+        .select()
+        .single();
+
+      if (updateErr) throw updateErr;
+      return { success: true, message: 'Complaint status updated successfully.', data: updatedData };
+    }
+  }
+
+  async updateComplaintStatusWarden(complaintId, status, remarks = null) {
+    return this.updateComplaintStatus({ complaintId, status, remarks, isWarden: true });
+  }
+
+  // ========================================================================
+  // REALTIME SUBSCRIPTIONS
+  // ========================================================================
+
+  subscribeToComplaints(onUpdate, userRole = 'student', targetId = null) {
+    const channelKey = `${userRole}_complaints_${targetId || 'global'}`;
+    
+    // Unsubscribe if exists
+    if (this.realtimeChannels.has(channelKey)) {
+      supabase.removeChannel(this.realtimeChannels.get(channelKey));
     }
 
-    const channel = supabase
-      .channel(channelName)
+    const channel = supabase.channel(channelKey)
       .on(
         'postgres_changes',
-        filterOptions,
+        {
+          event: '*',
+          schema: 'public',
+          table: 'student_complaints',
+        },
         (payload) => {
-          callback(payload);
+          onUpdate(payload);
         }
       )
       .subscribe();
 
-    this.realtimeChannels.set(channelName, channel);
-    return () => this.unsubscribe(channelName);
-  }
+    this.realtimeChannels.set(channelKey, channel);
 
-  unsubscribe(channelName) {
-    const channel = this.realtimeChannels.get(channelName);
-    if (channel) {
+    return () => {
       supabase.removeChannel(channel);
-      this.realtimeChannels.delete(channelName);
-    }
-  }
-
-  unsubscribeAll() {
-    for (const [name, channel] of this.realtimeChannels.entries()) {
-      supabase.removeChannel(channel);
-    }
-    this.realtimeChannels.clear();
+      this.realtimeChannels.delete(channelKey);
+    };
   }
 }
 

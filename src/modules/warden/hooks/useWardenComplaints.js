@@ -21,6 +21,7 @@ export function useWardenComplaints() {
 
   // State
   const [complaints, setComplaints] = useState([]);
+  const [totalPages, setTotalPages] = useState(1);
   const [stats, setStats] = useState({ total: 0, open: 0, inProgress: 0, resolved: 0, cancelled: 0 });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -71,25 +72,12 @@ export function useWardenComplaints() {
   const fetchStats = useCallback(async (forceRefresh = false) => {
     try {
       const hostelId = selectedHostelId || (assignedHostels?.[0]?.id || null);
-      if (!hostelId) return;
       const statsData = await complaintsService.getWardenStats(hostelId, forceRefresh);
       setStats(statsData);
     } catch (err) {
       // stats error ignored in UI
     }
   }, [selectedHostelId, assignedHostels]);
-
-  // ---------------------------------------------------------------------------
-  // FILTERED & PAGINATED
-  // ---------------------------------------------------------------------------
-
-  // We will store totalPages in state to avoid relying entirely on complaintsData
-  const [totalPages, setTotalPages] = useState(1);
-
-  // We need to fetch the totalPages safely, so we update the fetch logic to also set total pages.
-  // But wait, the fetch logic above doesn't set it. Let's fix that.
-  // To avoid another replace, let's just use a ref or an effect.
-  // Actually, wait, let's use a state for totalPages.
 
   const tabsToRender = useMemo(() => viewMode === 'active' ? TABS_ACTIVE : TABS_HISTORY, [viewMode]);
   const filteredComplaints = complaints; // Already filtered by server
@@ -99,10 +87,8 @@ export function useWardenComplaints() {
   // EFFECTS
   // ---------------------------------------------------------------------------
 
+  // Realtime subscription
   useEffect(() => {
-    fetchComplaints();
-    fetchStats();
-    
     const hostelId = selectedHostelId || (assignedHostels?.[0]?.id || null);
     const unsubscribe = complaintsService.subscribeToComplaints(
       () => {
@@ -114,20 +100,18 @@ export function useWardenComplaints() {
     );
     
     return unsubscribe;
-  }, [assignedHostels]); // On mount or when assignedHostels change
-
-  // Fetch stats when hostel selection changes
-  useEffect(() => {
-    fetchStats(true);
-  }, [selectedHostelId, fetchStats]);
+  }, [selectedHostelId, assignedHostels, fetchComplaints, fetchStats]);
 
   // Reset page when filters change
-  useEffect(() => setCurrentPage(1), [viewMode, activeTab, searchQuery, selectedHostelId]);
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [viewMode, activeTab, searchQuery, selectedHostelId]);
 
-  // Fetch complaints when dependencies change
+  // Fetch complaints & stats on dependencies change
   useEffect(() => { 
-    fetchComplaints(true); 
-  }, [viewMode, activeTab, searchQuery, currentPage, selectedHostelId, fetchComplaints]);
+    fetchComplaints(false);
+    fetchStats(false);
+  }, [fetchComplaints, fetchStats]);
 
   // ---------------------------------------------------------------------------
   // ACTIONS
@@ -156,13 +140,14 @@ export function useWardenComplaints() {
       setToast({ show: true, message: 'Status updated successfully!', type: 'success' });
       setSelectedComplaint(null);
       await fetchComplaints(true);
+      await fetchStats(true);
     } catch (err) {
       setError(err.message);
       setToast({ show: true, message: err.message, type: 'error' });
     } finally {
       setIsUpdating(false);
     }
-  }, [selectedComplaint, statusUpdate, adminRemarks, isUpdating, fetchComplaints]);
+  }, [selectedComplaint, statusUpdate, adminRemarks, isUpdating, fetchComplaints, fetchStats]);
 
   // ---------------------------------------------------------------------------
   // RETURN
@@ -210,7 +195,7 @@ export function useWardenComplaints() {
     setToast,
     
     // Utils
-    refresh: () => fetchComplaints(true),
+    refresh: () => { fetchComplaints(true); fetchStats(true); },
     fetchComplaints,
   };
 }

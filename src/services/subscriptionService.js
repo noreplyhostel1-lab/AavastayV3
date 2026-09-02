@@ -20,22 +20,9 @@ const LOG_STYLES = {
     SNAPSHOT: { label: 'INSTANT SNAPSHOT', bg: '#7c3aed', desc: 'Last-known plan from localStorage - rendered instantly, fresh data loading in background' },
 };
 
-const logSubscriptionSource = (source, userId, data, note = '') => {
-    const s = LOG_STYLES[source] ?? { label: source, bg: '#334155', desc: '' };
-    const plan = data?.plan?.code ?? 'no-plan';
-    const limits = data?.plan?.limits;
-    const limitsText = limits
-        ? `hostels: ${limits.max_hostels} | students/hostel: ${limits.max_students_per_hostel ?? 'n/a'} | announcements: ${limits.max_announcements} | staff: ${limits.max_staff}`
-        : 'unlimited (master admin) / no plan limits';
-    console.groupCollapsed(`%c[${s.label}] plan=${plan} admin=${userId} hostel=${data?.hostel_id ?? 'n/a'}`, `background:${s.bg};color:#fff;font-weight:bold;padding:2px 10px;border-radius:3px;`);
-    console.log(`%c${s.label}`, `color:${s.bg};font-weight:bold;`);
-    console.log('Admin ID  :', userId);
-    console.log('Hostel ID :', data?.hostel_id ?? 'n/a');
-    console.log('Plan      :', plan);
-    console.log('Expires   :', data?.plan?.expires_at ?? 'never (no expiry)');
-    console.log('Limits    :', limitsText);
-    console.log('Detail    :', s.desc, note);
-    console.groupEnd();
+const logSubscriptionSource = () => {
+    // Redis logs removed for clean console (was: REDIS CACHE HIT / RPC -> DATABASE)
+    return;
 };
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';

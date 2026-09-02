@@ -26,7 +26,10 @@ export function useHostelDetails(id, hostels) {
                         const sortedFloors = (data.floors || [])
                             .sort((a, b) => a.name.localeCompare(b.name))
                             .map(floor => {
-                                const sortedRooms = (floor.rooms || []).sort((a, b) => {
+                                const sortedRooms = (floor.rooms || []).map(r => {
+                                    const effectiveAmenities = hostelService.getStoredRoomAmenities(r.id, r.amenities);
+                                    return { ...r, amenities: effectiveAmenities };
+                                }).sort((a, b) => {
                                     const numA = parseInt(a.room_number.replace(/\D/g, ''), 10) || 0;
                                     const numB = parseInt(b.room_number.replace(/\D/g, ''), 10) || 0;
                                     return numA - numB;
@@ -115,6 +118,7 @@ export function useHostelDetails(id, hostels) {
 
     return {
         hostel,
+        setHostel,
         loading,
         isFetching,
         handleHostelChange,
@@ -127,3 +131,4 @@ export function useHostelDetails(id, hostels) {
         loadMoreFloors
     };
 }
+

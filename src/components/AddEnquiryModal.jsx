@@ -1,16 +1,19 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, X, User, Phone, MapPin, Calendar, FileText, CheckCircle, Home, Loader2 } from 'lucide-react';
 import { supabase } from '@/services/supabase';
 import { useSubscription } from '@/context/SubscriptionContext';
 
-export default function AddEnquiryModal({ isOpen, onClose, onSave, hostels = [] }) {
-  const { paidHostelIds } = useSubscription();
+export default function AddEnquiryModal({ isOpen, onClose, onSave, hostels = [], isWarden = false }) {
+  const { paidHostelIds, requestUpgrade } = useSubscription();
 
-  // Only paid (Vistaar/Vikas) hostels may receive enquiries. Free (Uday) hostels
-  // are hidden from the Add Enquiry dropdown until upgraded.
-  const eligibleHostels = (hostels || []).filter((h) => paidHostelIds.includes(h.id));
+  // For admins: only paid hostels may receive enquiries (Uday hidden).
+  // For wardens: show all assigned hostels (let backend enforce Vistaar check) so the
+  // modal never submits with null hostelId and throws "Wardens must provide a hostel_id".
+  const eligibleHostels = isWarden
+    ? (hostels || [])
+    : (hostels || []).filter((h) => paidHostelIds.includes(h.id));
 
   const [formData, setFormData] = useState({
     hostelId: eligibleHostels.length === 1 ? eligibleHostels[0].id : '',
@@ -23,6 +26,13 @@ export default function AddEnquiryModal({ isOpen, onClose, onSave, hostels = [] 
     notes: ''
   });
 
+  // Keep hostel selection in sync when eligibleHostels loads async (warden case)
+  useEffect(() => {
+    if (eligibleHostels.length === 1 && !formData.hostelId) {
+      setFormData((prev) => ({ ...prev, hostelId: eligibleHostels[0].id }));
+    }
+  }, [eligibleHostels]);
+
   const [submitting, setSubmitting] = useState(false);
 
   const handleChange = (e) => {
@@ -32,6 +42,11 @@ export default function AddEnquiryModal({ isOpen, onClose, onSave, hostels = [] 
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // Wardens must select a hostel; admins may leave it empty (admin-wide enquiry)
+    if (isWarden && !formData.hostelId) {
+      alert('Please select a property for this enquiry.');
+      return;
+    }
     setSubmitting(true);
     try {
       const { data, error } = await supabase.rpc('rpc_create_enquiry', {
@@ -46,7 +61,13 @@ export default function AddEnquiryModal({ isOpen, onClose, onSave, hostels = [] 
       });
 
       if (error || !data?.success) {
-        throw new Error(data?.error || 'Failed to add enquiry');
+        const msg = data?.error || 'Failed to add enquiry';
+        // If hostel needs Vistaar, show upgrade modal instead of raw alert
+        if (msg.toLowerCase().includes('vistaar') || msg.toLowerCase().includes('subscription')) {
+          if (requestUpgrade) requestUpgrade('enquiries');
+          throw new Error(msg);
+        }
+        throw new Error(msg);
       }
 
       if (onSave) {
@@ -160,8 +181,8 @@ export default function AddEnquiryModal({ isOpen, onClose, onSave, hostels = [] 
                   </div>
                 </div>
 
-                {/* Hostel Selection (Only if multiple hostels are provided) */}
-                {eligibleHostels.length > 0 && (
+                {/* Hostel Selection — warden always sees assigned hostels, admin only Vistaar */}
+                {eligibleHostels.length > 0 ? (
                   <div>
                     <label className="block text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-2">
                       Select Property {eligibleHostels.length > 1 && <span className="text-rose-500">*</span>}
@@ -182,7 +203,11 @@ export default function AddEnquiryModal({ isOpen, onClose, onSave, hostels = [] 
                       </select>
                     </div>
                   </div>
-                )}
+                ) : hostels.length > 0 ? (
+                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs font-semibold text-amber-800">
+                    No properties on Vistaar plan — upgrade a property to Vistaar to assign enquiries to a hostel, or save as an admin-wide enquiry.
+                  </div>
+                ) : null}
 
                 {/* Source & Expected Date */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

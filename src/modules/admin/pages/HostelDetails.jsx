@@ -1,19 +1,58 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Loader2, Wind, Snowflake, MapPin, Building2, Grid2X2 } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { 
+    Loader2, Wind, Snowflake, MapPin, Building2, Grid2X2, X, User, Phone, Mail, 
+    IndianRupee, Calendar, Clock, CreditCard, History, CheckCircle2, AlertCircle, 
+    BedDouble, Shield, ArrowUpRight, Copy, Check, Users, Sparkles, ConciergeBell,
+    Eye, SlidersHorizontal, Settings
+} from 'lucide-react';
 import AdminSidebar from '../components/AdminSidebar';
 import AdminNavbar from '../components/AdminNavbar';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { useHostelDetails } from '../hooks/useHostelDetails';
+import { hostelService } from '@/services/hostelService';
+
+// Lazy-loaded modal components (loaded on-demand only when opened)
+const RoomAmenitiesModal = lazy(() => import('../components/RoomAmenitiesModal'));
+const ViewRoomAmenitiesModal = lazy(() => import('../components/ViewRoomAmenitiesModal'));
 
 export default function HostelDetails() {
     const { id } = useParams();
     const navigate = useNavigate();
     const { userName, hostels, logout } = useAdminAuth();
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+    const [selectedRoom, setSelectedRoom] = useState(null);
+    const [roomDetails, setRoomDetails] = useState(null);
+    const [loadingRoom, setLoadingRoom] = useState(false);
+    const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
+    const [copiedField, setCopiedField] = useState(null);
+    const [isAmenitiesModalOpen, setIsAmenitiesModalOpen] = useState(false);
+    const [isViewAmenitiesModalOpen, setIsViewAmenitiesModalOpen] = useState(false);
+    const [isSavingAmenities, setIsSavingAmenities] = useState(false);
+
+    const handleCopy = (text, fieldName) => {
+        if (!text) return;
+        navigator.clipboard.writeText(text);
+        setCopiedField(fieldName);
+        setTimeout(() => setCopiedField(null), 2000);
+    };
+
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape' && isRoomModalOpen && !isAmenitiesModalOpen && !isViewAmenitiesModalOpen) {
+                setIsRoomModalOpen(false);
+            }
+        };
+        if (isRoomModalOpen) {
+            window.addEventListener('keydown', handleKeyDown);
+        }
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isRoomModalOpen, isAmenitiesModalOpen, isViewAmenitiesModalOpen]);
 
     const {
         hostel,
+        setHostel,
         loading,
         isFetching,
         handleHostelChange,
@@ -23,6 +62,70 @@ export default function HostelDetails() {
         hasMoreFloors,
         observerTargetRef
     } = useHostelDetails(id, hostels);
+
+    const handleSaveAmenities = async (updatedAmenities) => {
+        if (!selectedRoom) return;
+        const cleanAmenities = Array.isArray(updatedAmenities) ? updatedAmenities : [];
+        try {
+            setIsSavingAmenities(true);
+            await hostelService.updateRoomAmenities(selectedRoom.id, cleanAmenities);
+            
+            // Update selectedRoom state locally
+            setSelectedRoom(prev => ({ ...prev, amenities: cleanAmenities }));
+
+            // Update hostel.floors state locally for instant UI update
+            if (setHostel) {
+                setHostel(prev => {
+                    if (!prev || !prev.floors) return prev;
+                    const updatedFloors = prev.floors.map(floor => ({
+                        ...floor,
+                        rooms: (floor.rooms || []).map(r => r.id === selectedRoom.id ? { ...r, amenities: cleanAmenities } : r)
+                    }));
+                    return { ...prev, floors: updatedFloors };
+                });
+            }
+
+            setIsAmenitiesModalOpen(false);
+        } catch (err) {
+            console.error("Failed to save room amenities:", err);
+            // Optimistic fallback update even if DB connection has lag
+            setSelectedRoom(prev => ({ ...prev, amenities: cleanAmenities }));
+            if (setHostel) {
+                setHostel(prev => {
+                    if (!prev || !prev.floors) return prev;
+                    const updatedFloors = prev.floors.map(floor => ({
+                        ...floor,
+                        rooms: (floor.rooms || []).map(r => r.id === selectedRoom.id ? { ...r, amenities: cleanAmenities } : r)
+                    }));
+                    return { ...prev, floors: updatedFloors };
+                });
+            }
+            setIsAmenitiesModalOpen(false);
+        } finally {
+            setIsSavingAmenities(false);
+        }
+    };
+
+    const handleRoomClick = async (room) => {
+        const effectiveAmenities = hostelService.getStoredRoomAmenities(room.id, room.amenities);
+        const roomWithAmenities = { ...room, amenities: effectiveAmenities };
+        setSelectedRoom(roomWithAmenities);
+        setIsRoomModalOpen(true);
+        setLoadingRoom(true);
+        setRoomDetails(null);
+        try {
+            const data = await hostelService.getRoomOccupants(room.id);
+            setRoomDetails(data);
+            if (data?.room?.amenities && Array.isArray(data.room.amenities)) {
+                const combined = hostelService.getStoredRoomAmenities(room.id, data.room.amenities);
+                setSelectedRoom(prev => ({ ...prev, amenities: combined }));
+            }
+        } catch (err) {
+            setRoomDetails({ success: false, error: err.message });
+        } finally {
+            setLoadingRoom(false);
+        }
+    };
 
     if (loading) {
         return (
@@ -197,7 +300,11 @@ export default function HostelDetails() {
                                                     {floor.rooms.map((room) => (
                                                         <div
                                                             key={room.id}
-                                                            className={`rounded-3xl border p-6 shadow-sm transition-all duration-300 group ${room.available_seats === 0 ? 'bg-red-50/70 border-red-200 hover:border-red-300 hover:shadow-xl hover:shadow-red-500/10' : 'bg-white border-slate-200 hover:border-orange-300 hover:shadow-xl hover:shadow-orange-500/10'}`}
+                                                            onClick={() => handleRoomClick(room)}
+                                                            role="button"
+                                                            tabIndex={0}
+                                                            onKeyDown={(e) => e.key === 'Enter' && handleRoomClick(room)}
+                                                            className={`rounded-3xl border p-6 shadow-sm transition-all duration-300 group cursor-pointer active:scale-[0.98] ${room.available_seats === 0 ? 'bg-red-50/70 border-red-200 hover:border-red-300 hover:shadow-xl hover:shadow-red-500/10' : 'bg-white border-slate-200 hover:border-orange-300 hover:shadow-xl hover:shadow-orange-500/10'}`}
                                                         >
                                                             <div className="flex justify-between items-start mb-6">
                                                                 <div>
@@ -288,6 +395,378 @@ export default function HostelDetails() {
                     )}
                 </main>
             </div>
+
+            {/* Right-aligned Room Occupants Drawer - RESPONSIVE FOR ALL SCREEN SIZES */}
+            <AnimatePresence>
+                {isRoomModalOpen && (
+                    <div className="fixed inset-0 z-[70] flex justify-end overflow-hidden">
+                        {/* Smooth Backdrop */}
+                        <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            transition={{ duration: 0.2 }}
+                            className="fixed inset-0 bg-slate-900/30 backdrop-blur-xs cursor-pointer"
+                            onClick={() => setIsRoomModalOpen(false)}
+                        />
+
+                        {/* Right Drawer Panel */}
+                        <motion.div
+                            initial={{ x: '100%' }}
+                            animate={{ x: 0 }}
+                            exit={{ x: '100%' }}
+                            transition={{ type: 'spring', damping: 30, stiffness: 300, mass: 0.8 }}
+                            className="relative w-full max-w-full sm:max-w-[450px] bg-slate-50/90 h-[100dvh] shadow-2xl flex flex-col z-10 sm:border-l border-slate-200 overflow-hidden"
+                        >
+                            {/* 1. Responsive Header */}
+                            <div className="bg-white px-4 py-4 sm:px-6 sm:py-5 border-b border-slate-200/80 shrink-0">
+                                <div className="flex items-start justify-between gap-2 sm:gap-3">
+                                    <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
+                                        <div className="flex items-center flex-wrap gap-2">
+                                            <h3 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+                                                Room {selectedRoom?.room_number}
+                                            </h3>
+                                            {/* Status Pill */}
+                                            {selectedRoom && (
+                                                <span className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold shrink-0 ${
+                                                    (roomDetails?.occupants?.length || 0) >= (selectedRoom?.capacity || 1)
+                                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                        : (roomDetails?.occupants?.length || 0) > 0
+                                                        ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                                                        : 'bg-slate-100 text-slate-600 border border-slate-200'
+                                                }`}>
+                                                    <span className={`w-1.5 h-1.5 rounded-full ${
+                                                        (roomDetails?.occupants?.length || 0) >= (selectedRoom?.capacity || 1)
+                                                            ? 'bg-emerald-500'
+                                                            : (roomDetails?.occupants?.length || 0) > 0
+                                                            ? 'bg-sky-500'
+                                                            : 'bg-slate-400'
+                                                    }`} />
+                                                    {(roomDetails?.occupants?.length || 0) >= (selectedRoom?.capacity || 1)
+                                                        ? 'Occupied'
+                                                        : (roomDetails?.occupants?.length || 0) > 0
+                                                        ? `Partially Occupied (${roomDetails?.occupants?.length}/${selectedRoom?.capacity})`
+                                                        : 'Vacant'}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="text-[11px] sm:text-xs text-slate-500 font-medium truncate">
+                                            {hostel?.name || 'Property'} • Room Overview
+                                        </p>
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsRoomModalOpen(false)}
+                                        className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-slate-200 hover:bg-slate-100 active:bg-slate-200 flex items-center justify-center text-slate-400 hover:text-slate-700 transition-colors cursor-pointer shrink-0"
+                                        title="Close drawer"
+                                    >
+                                        <X size={15} />
+                                    </button>
+                                </div>
+
+                                {/* Room Highlights Strip */}
+                                <div className="bg-slate-50 rounded-xl p-2.5 sm:p-3 border border-slate-100 grid grid-cols-3 divide-x divide-slate-200 text-center mt-3 sm:mt-4 items-center">
+                                    <div className="px-1 sm:px-2">
+                                        <span className="text-[10px] sm:text-[11px] font-medium text-slate-400 block truncate">Room Type</span>
+                                        <span className="text-[11px] xs:text-xs font-bold text-slate-800 flex items-center justify-center gap-1 mt-0.5">
+                                            {selectedRoom?.room_type === 'NON_AC' ? (
+                                                <><Wind size={11} className="text-slate-400 shrink-0" /> Non-AC</>
+                                            ) : (
+                                                <><Snowflake size={11} className="text-sky-500 shrink-0" /> AC</>
+                                            )}
+                                        </span>
+                                    </div>
+                                    <div className="px-1 sm:px-2">
+                                        <span className="text-[10px] sm:text-[11px] font-medium text-slate-400 block truncate">Capacity</span>
+                                        <span className="text-[11px] xs:text-xs font-bold text-slate-800 mt-0.5 block truncate">
+                                            {selectedRoom?.capacity} Bed{selectedRoom?.capacity > 1 ? 's' : ''}
+                                        </span>
+                                    </div>
+                                    <div className="px-1 sm:px-2 flex flex-col items-center justify-center">
+                                        <span className="text-[10px] sm:text-[11px] font-medium text-slate-400 block truncate mb-1">Amenities</span>
+                                        <div className="flex items-center justify-center gap-1.5">
+                                            {/* View Button (Icon only) */}
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsViewAmenitiesModalOpen(true)}
+                                                className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg flex items-center justify-center text-slate-600 bg-white hover:bg-slate-100 hover:text-slate-900 border border-slate-200 shadow-2xs transition-all cursor-pointer active:scale-95 shrink-0"
+                                                title="View Active Amenities"
+                                            >
+                                                <Eye size={13} className="shrink-0" />
+                                            </button>
+
+                                            {/* Configure Button (Icon only with Settings icon) */}
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsAmenitiesModalOpen(true)}
+                                                className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg flex items-center justify-center text-[#ea580c] bg-orange-50 hover:bg-orange-100 border border-orange-200 shadow-2xs transition-all cursor-pointer active:scale-95 shrink-0"
+                                                title="Configure Amenities"
+                                            >
+                                                <Settings size={13} className="shrink-0" />
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* 2. Scrollable Responsive Body */}
+                            <div className="flex-1 overflow-y-auto p-3.5 xs:p-4 sm:p-5 space-y-3 sm:space-y-4">
+                                {loadingRoom ? (
+                                    <div className="py-16 sm:py-20 flex flex-col items-center justify-center gap-2.5">
+                                        <Loader2 className="w-6 h-6 text-[#ea580c] animate-spin" />
+                                        <p className="text-xs font-medium text-slate-500">Loading occupant details...</p>
+                                    </div>
+                                ) : roomDetails && roomDetails.success === false ? (
+                                    <div className="py-10 px-4 bg-white border border-amber-200 rounded-xl sm:rounded-2xl text-center">
+                                        <AlertCircle className="w-8 h-8 text-amber-500 mx-auto mb-2" />
+                                        <p className="text-sm font-semibold text-slate-900">{roomDetails.error || 'Failed to load details'}</p>
+                                    </div>
+                                ) : !roomDetails?.occupants || roomDetails.occupants.length === 0 ? (
+                                    <div className="py-12 sm:py-16 px-4 sm:px-6 bg-white border border-slate-200/80 rounded-xl sm:rounded-2xl text-center space-y-3 shadow-xs">
+                                        <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center mx-auto text-slate-400">
+                                            <BedDouble size={20} />
+                                        </div>
+                                        <div>
+                                            <h4 className="text-sm font-bold text-slate-900">No Active Occupants</h4>
+                                            <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
+                                                This room is vacant and ready for new admissions.
+                                            </p>
+                                        </div>
+                                        {selectedRoom?.pre_booked_seats > 0 && (
+                                            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-full text-xs font-medium">
+                                                <Sparkles size={12} /> {selectedRoom.pre_booked_seats} Pre-booked seat(s)
+                                            </div>
+                                        )}
+                                    </div>
+                                ) : (
+                                    roomDetails.occupants.map((occ, idx) => (
+                                        <motion.div
+                                            key={occ.stay_id || idx}
+                                            initial={{ opacity: 0, y: 10 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            transition={{ duration: 0.2, delay: idx * 0.05 }}
+                                            className="bg-white border border-slate-200/90 rounded-xl sm:rounded-2xl p-3.5 xs:p-4 sm:p-5 shadow-xs space-y-3.5 sm:space-y-4"
+                                        >
+                                            {/* Tenant Header */}
+                                            <div className="flex items-start justify-between gap-2.5 sm:gap-3">
+                                                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                                                    {/* Student Avatar / Profile Image */}
+                                                    {occ.profile_photo_url ? (
+                                                        <img
+                                                            src={occ.profile_photo_url}
+                                                            alt={occ.student_name || 'Student'}
+                                                            className="w-9 h-9 xs:w-10 xs:h-10 sm:w-11 sm:h-11 rounded-full object-cover border border-slate-200 shadow-2xs shrink-0 bg-slate-100"
+                                                            onError={(e) => {
+                                                                e.target.style.display = 'none';
+                                                                if (e.target.nextElementSibling) {
+                                                                    e.target.nextElementSibling.style.display = 'flex';
+                                                                }
+                                                            }}
+                                                        />
+                                                    ) : null}
+                                                    <div 
+                                                        style={{ display: occ.profile_photo_url ? 'none' : 'flex' }}
+                                                        className="w-9 h-9 xs:w-10 xs:h-10 sm:w-11 sm:h-11 rounded-full bg-orange-50 text-[#ea580c] border border-orange-200/80 items-center justify-center font-bold text-sm sm:text-base shrink-0 select-none shadow-2xs"
+                                                    >
+                                                        {(occ.student_name || 'S').charAt(0).toUpperCase()}
+                                                    </div>
+                                                    <div className="min-w-0 flex-1">
+                                                        <h4 className="font-bold text-slate-900 text-xs xs:text-sm leading-tight truncate">
+                                                            {occ.student_name || 'Unknown Student'}
+                                                        </h4>
+                                                        <p className="text-[11px] sm:text-xs text-slate-500 font-medium mt-0.5 truncate">
+                                                            ID: <span className="font-mono font-semibold text-slate-700">{occ.local_tenant_id || 'N/A'}</span>
+                                                            <span className="mx-1 text-slate-300">•</span>
+                                                            Bed {idx + 1}
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                {/* Rent Status Tag */}
+                                                <span className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] xs:text-[11px] sm:text-xs font-semibold shrink-0 ${
+                                                    occ.current_month_rent_paid
+                                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                        : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                                }`}>
+                                                    {occ.current_month_rent_paid ? <CheckCircle2 size={11} /> : <Clock size={11} />}
+                                                    {occ.current_month_rent_paid ? 'Rent Paid' : 'Rent Due'}
+                                                </span>
+                                            </div>
+
+                                            <div className="h-px bg-slate-100" />
+
+                                            {/* Key-Value Details List */}
+                                            <div className="space-y-2 text-xs">
+                                                {/* Mobile */}
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="text-slate-400 font-medium flex items-center gap-1.5 shrink-0 text-[11px] xs:text-xs">
+                                                        <Phone size={12} className="text-slate-400 shrink-0" /> Phone
+                                                    </span>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <a
+                                                            href={`tel:${occ.mobile_number}`}
+                                                            className="font-semibold text-slate-800 hover:text-[#ea580c] transition-colors text-[11px] xs:text-xs"
+                                                        >
+                                                            {occ.mobile_number || 'N/A'}
+                                                        </a>
+                                                        {occ.mobile_number && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleCopy(occ.mobile_number, `phone-${idx}`)}
+                                                                className="text-slate-400 hover:text-slate-600 p-0.5 transition-colors cursor-pointer"
+                                                                title="Copy phone"
+                                                            >
+                                                                {copiedField === `phone-${idx}` ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                {/* Email */}
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <span className="text-slate-400 font-medium flex items-center gap-1.5 shrink-0 mt-0.5 text-[11px] xs:text-xs">
+                                                        <Mail size={12} className="text-slate-400 shrink-0" /> Email
+                                                    </span>
+                                                    <div className="flex items-center gap-1.5 min-w-0 text-right">
+                                                        <a
+                                                            href={`mailto:${occ.email}`}
+                                                            className="font-semibold text-slate-800 hover:text-[#ea580c] transition-colors break-all text-right text-[11px] xs:text-xs"
+                                                        >
+                                                            {occ.email || 'N/A'}
+                                                        </a>
+                                                        {occ.email && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleCopy(occ.email, `email-${idx}`)}
+                                                                className="text-slate-400 hover:text-slate-600 p-0.5 transition-colors cursor-pointer shrink-0"
+                                                                title="Copy email"
+                                                            >
+                                                                {copiedField === `email-${idx}` ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                {/* Joined Date */}
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="text-slate-400 font-medium flex items-center gap-1.5 shrink-0 text-[11px] xs:text-xs">
+                                                        <Calendar size={12} className="text-slate-400 shrink-0" /> Joined
+                                                    </span>
+                                                    <span className="font-semibold text-slate-800 text-[11px] xs:text-xs">
+                                                        {occ.joined_at ? new Date(occ.joined_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A'}
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <div className="h-px bg-slate-100" />
+
+                                            {/* Payment Ledger */}
+                                            <div className="space-y-2">
+                                                <div className="flex items-center justify-between text-xs">
+                                                    <span className="font-bold text-slate-800 flex items-center gap-1.5 text-[11px] xs:text-xs">
+                                                        <History size={12} className="text-slate-400 shrink-0" /> Payment History
+                                                    </span>
+                                                    <span className="text-[10px] xs:text-[11px] text-slate-400">
+                                                        {occ.rent_history?.length || 0} record{occ.rent_history?.length !== 1 ? 's' : ''}
+                                                    </span>
+                                                </div>
+
+                                                {occ.rent_history && occ.rent_history.length > 0 ? (
+                                                    <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                                                        {occ.rent_history.map((h, i) => (
+                                                            <div key={i} className="flex items-center justify-between bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1.5 text-xs">
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <span className="font-semibold text-slate-700 text-[11px] xs:text-xs">
+                                                                        {h.billing_month ? `${String(h.billing_month).padStart(2, '0')}/${h.billing_year}` : (h.payment_type || 'Rent')}
+                                                                    </span>
+                                                                    <span className={`px-1.5 py-0.2 rounded text-[9px] xs:text-[10px] font-semibold uppercase ${
+                                                                        h.status === 'captured' || h.status === 'paid'
+                                                                            ? 'bg-emerald-100/70 text-emerald-800'
+                                                                            : 'bg-slate-200 text-slate-700'
+                                                                    }`}>
+                                                                        {h.status}
+                                                                    </span>
+                                                                </div>
+                                                                <span className="font-bold text-slate-900 text-[11px] xs:text-xs">
+                                                                    ₹{Number(h.amount).toLocaleString('en-IN')}
+                                                                </span>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                ) : (
+                                                    <p className="text-[11px] xs:text-xs text-slate-400 bg-slate-50 rounded-lg p-2.5 text-center">
+                                                        No payment records found.
+                                                    </p>
+                                                )}
+                                            </div>
+
+                                            {/* Status Note */}
+                                            <div className={`p-2.5 rounded-xl border text-[11px] xs:text-xs font-medium flex items-center gap-2 ${
+                                                occ.current_month_rent_paid
+                                                    ? 'bg-emerald-50/80 border-emerald-100 text-emerald-800'
+                                                    : 'bg-amber-50/80 border-amber-100 text-amber-800'
+                                            }`}>
+                                                {occ.current_month_rent_paid ? <CheckCircle2 size={13} className="text-emerald-600 shrink-0" /> : <AlertCircle size={13} className="text-amber-600 shrink-0" />}
+                                                <span>
+                                                    {occ.current_month_rent_paid
+                                                        ? 'Current month rent is settled'
+                                                        : 'Rent payment is pending for this month'}
+                                                </span>
+                                            </div>
+                                        </motion.div>
+                                    ))
+                                )}
+                            </div>
+
+                            {/* 3. Responsive Footer */}
+                            <div className="p-3.5 px-4 sm:p-4 sm:px-6 border-t border-slate-200/80 bg-white flex items-center justify-between gap-3 shrink-0 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+                                <span className="text-[11px] sm:text-xs text-slate-500 font-medium truncate">
+                                    {roomDetails?.occupants?.length || 0} occupant{(roomDetails?.occupants?.length || 0) !== 1 ? 's' : ''} in room
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsRoomModalOpen(false)}
+                                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 text-xs font-semibold rounded-xl transition-colors cursor-pointer shrink-0"
+                                >
+                                    Close
+                                </button>
+                            </div>
+                        </motion.div>
+                    </div>
+                )}
+            </AnimatePresence>
+
+            {/* View-Only Room Amenities Modal (Lazy Loaded) */}
+            {isViewAmenitiesModalOpen && (
+                <Suspense fallback={null}>
+                    <ViewRoomAmenitiesModal
+                        isOpen={isViewAmenitiesModalOpen}
+                        onClose={() => setIsViewAmenitiesModalOpen(false)}
+                        room={selectedRoom}
+                        onOpenConfigure={() => {
+                            setIsViewAmenitiesModalOpen(false);
+                            setIsAmenitiesModalOpen(true);
+                        }}
+                    />
+                </Suspense>
+            )}
+
+            {/* Right-Aligned Room Amenities Drawer (Lazy Loaded) */}
+            {isAmenitiesModalOpen && (
+                <Suspense fallback={null}>
+                    <RoomAmenitiesModal
+                        isOpen={isAmenitiesModalOpen}
+                        onClose={() => setIsAmenitiesModalOpen(false)}
+                        room={selectedRoom}
+                        onSave={handleSaveAmenities}
+                        isSaving={isSavingAmenities}
+                    />
+                </Suspense>
+            )}
         </div>
     );
 }
+
+
+

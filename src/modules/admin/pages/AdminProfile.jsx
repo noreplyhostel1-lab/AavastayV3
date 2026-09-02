@@ -12,16 +12,14 @@ import {
     Save, Copy, Check, Clock, RefreshCw, Lock, Eye, EyeOff,
     CheckCircle2, Calendar, MapPin, PhoneCall, Users, XCircle,
     Camera, Edit3, X, Laptop, Smartphone, Tablet, Globe, LogOut,
-    ShieldAlert, CreditCard, ChevronRight, AlertCircle
+    ShieldAlert, ChevronRight, AlertCircle
 } from 'lucide-react';
 import { 
     UserCircle, 
     LockKey, 
     Devices, 
     Buildings as PhBuildings, 
-    CreditCard as PhCreditCard, 
-    Stack as PhStack, 
-    ShieldCheck as PhShieldCheck 
+    Stack as PhStack
 } from '@phosphor-icons/react';
 import { recordCurrentAdminSession } from '../utils/sessionTracker';
 import SubscriptionTab from '../components/SubscriptionTab';
@@ -75,8 +73,8 @@ export default function AdminProfile() {
     const [address, setAddress] = useState('');
     const [adminProfileUrl, setAdminProfileUrl] = useState('');
 
-    // Primary Mobile OTP Verification State
-    const [isPhoneVerified, setIsPhoneVerified] = useState(false);
+    // Primary Mobile OTP Verification State - null = unknown (show skeleton, not wrong "Verify" flicker)
+    const [isPhoneVerified, setIsPhoneVerified] = useState(null);
     const [isOtpModalOpen, setIsOtpModalOpen] = useState(false);
     const [sendingOtp, setSendingOtp] = useState(false);
     const [verifyingOtp, setVerifyingOtp] = useState(false);
@@ -308,14 +306,24 @@ export default function AdminProfile() {
         }
     };
 
-    // Fetch Active Sessions via RPC
+    // Fetch Active Sessions via RPC - compute is_current_session on the client
+    // from the locally stored admin_session_id (the DB's is_current_session is
+    // only "most recently active" and is not per-device). This fixes the bug
+    // where terminating the mobile card logged out the desktop.
     const fetchActiveSessions = async () => {
         if (!user) return;
         setLoadingSessions(true);
         try {
             const { data, error } = await supabase.rpc('rpc_get_admin_sessions');
             if (error) throw error;
-            setSessions(data || []);
+            let rows = data || [];
+            try {
+                const myId = localStorage.getItem('admin_session_id');
+                if (myId) {
+                    rows = rows.map((s) => ({ ...s, is_current_session: s.id === myId }));
+                }
+            } catch {}
+            setSessions(rows);
         } catch (err) {
             console.error('Failed to fetch sessions:', err);
         } finally {
@@ -380,12 +388,16 @@ export default function AdminProfile() {
         }
     };
 
-    // Revoke All Other Sessions
+    // Revoke All Other Sessions - use the locally stored session id as truth
     const handleRevokeAllOther = async () => {
         if (!window.confirm('Are you sure you want to log out from all other devices?')) return;
         
-        const currentSession = sessions.find(s => s.is_current_session);
-        const currentId = currentSession?.id || null;
+        let currentId = null;
+        try { currentId = localStorage.getItem('admin_session_id'); } catch {}
+        if (!currentId) {
+            const currentSession = sessions.find(s => s.is_current_session);
+            currentId = currentSession?.id || null;
+        }
 
         try {
             const { data, error } = await supabase.rpc('rpc_revoke_all_other_sessions', {
@@ -758,15 +770,121 @@ export default function AdminProfile() {
                             </p>
                         </div>
 
-                        {/* Account Status Badge */}
-                        <div className="self-start sm:self-center flex items-center gap-2 bg-white border border-slate-200 px-3 py-1.5 rounded-xl shadow-xs">
+                        {/* Account Status Badge (Desktop Header) */}
+                        <div className="hidden md:flex items-center gap-2 bg-white border border-slate-200 px-3 py-1.5 rounded-xl shadow-xs self-center">
                             <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                             <span className="text-xs font-bold text-slate-700">Account Active & Synced</span>
                         </div>
                     </div>
 
-                    {/* HERO IDENTITY CARD (No Hostels / Sessions cards, Ultra-clean mobile layout) */}
-                    <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-7 shadow-xs">
+                    {/* ========================================================================= */}
+                    {/* 1. HERO IDENTITY CARD - MOBILE MODE ONLY (Luxury Centered Redesign)       */}
+                    {/* ========================================================================= */}
+                    <div className="block md:hidden bg-[#1a1a2e] text-white rounded-2xl p-6 shadow-lg border border-slate-800 space-y-4">
+                        <div className="flex flex-col items-center text-center">
+                            {/* Centered Admin Avatar with Rounded Frame */}
+                            <div className="relative">
+                                <div className="w-20 h-20 rounded-full border-4 border-[#ea580c] overflow-hidden bg-slate-800 flex items-center justify-center shadow-md">
+                                    {adminProfileUrl ? (
+                                        <img 
+                                            src={adminProfileUrl} 
+                                            alt={name || 'Admin Avatar'} 
+                                            className="w-full h-full object-cover"
+                                        />
+                                    ) : (
+                                        <div className="w-full h-full bg-slate-800 text-white font-extrabold text-2xl flex items-center justify-center">
+                                            {(adminData?.name || userName || 'A').charAt(0).toUpperCase()}
+                                        </div>
+                                    )}
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => fileInputRef.current?.click()}
+                                    disabled={uploadingPhoto}
+                                    className="absolute -bottom-1 -right-1 p-1.5 bg-[#ea580c] hover:bg-[#ea580c]/90 text-white rounded-full shadow-md border-2 border-[#1a1a2e] transition-colors disabled:opacity-50 cursor-pointer"
+                                    title="Upload Profile Picture"
+                                    aria-label="Upload profile photo"
+                                >
+                                    {uploadingPhoto ? <RefreshCw className="animate-spin" size={13} /> : <Camera size={13} />}
+                                </button>
+                            </div>
+
+                            {/* Admin Name & Email */}
+                            <h2 className="mt-3.5 text-xl font-bold text-white tracking-tight">
+                                {adminData?.name || userName || 'Administrator'}
+                            </h2>
+                            <p className="mt-0.5 text-xs text-slate-300 font-medium flex items-center justify-center gap-1.5">
+                                <Mail size={13} className="text-slate-400" />
+                                <span>{user?.email || 'No email associated'}</span>
+                            </p>
+
+                            {/* Status Badge Styled with Aavastay Orange */}
+                            <span className="mt-2.5 inline-flex items-center gap-1.5 px-3.5 py-1 text-xs font-bold rounded-full bg-[#ea580c] text-white shadow-xs">
+                                <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                                Account Active & Synced
+                            </span>
+
+                            {/* Admin Code Box */}
+                            {adminData?.admin_code && (
+                                <div className="mt-4 pt-3 border-t border-slate-700/60 w-full flex items-center justify-between bg-slate-800/60 px-3.5 py-2 rounded-xl text-xs">
+                                    <div className="text-left">
+                                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                                            Admin Identifier Code
+                                        </span>
+                                        <span className="font-mono font-bold text-white text-xs tracking-wider">
+                                            {adminData.admin_code}
+                                        </span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={copyAdminCode}
+                                        className="p-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-200 transition-colors cursor-pointer"
+                                        title="Copy Admin Code"
+                                    >
+                                        {copiedCode ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Mobile Tab Navigation */}
+                        <div className="pt-3 border-t border-slate-700/60">
+                            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-none">
+                                {tabItems.map((tab) => {
+                                    const IconComponent = tab.icon;
+                                    const isActive = activeTab === tab.id;
+
+                                    return (
+                                        <button
+                                            key={tab.id}
+                                            type="button"
+                                            onClick={() => handleTabChange(tab.id)}
+                                            className={`relative px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                                                isActive
+                                                    ? 'bg-[#ea580c] text-white shadow-xs'
+                                                    : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white border border-slate-700'
+                                            }`}
+                                        >
+                                            <IconComponent size={14} weight={isActive ? "bold" : "duotone"} className="shrink-0" />
+                                            <span>{tab.label}</span>
+                                            {tab.badge !== null && tab.badge !== undefined && (
+                                                <span className={`text-[10px] font-black px-1.5 py-0.2 rounded-md ${
+                                                    isActive ? 'bg-[#c2410c] text-white' : 'bg-slate-700 text-slate-200'
+                                                }`}>
+                                                    {tab.badge}
+                                                </span>
+                                            )}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* ========================================================================= */}
+                    {/* 2. HERO IDENTITY CARD - DESKTOP & TABLET MODE (Untouched Original)        */}
+                    {/* ========================================================================= */}
+                    <div className="hidden md:block bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-7 shadow-xs">
                         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
                             
                             {/* Left: Avatar + Identity Info */}
@@ -915,349 +1033,585 @@ export default function AdminProfile() {
                                     animate={{ opacity: 1, y: 0 }}
                                     exit={{ opacity: 0, y: -10 }}
                                     transition={{ duration: 0.2 }}
-                                    className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-8 shadow-xs space-y-5 sm:space-y-6"
                                 >
-                                
-                                {/* Card Header */}
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 border border-orange-100 flex items-center justify-center shrink-0">
-                                            <User size={18} />
-                                        </div>
-                                        <div>
-                                            <h3 className="text-base sm:text-lg font-black text-slate-900">
-                                                Personal Information
-                                            </h3>
-                                            <p className="text-xs sm:text-sm font-semibold text-slate-500">
-                                                Update your basic details, registered contact numbers, and address.
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    {/* Edit Mode Toggle Buttons */}
-                                    {!isEditing ? (
-                                        <button
-                                            type="button"
-                                            onClick={() => setIsEditing(true)}
-                                            className="px-4 py-2 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 self-stretch sm:self-auto cursor-pointer"
-                                        >
-                                            <Edit3 size={14} />
-                                            <span>Edit Profile</span>
-                                        </button>
-                                    ) : (
-                                        <div className="flex items-center gap-2 self-stretch sm:self-auto">
-                                            <button
-                                                type="button"
-                                                onClick={handleCancelEdit}
-                                                disabled={saving}
-                                                className="flex-1 sm:flex-initial px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                                            >
-                                                <X size={14} />
-                                                <span>Cancel</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={handleSaveProfile}
-                                                disabled={saving}
-                                                className="flex-1 sm:flex-initial px-4 py-2 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                                            >
-                                                {saving ? <RefreshCw className="animate-spin" size={14} /> : <Save size={14} />}
-                                                <span>Save</span>
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
-
-                                <form onSubmit={handleSaveProfile} className="space-y-5 sm:space-y-6">
-                                    
-                                    {/* Group 1: Basic Identity */}
-                                    <div className="space-y-3 sm:space-y-4">
-                                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                            Basic Details
-                                        </h4>
-                                        
-                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4">
-                                            {/* Full Name */}
-                                            <div className="sm:col-span-1">
-                                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                                    Full Name <span className="text-rose-500">*</span>
-                                                </label>
-                                                <div className="relative">
-                                                    <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
-                                                    <input
-                                                        type="text"
-                                                        value={name}
-                                                        onChange={(e) => setName(e.target.value)}
-                                                        disabled={!isEditing}
-                                                        placeholder="Your Full Name"
-                                                        className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
-                                                            !isEditing 
-                                                                ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
-                                                                : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
-                                                        }`}
-                                                        required
-                                                    />
-                                                </div>
-                                            </div>
-
-                                            {/* Gender */}
-                                            <div>
-                                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                                    Gender
-                                                </label>
-                                                <div className="relative">
-                                                    <Users className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
-                                                    <select
-                                                        value={gender}
-                                                        disabled={!isEditing}
-                                                        onChange={(e) => setGender(e.target.value)}
-                                                        className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors appearance-none ${
-                                                            !isEditing 
-                                                                ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
-                                                                : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
-                                                        }`}
+                                    {/* ============================================================== */}
+                                    {/* MOBILE MODE: LUXURY PERSONAL INFORMATION SECTION               */}
+                                    {/* ============================================================== */}
+                                    <div className="block md:hidden">
+                                        {!isEditing ? (
+                                            /* Mobile View Mode: Clean Stacked Vertical Layout */
+                                            <div className="bg-white rounded-2xl shadow-md p-5 space-y-4 border border-slate-200/80">
+                                                <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+                                                    <h3 className="text-lg font-bold text-gray-800">Personal Information</h3>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setIsEditing(true)}
+                                                        className="px-4 py-1.5 bg-[#ea580c] hover:bg-[#ea580c]/90 text-white rounded-full text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
                                                     >
-                                                        <option value="">Select Gender</option>
-                                                        <option value="Male">Male</option>
-                                                        <option value="Female">Female</option>
-                                                        <option value="Other">Other</option>
-                                                        <option value="Prefer not to say">Prefer not to say</option>
-                                                    </select>
+                                                        <Edit3 size={13} />
+                                                        <span>Edit Profile</span>
+                                                    </button>
+                                                </div>
+
+                                                <div className="space-y-4 pt-1">
+                                                    <div>
+                                                        <p className="text-gray-500 text-xs font-semibold uppercase tracking-wider">Full Name</p>
+                                                        <p className="font-bold text-gray-900 text-sm sm:text-base mt-0.5">{name || 'Not provided'}</p>
+                                                    </div>
+                                                    <div>
+                                                        <p className="text-gray-500 text-xs font-semibold uppercase tracking-wider">Gender</p>
+                                                        <p className="font-bold text-gray-900 text-sm sm:text-base mt-0.5">{gender || 'Not specified'}</p>
+                                                    </div>
+                                                    <div>
+                                                        <p className="text-gray-500 text-xs font-semibold uppercase tracking-wider">Date of Birth</p>
+                                                        <p className="font-bold text-gray-900 text-sm sm:text-base mt-0.5">{dob ? new Date(dob).toLocaleDateString('en-GB') : 'Not specified'}</p>
+                                                    </div>
+                                                    <div>
+                                                        <p className="text-gray-500 text-xs font-semibold uppercase tracking-wider">Primary Phone</p>
+                                                        <div className="flex items-center justify-between gap-2 mt-0.5">
+                                                            <p className="font-bold text-gray-900 text-sm sm:text-base font-mono">
+                                                                {phone ? `${phone} ${isPhoneVerified ? '(Verified)' : '(Unverified)'}` : 'Not provided'}
+                                                            </p>
+                                                            {!isPhoneVerified && phone && phone.length === 10 && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={handleSendPhoneOtp}
+                                                                    disabled={sendingOtp}
+                                                                    className="text-[11px] font-bold text-white bg-[#ea580c] hover:bg-[#ea580c]/90 px-3 py-1 rounded-full shadow-2xs cursor-pointer transition-colors"
+                                                                >
+                                                                    {sendingOtp ? 'Sending...' : 'Verify OTP'}
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                    {secondaryPhone && (
+                                                        <div>
+                                                            <p className="text-gray-500 text-xs font-semibold uppercase tracking-wider">Secondary Phone</p>
+                                                            <p className="font-bold text-gray-900 text-sm sm:text-base font-mono mt-0.5">{secondaryPhone}</p>
+                                                        </div>
+                                                    )}
+                                                    {tertiaryPhone && (
+                                                        <div>
+                                                            <p className="text-gray-500 text-xs font-semibold uppercase tracking-wider">Tertiary Phone</p>
+                                                            <p className="font-bold text-gray-900 text-sm font-mono mt-0.5">{tertiaryPhone}</p>
+                                                        </div>
+                                                    )}
+                                                    {emergencyContact && (
+                                                        <div>
+                                                            <p className="text-gray-500 text-xs font-semibold uppercase tracking-wider">Emergency Contact</p>
+                                                            <p className="font-bold text-gray-900 text-sm font-mono mt-0.5">{emergencyContact}</p>
+                                                        </div>
+                                                    )}
+                                                    <div>
+                                                        <p className="text-gray-500 text-xs font-semibold uppercase tracking-wider">City / Residential Address</p>
+                                                        <p className="font-bold text-gray-900 text-sm sm:text-base mt-0.5">{address || 'Not provided'}</p>
+                                                    </div>
+                                                    <div>
+                                                        <p className="text-gray-500 text-xs font-semibold uppercase tracking-wider">Primary Login Email</p>
+                                                        <p className="font-bold text-gray-900 text-sm sm:text-base mt-0.5">{user?.email || '—'}</p>
+                                                    </div>
                                                 </div>
                                             </div>
-
-                                            {/* Date of Birth */}
-                                            <div>
-                                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                                    Date of Birth <span className="text-[10px] sm:text-[11px] font-normal text-slate-400">(18+ Only)</span>
-                                                </label>
-                                                <div className="relative">
-                                                    <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
-                                                    <input
-                                                        type="date"
-                                                        value={dob}
-                                                        max={maxDobDate}
-                                                        disabled={!isEditing}
-                                                        onChange={(e) => setDob(e.target.value)}
-                                                        className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
-                                                            !isEditing 
-                                                                ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
-                                                                : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
-                                                        }`}
-                                                    />
+                                        ) : (
+                                            /* Mobile Edit Mode Form */
+                                            <form onSubmit={handleSaveProfile} className="bg-white rounded-2xl shadow-md p-5 space-y-4 border border-slate-200">
+                                                <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+                                                    <h3 className="text-lg font-bold text-gray-800">Edit Personal Details</h3>
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleCancelEdit}
+                                                        disabled={saving}
+                                                        className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+                                                    >
+                                                        <X size={18} />
+                                                    </button>
                                                 </div>
-                                            </div>
-                                        </div>
-                                    </div>
 
-                                    {/* Group 2: Contact Numbers (Strict 10-Digit Inputs) */}
-                                    <div className="space-y-3 sm:space-y-4 pt-1">
-                                        <div className="flex items-center justify-between">
-                                            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                                Phone Contact Numbers
-                                            </h4>
-                                            <span className="text-[10px] sm:text-[11px] font-semibold text-slate-400">
-                                                10 Digits Required
-                                            </span>
-                                        </div>
+                                                <div className="space-y-3.5">
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                                            Full Name <span className="text-rose-500">*</span>
+                                                        </label>
+                                                        <input
+                                                            type="text"
+                                                            value={name}
+                                                            onChange={(e) => setName(e.target.value)}
+                                                            placeholder="Your Full Name"
+                                                            className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:border-[#ea580c] outline-none"
+                                                            required
+                                                        />
+                                                    </div>
 
-                                        <div className="p-3.5 sm:p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3.5 sm:space-y-4">
-                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4">
-                                                
-                                                {/* Primary Phone */}
-                                                <div>
-                                                    <div className="flex items-center justify-between mb-1.5 gap-2">
-                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider truncate">
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                                            Gender
+                                                        </label>
+                                                        <select
+                                                            value={gender}
+                                                            onChange={(e) => setGender(e.target.value)}
+                                                            className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:border-[#ea580c] outline-none"
+                                                        >
+                                                            <option value="">Select Gender</option>
+                                                            <option value="Male">Male</option>
+                                                            <option value="Female">Female</option>
+                                                            <option value="Other">Other</option>
+                                                            <option value="Prefer not to say">Prefer not to say</option>
+                                                        </select>
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                                            Date of Birth <span className="text-[10px] font-normal text-slate-400">(18+ Only)</span>
+                                                        </label>
+                                                        <input
+                                                            type="date"
+                                                            value={dob}
+                                                            max={maxDobDate}
+                                                            onChange={(e) => setDob(e.target.value)}
+                                                            className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:border-[#ea580c] outline-none"
+                                                        />
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                                                             Primary Phone <span className="text-rose-500">*</span>
                                                         </label>
-                                                        {isPhoneVerified ? (
-                                                            <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded shrink-0">
-                                                                <CheckCircle2 size={10} /> Verified
-                                                            </span>
-                                                        ) : (
-                                                            <button
-                                                                type="button"
-                                                                onClick={handleSendPhoneOtp}
-                                                                disabled={sendingOtp || !phone || phone.length !== 10}
-                                                                className="text-[10px] sm:text-[11px] font-bold text-orange-600 bg-orange-50 border border-orange-200 hover:bg-orange-100 disabled:opacity-50 disabled:cursor-not-allowed px-1.5 py-0.5 rounded transition-colors cursor-pointer flex items-center gap-1 shrink-0"
-                                                                title="Verify primary phone via SMS OTP"
-                                                            >
-                                                                {sendingOtp ? <RefreshCw className="animate-spin" size={10} /> : null}
-                                                                <span>Verify OTP</span>
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                    <div className="relative">
-                                                        <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
                                                         <input
                                                             type="tel"
                                                             value={phone}
                                                             maxLength={10}
-                                                            disabled={!isEditing}
                                                             onChange={(e) => {
                                                                 setPhone(sanitizePhoneInput(e.target.value));
                                                                 if (isPhoneVerified) setIsPhoneVerified(false);
                                                             }}
-                                                            placeholder="10 Digits"
-                                                            className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
-                                                                !isEditing 
-                                                                    ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
-                                                                    : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
-                                                            }`}
+                                                            placeholder="10 Digits Primary Mobile"
+                                                            className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:border-[#ea580c] outline-none font-mono"
                                                         />
                                                     </div>
-                                                </div>
 
-                                                {/* Secondary Phone */}
-                                                <div>
-                                                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 truncate">
-                                                        Secondary Phone <span className="text-[10px] font-normal text-slate-400">(Optional)</span>
-                                                    </label>
-                                                    <div className="relative">
-                                                        <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                                            Secondary Phone (Optional)
+                                                        </label>
                                                         <input
                                                             type="tel"
                                                             value={secondaryPhone}
                                                             maxLength={10}
-                                                            disabled={!isEditing}
                                                             onChange={(e) => setSecondaryPhone(sanitizePhoneInput(e.target.value))}
                                                             placeholder="10 Digits"
-                                                            className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
-                                                                !isEditing 
-                                                                    ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
-                                                                    : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
-                                                            }`}
+                                                            className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:border-[#ea580c] outline-none font-mono"
                                                         />
                                                     </div>
-                                                </div>
 
-                                                {/* Tertiary Phone */}
-                                                <div>
-                                                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 truncate">
-                                                        Tertiary Phone <span className="text-[10px] font-normal text-slate-400">(Optional)</span>
-                                                    </label>
-                                                    <div className="relative">
-                                                        <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                                            Tertiary Phone (Optional)
+                                                        </label>
                                                         <input
                                                             type="tel"
                                                             value={tertiaryPhone}
                                                             maxLength={10}
-                                                            disabled={!isEditing}
                                                             onChange={(e) => setTertiaryPhone(sanitizePhoneInput(e.target.value))}
                                                             placeholder="10 Digits"
-                                                            className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
-                                                                !isEditing 
-                                                                    ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
-                                                                    : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
-                                                            }`}
+                                                            className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:border-[#ea580c] outline-none font-mono"
                                                         />
                                                     </div>
-                                                </div>
-                                            </div>
 
-                                            {/* Emergency Contact */}
-                                            <div className="pt-2 border-t border-slate-200">
-                                                <div className="max-w-md">
-                                                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                                        Emergency Contact Number <span className="text-[10px] font-normal text-slate-400">(10 Digits)</span>
-                                                    </label>
-                                                    <div className="relative">
-                                                        <PhoneCall className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                                            Emergency Contact (10 Digits)
+                                                        </label>
                                                         <input
                                                             type="tel"
                                                             value={emergencyContact}
                                                             maxLength={10}
-                                                            disabled={!isEditing}
                                                             onChange={(e) => setEmergencyContact(sanitizePhoneInput(e.target.value))}
-                                                            placeholder="10 Digits Emergency Phone"
-                                                            className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
-                                                                !isEditing 
-                                                                    ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
-                                                                    : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
-                                                            }`}
+                                                            placeholder="Emergency Contact"
+                                                            className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:border-[#ea580c] outline-none font-mono"
+                                                        />
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                                            City / Residential Address
+                                                        </label>
+                                                        <input
+                                                            type="text"
+                                                            value={address}
+                                                            onChange={(e) => setAddress(e.target.value)}
+                                                            placeholder="City, State, Country"
+                                                            className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:border-[#ea580c] outline-none"
                                                         />
                                                     </div>
                                                 </div>
-                                            </div>
-                                        </div>
+
+                                                <div className="pt-3 flex items-center gap-2.5 border-t border-slate-200">
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleCancelEdit}
+                                                        disabled={saving}
+                                                        className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors cursor-pointer"
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                    <button
+                                                        type="submit"
+                                                        disabled={saving}
+                                                        className="flex-1 py-2.5 bg-[#ea580c] hover:bg-[#ea580c]/90 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                                                    >
+                                                        {saving ? <RefreshCw className="animate-spin" size={13} /> : <Save size={13} />}
+                                                        <span>Save Changes</span>
+                                                    </button>
+                                                </div>
+                                            </form>
+                                        )}
                                     </div>
 
-                                    {/* Group 3: Location & Account Identity */}
-                                    <div className="space-y-3 sm:space-y-4 pt-1">
-                                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                            Location & Account Details
-                                        </h4>
-
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
-                                            {/* Address */}
-                                            <div>
-                                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                                    City / Residential Address
-                                                </label>
-                                                <div className="relative">
-                                                    <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
-                                                    <input
-                                                        type="text"
-                                                        value={address}
-                                                        disabled={!isEditing}
-                                                        onChange={(e) => setAddress(e.target.value)}
-                                                        placeholder="City, State, Country"
-                                                        className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
-                                                            !isEditing 
-                                                                ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
-                                                                : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
-                                                        }`}
-                                                    />
+                                    {/* ============================================================== */}
+                                    {/* DESKTOP & TABLET MODE: ORIGINAL UNTOUCHED LAYOUT               */}
+                                    {/* ============================================================== */}
+                                    <div className="hidden md:block bg-white border border-slate-200 rounded-2xl p-6 lg:p-8 shadow-xs space-y-5 sm:space-y-6">
+                                        {/* Card Header */}
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 border border-orange-100 flex items-center justify-center shrink-0">
+                                                    <User size={18} />
+                                                </div>
+                                                <div>
+                                                    <h3 className="text-base sm:text-lg font-black text-slate-900">
+                                                        Personal Information
+                                                    </h3>
+                                                    <p className="text-xs sm:text-sm font-semibold text-slate-500">
+                                                        Update your basic details, registered contact numbers, and address.
+                                                    </p>
                                                 </div>
                                             </div>
 
-                                            {/* Primary Email */}
-                                            <div>
-                                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                                    Primary Login Email <span className="text-[10px] font-normal text-slate-400">(Read-Only)</span>
-                                                </label>
-                                                <div className="relative">
-                                                    <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
-                                                    <input
-                                                        type="email"
-                                                        value={user?.email || ''}
-                                                        disabled
-                                                        className="w-full pl-10 pr-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-semibold text-slate-600 cursor-not-allowed"
-                                                    />
+                                            {/* Edit Mode Toggle Buttons */}
+                                            {!isEditing ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setIsEditing(true)}
+                                                    className="px-4 py-2 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 self-stretch sm:self-auto cursor-pointer"
+                                                >
+                                                    <Edit3 size={14} />
+                                                    <span>Edit Profile</span>
+                                                </button>
+                                            ) : (
+                                                <div className="flex items-center gap-2 self-stretch sm:self-auto">
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleCancelEdit}
+                                                        disabled={saving}
+                                                        className="flex-1 sm:flex-initial px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                                    >
+                                                        <X size={14} />
+                                                        <span>Cancel</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleSaveProfile}
+                                                        disabled={saving}
+                                                        className="flex-1 sm:flex-initial px-4 py-2 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                                    >
+                                                        {saving ? <RefreshCw className="animate-spin" size={14} /> : <Save size={14} />}
+                                                        <span>Save</span>
+                                                    </button>
                                                 </div>
-                                                <p className="text-[10px] sm:text-[11px] font-medium text-slate-400 mt-1">
-                                                    Email is permanently linked to your authentication credentials.
-                                                </p>
+                                            )}
+                                        </div>
+
+                                        <form onSubmit={handleSaveProfile} className="space-y-5 sm:space-y-6">
+                                            
+                                            {/* Group 1: Basic Identity */}
+                                            <div className="space-y-3 sm:space-y-4">
+                                                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                                    Basic Details
+                                                </h4>
+                                                
+                                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4">
+                                                    {/* Full Name */}
+                                                    <div className="sm:col-span-1">
+                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                            Full Name <span className="text-rose-500">*</span>
+                                                        </label>
+                                                        <div className="relative">
+                                                            <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
+                                                            <input
+                                                                type="text"
+                                                                value={name}
+                                                                onChange={(e) => setName(e.target.value)}
+                                                                disabled={!isEditing}
+                                                                placeholder="Your Full Name"
+                                                                className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
+                                                                    !isEditing 
+                                                                        ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
+                                                                        : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
+                                                                }`}
+                                                                required
+                                                            />
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Gender */}
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                            Gender
+                                                        </label>
+                                                        <div className="relative">
+                                                            <Users className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
+                                                            <select
+                                                                value={gender}
+                                                                disabled={!isEditing}
+                                                                onChange={(e) => setGender(e.target.value)}
+                                                                className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors appearance-none ${
+                                                                    !isEditing 
+                                                                        ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
+                                                                        : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
+                                                                }`}
+                                                            >
+                                                                <option value="">Select Gender</option>
+                                                                <option value="Male">Male</option>
+                                                                <option value="Female">Female</option>
+                                                                <option value="Other">Other</option>
+                                                                <option value="Prefer not to say">Prefer not to say</option>
+                                                            </select>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Date of Birth */}
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                            Date of Birth <span className="text-[10px] sm:text-[11px] font-normal text-slate-400">(18+ Only)</span>
+                                                        </label>
+                                                        <div className="relative">
+                                                            <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
+                                                            <input
+                                                                type="date"
+                                                                value={dob}
+                                                                max={maxDobDate}
+                                                                disabled={!isEditing}
+                                                                onChange={(e) => setDob(e.target.value)}
+                                                                className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
+                                                                    !isEditing 
+                                                                        ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
+                                                                        : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
+                                                                }`}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                </div>
                                             </div>
-                                        </div>
+
+                                            {/* Group 2: Contact Numbers (Strict 10-Digit Inputs) */}
+                                            <div className="space-y-3 sm:space-y-4 pt-1">
+                                                <div className="flex items-center justify-between">
+                                                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                                        Phone Contact Numbers
+                                                    </h4>
+                                                    <span className="text-[10px] sm:text-[11px] font-semibold text-slate-400">
+                                                        10 Digits Required
+                                                    </span>
+                                                </div>
+
+                                                <div className="p-3.5 sm:p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3.5 sm:space-y-4">
+                                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4">
+                                                        
+                                                        {/* Primary Phone */}
+                                                        <div>
+                                                            <div className="flex items-center justify-between mb-1.5 gap-2">
+                                                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider truncate">
+                                                                    Primary Phone <span className="text-rose-500">*</span>
+                                                                </label>
+                                                                {isPhoneVerified ? (
+                                                                    <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded shrink-0">
+                                                                        <CheckCircle2 size={10} /> Verified
+                                                                    </span>
+                                                                ) : (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={handleSendPhoneOtp}
+                                                                        disabled={sendingOtp || !phone || phone.length !== 10}
+                                                                        className="text-[10px] sm:text-[11px] font-bold text-orange-600 bg-orange-50 border border-orange-200 hover:bg-orange-100 disabled:opacity-50 disabled:cursor-not-allowed px-1.5 py-0.5 rounded transition-colors cursor-pointer flex items-center gap-1 shrink-0"
+                                                                        title="Verify primary phone via SMS OTP"
+                                                                    >
+                                                                        {sendingOtp ? <RefreshCw className="animate-spin" size={10} /> : null}
+                                                                        <span>Verify OTP</span>
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                            <div className="relative">
+                                                                <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                                                <input
+                                                                    type="tel"
+                                                                    value={phone}
+                                                                    maxLength={10}
+                                                                    disabled={!isEditing}
+                                                                    onChange={(e) => {
+                                                                        setPhone(sanitizePhoneInput(e.target.value));
+                                                                        if (isPhoneVerified) setIsPhoneVerified(false);
+                                                                    }}
+                                                                    placeholder="10 Digits"
+                                                                    className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
+                                                                        !isEditing 
+                                                                            ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
+                                                                            : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
+                                                                    }`}
+                                                                />
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Secondary Phone */}
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 truncate">
+                                                                Secondary Phone <span className="text-[10px] font-normal text-slate-400">(Optional)</span>
+                                                            </label>
+                                                            <div className="relative">
+                                                                <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                                                <input
+                                                                    type="tel"
+                                                                    value={secondaryPhone}
+                                                                    maxLength={10}
+                                                                    disabled={!isEditing}
+                                                                    onChange={(e) => setSecondaryPhone(sanitizePhoneInput(e.target.value))}
+                                                                    placeholder="10 Digits"
+                                                                    className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
+                                                                        !isEditing 
+                                                                            ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
+                                                                            : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
+                                                                    }`}
+                                                                />
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Tertiary Phone */}
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 truncate">
+                                                                Tertiary Phone <span className="text-[10px] font-normal text-slate-400">(Optional)</span>
+                                                            </label>
+                                                            <div className="relative">
+                                                                <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                                                <input
+                                                                    type="tel"
+                                                                    value={tertiaryPhone}
+                                                                    maxLength={10}
+                                                                    disabled={!isEditing}
+                                                                    onChange={(e) => setTertiaryPhone(sanitizePhoneInput(e.target.value))}
+                                                                    placeholder="10 Digits"
+                                                                    className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
+                                                                        !isEditing 
+                                                                            ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
+                                                                            : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
+                                                                    }`}
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Emergency Contact */}
+                                                    <div className="pt-2 border-t border-slate-200">
+                                                        <div className="max-w-md">
+                                                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                                Emergency Contact Number <span className="text-[10px] font-normal text-slate-400">(10 Digits)</span>
+                                                            </label>
+                                                            <div className="relative">
+                                                                <PhoneCall className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                                                <input
+                                                                    type="tel"
+                                                                    value={emergencyContact}
+                                                                    maxLength={10}
+                                                                    disabled={!isEditing}
+                                                                    onChange={(e) => setEmergencyContact(sanitizePhoneInput(e.target.value))}
+                                                                    placeholder="10 Digits Emergency Phone"
+                                                                    className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
+                                                                        !isEditing 
+                                                                            ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
+                                                                            : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
+                                                                    }`}
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Group 3: Location & Account Identity */}
+                                            <div className="space-y-3 sm:space-y-4 pt-1">
+                                                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                                    Location & Account Details
+                                                </h4>
+
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+                                                    {/* Address */}
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                            City / Residential Address
+                                                        </label>
+                                                        <div className="relative">
+                                                            <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
+                                                            <input
+                                                                type="text"
+                                                                value={address}
+                                                                disabled={!isEditing}
+                                                                onChange={(e) => setAddress(e.target.value)}
+                                                                placeholder="City, State, Country"
+                                                                className={`w-full pl-10 pr-3.5 py-2.5 border rounded-xl text-sm font-semibold transition-colors ${
+                                                                    !isEditing 
+                                                                        ? 'bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed' 
+                                                                        : 'bg-white border-slate-300 text-slate-900 focus:border-orange-500'
+                                                                }`}
+                                                            />
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Primary Email */}
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                            Primary Login Email <span className="text-[10px] font-normal text-slate-400">(Read-Only)</span>
+                                                        </label>
+                                                        <div className="relative">
+                                                            <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
+                                                            <input
+                                                                type="email"
+                                                                value={user?.email || ''}
+                                                                disabled
+                                                                className="w-full pl-10 pr-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-semibold text-slate-600 cursor-not-allowed"
+                                                            />
+                                                        </div>
+                                                        <p className="text-[10px] sm:text-[11px] font-medium text-slate-400 mt-1">
+                                                            Email is permanently linked to your authentication credentials.
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Action Buttons in Edit Mode (Full-width on mobile) */}
+                                            {isEditing && (
+                                                <div className="pt-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 border-t border-slate-200">
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleCancelEdit}
+                                                        disabled={saving}
+                                                        className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold rounded-xl transition-colors text-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                                                    >
+                                                        <X size={15} />
+                                                        <span>Cancel</span>
+                                                    </button>
+
+                                                    <button
+                                                        type="submit"
+                                                        disabled={saving}
+                                                        className="px-6 py-2.5 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white font-bold rounded-xl transition-colors text-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                                    >
+                                                        {saving ? <RefreshCw className="animate-spin" size={15} /> : <Save size={15} />}
+                                                        <span>Save Profile Details</span>
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </form>
                                     </div>
-
-                                    {/* Action Buttons in Edit Mode (Full-width on mobile) */}
-                                    {isEditing && (
-                                        <div className="pt-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 border-t border-slate-200">
-                                            <button
-                                                type="button"
-                                                onClick={handleCancelEdit}
-                                                disabled={saving}
-                                                className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold rounded-xl transition-colors text-sm flex items-center justify-center gap-1.5 cursor-pointer"
-                                            >
-                                                <X size={15} />
-                                                <span>Cancel</span>
-                                            </button>
-
-                                            <button
-                                                type="submit"
-                                                disabled={saving}
-                                                className="px-6 py-2.5 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white font-bold rounded-xl transition-colors text-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                                            >
-                                                {saving ? <RefreshCw className="animate-spin" size={15} /> : <Save size={15} />}
-                                                <span>Save Profile Details</span>
-                                            </button>
-                                        </div>
-                                    )}
-                                </form>
-                            </motion.div>
-                        )}
+                                </motion.div>
+                            )}
 
                         {/* ============================================================== */}
                         {/* TAB 2: SECURITY & PASSWORD MANAGEMENT */}
@@ -1457,139 +1811,405 @@ export default function AdminProfile() {
                         )}
 
                         {/* ============================================================== */}
-                        {/* TAB 3: ACTIVE SESSIONS & LOGGED-IN DEVICES */}
+                        {/* TAB 3: ACTIVE SESSIONS & LOGGED-IN DEVICES                     */}
                         {/* ============================================================== */}
-                        {activeTab === 'sessions' && (
-                            <motion.div
-                                key="sessions"
-                                initial={{ opacity: 0, y: 10 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, y: -10 }}
-                                transition={{ duration: 0.2 }}
-                                className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 lg:p-8 shadow-xs space-y-5 sm:space-y-6"
-                            >
-                                
-                                {/* Card Header */}
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 border border-orange-100 flex items-center justify-center shrink-0">
-                                            <Laptop size={18} />
-                                        </div>
-                                        <div>
-                                            <h3 className="text-base sm:text-lg font-black text-slate-900">
-                                                Active Devices & Sessions
-                                            </h3>
-                                            <p className="text-xs sm:text-sm font-semibold text-slate-500">
-                                                Monitor active logins in real time and revoke sessions remotely if needed.
-                                            </p>
-                                        </div>
-                                    </div>
+                        {activeTab === 'sessions' && (() => {
+                            const currentLocalSessionId = typeof window !== 'undefined' ? localStorage.getItem('admin_session_id') : null;
+                            const hasMatchingLocalId = currentLocalSessionId && sessions.some(s => s.id === currentLocalSessionId);
+                            const firstCurrentIndex = sessions.findIndex(s => s.is_current_session);
 
-                                    {sessions.filter(s => !s.is_current_session).length > 0 && (
-                                        <button
-                                            type="button"
-                                            onClick={handleRevokeAllOther}
-                                            className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 self-stretch sm:self-auto cursor-pointer"
-                                        >
-                                            <ShieldAlert size={14} />
-                                            <span>Logout All Other Devices</span>
-                                        </button>
-                                    )}
-                                </div>
-
-                                {/* Sessions List */}
-                                {loadingSessions ? (
-                                    <div className="py-10 text-center">
-                                        <RefreshCw className="animate-spin w-6 h-6 text-orange-500 mx-auto mb-2" />
-                                        <p className="text-xs sm:text-sm font-semibold text-slate-600">Loading active sessions...</p>
-                                    </div>
-                                ) : sessions.length === 0 ? (
-                                    <div className="p-6 sm:p-8 bg-slate-50 border border-slate-200 rounded-xl text-center">
-                                        <Laptop className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                                        <p className="text-sm font-bold text-slate-800">No Active Sessions Recorded</p>
-                                        <p className="text-xs text-slate-400 mt-0.5">Logged-in devices will appear here automatically.</p>
-                                    </div>
-                                ) : (
-                                    <div className="space-y-3">
-                                        {sessions.map((session) => {
-                                            const isCurrent = session.is_current_session;
-                                            const isMobileDevice = session.device_type === 'Mobile';
-                                            const isTabletDevice = session.device_type === 'Tablet';
-
-                                            return (
-                                                <div 
-                                                    key={session.id} 
-                                                    className={`p-3.5 sm:p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 transition-colors ${
-                                                        isCurrent 
-                                                            ? 'bg-emerald-50/40 border-emerald-200' 
-                                                            : 'bg-slate-50 border-slate-200 hover:border-slate-300'
-                                                    }`}
-                                                >
-                                                    <div className="flex items-start gap-3 min-w-0">
-                                                        <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                                                            isCurrent ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-white'
-                                                        }`}>
-                                                            {isMobileDevice ? <Smartphone size={16} /> : isTabletDevice ? <Tablet size={16} /> : <Laptop size={16} />}
-                                                        </div>
-
-                                                        <div className="space-y-0.5 min-w-0 flex-1">
-                                                            <div className="flex items-center gap-1.5 flex-wrap">
-                                                                <h4 className="font-bold text-slate-900 text-xs sm:text-sm truncate">
-                                                                    {session.browser || 'Browser'} on {session.os || 'OS'}
-                                                                </h4>
-                                                                {isCurrent ? (
-                                                                    <span className="bg-emerald-600 text-white text-[9px] sm:text-[10px] font-extrabold uppercase px-1.5 py-0.2 rounded">
-                                                                        Current Device
-                                                                    </span>
-                                                                ) : (
-                                                                    <span className="bg-slate-200 text-slate-700 text-[9px] sm:text-[10px] font-bold uppercase px-1.5 py-0.2 rounded">
-                                                                        Active
-                                                                    </span>
-                                                                )}
-                                                            </div>
-
-                                                            <div className="flex items-center gap-2 sm:gap-3 text-[11px] font-medium text-slate-500 flex-wrap">
-                                                                <span className="flex items-center gap-1 text-slate-700 font-semibold">
-                                                                    <Globe size={12} className="text-slate-400" />
-                                                                    {session.location || 'India'}
-                                                                </span>
-                                                                <span>
-                                                                    IP: <code className="bg-slate-200/60 px-1 py-0.2 rounded font-mono text-[10px] text-slate-800">{session.ip_address || '127.0.0.1'}</code>
-                                                                </span>
-                                                                <span className="flex items-center gap-1 text-slate-400">
-                                                                    <Clock size={12} />
-                                                                    {session.last_active_at ? new Date(session.last_active_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}
-                                                                </span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="self-end sm:self-center shrink-0">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleRevokeSession(session.id, isCurrent)}
-                                                            disabled={revokingId === session.id}
-                                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer ${
-                                                                isCurrent
-                                                                    ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
-                                                                    : 'bg-white border border-rose-200 text-rose-600 hover:bg-rose-50'
-                                                            }`}
-                                                        >
-                                                            {revokingId === session.id ? (
-                                                                <RefreshCw className="animate-spin" size={12} />
-                                                            ) : (
-                                                                <LogOut size={12} />
-                                                            )}
-                                                            <span>{isCurrent ? 'Logout Current' : 'Terminate'}</span>
-                                                        </button>
-                                                    </div>
+                            return (
+                                <motion.div
+                                    key="sessions"
+                                    initial={{ opacity: 0, y: 10 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, y: -10 }}
+                                    transition={{ duration: 0.25 }}
+                                    className="space-y-5 sm:space-y-6"
+                                >
+                                    {/* Main Card Container */}
+                                    <div className="bg-transparent sm:bg-white border-0 sm:border border-slate-200/90 rounded-2xl p-0 sm:p-6 lg:p-8 shadow-none sm:shadow-xs space-y-4 sm:space-y-6">
+                                        
+                                        {/* Header: Title + Remote Logout Action */}
+                                        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-0 sm:border-0 sm:bg-transparent shadow-xs sm:shadow-none flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 sm:border-b sm:border-slate-100">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-10 h-10 rounded-xl bg-orange-50 text-[#ea580c] border border-orange-100 flex items-center justify-center shrink-0 shadow-2xs">
+                                                    <Laptop size={18} />
                                                 </div>
-                                            );
-                                        })}
+                                                <div>
+                                                    <h3 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
+                                                        Active Devices & Sessions
+                                                    </h3>
+                                                    <p className="text-xs sm:text-sm font-semibold text-slate-500">
+                                                        Monitor active logins in real time and revoke sessions remotely.
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            {sessions.length > 1 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={handleRevokeAllOther}
+                                                    className="px-4 py-2 bg-rose-50 hover:bg-rose-100 active:bg-rose-200 text-rose-700 border border-rose-200 text-xs sm:text-sm font-bold rounded-xl transition-all duration-200 flex items-center justify-center gap-1.5 self-stretch sm:self-auto cursor-pointer shadow-2xs"
+                                                >
+                                                    <ShieldAlert size={14} />
+                                                    <span>Logout All Other Devices</span>
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {/* Loading / Empty States */}
+                                        {loadingSessions ? (
+                                            <div className="bg-white border border-slate-200/90 rounded-2xl p-10 text-center shadow-xs">
+                                                <RefreshCw className="animate-spin w-7 h-7 text-[#ea580c] mx-auto mb-2.5" />
+                                                <p className="text-xs sm:text-sm font-bold text-slate-600">Loading active sessions...</p>
+                                            </div>
+                                        ) : sessions.length === 0 ? (
+                                            <div className="p-8 bg-white border border-slate-200 rounded-2xl text-center shadow-xs">
+                                                <div className="w-12 h-12 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-center mx-auto mb-3 shadow-2xs text-slate-400">
+                                                    <Laptop size={22} />
+                                                </div>
+                                                <p className="text-sm font-bold text-slate-800">No Active Sessions Recorded</p>
+                                                <p className="text-xs text-slate-400 mt-1">Logged-in devices will appear here automatically.</p>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                {/* ============================================================== */}
+                                                {/* MOBILE MODE (<768px): SPACIOUS LUXURY CARDS WITH CLEAR HIERARCHY*/}
+                                                {/* ============================================================== */}
+                                                <div className="block md:hidden space-y-4">
+                                                    {sessions.map((session, idx) => {
+                                                        const isCurrent = hasMatchingLocalId 
+                                                            ? session.id === currentLocalSessionId 
+                                                            : (firstCurrentIndex !== -1 ? idx === firstCurrentIndex : idx === 0);
+                                                        const isMobileDevice = session.device_type === 'Mobile';
+                                                        const isTabletDevice = session.device_type === 'Tablet';
+
+                                                        return (
+                                                            <div
+                                                                key={session.id}
+                                                                className={`bg-white rounded-2xl p-5 border shadow-xs transition-all duration-200 space-y-4 ${
+                                                                    isCurrent 
+                                                                        ? 'border-orange-300 ring-1 ring-orange-400/25' 
+                                                                        : 'border-slate-200/90'
+                                                                }`}
+                                                            >
+                                                                {/* 1. Header: Device info + Badge */}
+                                                                <div className="flex items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
+                                                                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                                                                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-2xs ${
+                                                                            isCurrent ? 'bg-[#ea580c] text-white' : 'bg-slate-900 text-white'
+                                                                        }`}>
+                                                                            {isMobileDevice ? <Smartphone size={18} /> : isTabletDevice ? <Tablet size={18} /> : <Laptop size={18} />}
+                                                                        </div>
+                                                                        <div className="min-w-0 flex-1">
+                                                                            <h4 className="font-bold text-slate-900 text-sm leading-tight truncate">
+                                                                                {session.browser || 'Browser'} on {session.os || 'Device'}
+                                                                            </h4>
+                                                                            <p className="text-xs text-slate-500 font-medium mt-0.5">
+                                                                                {session.device_type || 'Desktop'} Device
+                                                                            </p>
+                                                                        </div>
+                                                                    </div>
+
+                                                                    {isCurrent ? (
+                                                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-orange-50 text-[#ea580c] border border-orange-200 shrink-0">
+                                                                            <span className="w-1.5 h-1.5 rounded-full bg-[#ea580c] animate-pulse" />
+                                                                            Current Device
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+                                                                            Active
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+
+                                                                {/* 2. Metadata Section: Clear key-value rows */}
+                                                                <div className="space-y-2.5 text-xs">
+                                                                    {session.location && (
+                                                                        <div className="flex items-center justify-between gap-3">
+                                                                            <span className="text-slate-500 font-medium flex items-center gap-1.5 shrink-0">
+                                                                                <MapPin size={13} className="text-[#ea580c]" /> Location
+                                                                            </span>
+                                                                            <span className="font-semibold text-slate-800 text-right truncate">
+                                                                                {session.location}
+                                                                            </span>
+                                                                        </div>
+                                                                    )}
+                                                                    <div className="flex items-center justify-between gap-3">
+                                                                        <span className="text-slate-500 font-medium flex items-center gap-1.5 shrink-0">
+                                                                            <Globe size={13} className="text-slate-400" /> IP Address
+                                                                        </span>
+                                                                        <code className="font-mono text-[11px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md break-all select-all text-right">
+                                                                            {session.ip_address || '127.0.0.1'}
+                                                                        </code>
+                                                                    </div>
+                                                                    <div className="flex items-center justify-between gap-3">
+                                                                        <span className="text-slate-500 font-medium flex items-center gap-1.5 shrink-0">
+                                                                            <Clock size={13} className="text-slate-400" /> Last Active
+                                                                        </span>
+                                                                        <span className="font-semibold text-slate-700 text-right">
+                                                                            {session.last_active_at ? new Date(session.last_active_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}
+                                                                        </span>
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* 3. Action Button: Distinct row with full padding separation */}
+                                                                <div className="pt-3 border-t border-slate-100">
+                                                                    {isCurrent ? (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleRevokeSession(session.id, true)}
+                                                                            disabled={revokingId === session.id}
+                                                                            className="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-[#ea580c] hover:bg-[#ea580c]/90 active:bg-orange-700 text-white shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                                                        >
+                                                                            {revokingId === session.id ? (
+                                                                                <RefreshCw className="animate-spin" size={13} />
+                                                                            ) : (
+                                                                                <LogOut size={13} />
+                                                                            )}
+                                                                            <span>Logout Current Device</span>
+                                                                        </button>
+                                                                    ) : (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleRevokeSession(session.id, false)}
+                                                                            disabled={revokingId === session.id}
+                                                                            className="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-slate-50 hover:bg-rose-50 text-slate-700 hover:text-rose-600 active:bg-rose-100 border border-slate-200 hover:border-rose-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                                                        >
+                                                                            {revokingId === session.id ? (
+                                                                                <RefreshCw className="animate-spin" size={13} />
+                                                                            ) : (
+                                                                                <LogOut size={13} />
+                                                                            )}
+                                                                            <span>Terminate Session</span>
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+
+                                                {/* ============================================================== */}
+                                                {/* TABLET MODE (768px - 1024px): 2 CARDS PER ROW                  */}
+                                                {/* ============================================================== */}
+                                                <div className="hidden md:grid lg:hidden grid-cols-2 gap-4.5">
+                                                    {sessions.map((session, idx) => {
+                                                        const isCurrent = hasMatchingLocalId 
+                                                            ? session.id === currentLocalSessionId 
+                                                            : (firstCurrentIndex !== -1 ? idx === firstCurrentIndex : idx === 0);
+                                                        const isMobileDevice = session.device_type === 'Mobile';
+                                                        const isTabletDevice = session.device_type === 'Tablet';
+
+                                                        return (
+                                                            <div
+                                                                key={session.id}
+                                                                className={`bg-white rounded-2xl p-5 border transition-all duration-200 flex flex-col justify-between space-y-4 shadow-sm ${
+                                                                    isCurrent 
+                                                                        ? 'border-orange-300 ring-1 ring-orange-400/25' 
+                                                                        : 'border-slate-200 hover:border-slate-300'
+                                                                }`}
+                                                            >
+                                                                {/* Top Row: Device info + Badge */}
+                                                                <div className="flex items-start justify-between gap-3">
+                                                                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                                                                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-2xs ${
+                                                                            isCurrent ? 'bg-[#ea580c] text-white' : 'bg-slate-800 text-white'
+                                                                        }`}>
+                                                                            {isMobileDevice ? <Smartphone size={18} /> : isTabletDevice ? <Tablet size={18} /> : <Laptop size={18} />}
+                                                                        </div>
+                                                                        <div className="min-w-0 flex-1">
+                                                                            <h4 className="font-bold text-slate-900 text-sm leading-tight">
+                                                                                {session.browser || 'Browser'} on {session.os || 'Device'}
+                                                                            </h4>
+                                                                            <p className="text-xs font-medium text-slate-400 mt-0.5">
+                                                                                {session.device_type || 'Desktop'} Device
+                                                                            </p>
+                                                                        </div>
+                                                                    </div>
+
+                                                                    {isCurrent ? (
+                                                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-orange-50 text-[#ea580c] border border-orange-200 shrink-0">
+                                                                            <span className="w-1.5 h-1.5 rounded-full bg-[#ea580c] animate-pulse" />
+                                                                            Current
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600 border border-slate-200 shrink-0 whitespace-nowrap">
+                                                                            Active
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+
+                                                                {/* Middle Section: Location + IP */}
+                                                                <div className="space-y-2 text-xs">
+                                                                    {session.location && (
+                                                                        <div className="flex items-center justify-between gap-2">
+                                                                            <span className="text-slate-500 font-medium flex items-center gap-1">
+                                                                                <MapPin size={12} className="text-[#ea580c]" /> Location
+                                                                            </span>
+                                                                            <span className="font-semibold text-slate-800 text-right truncate">
+                                                                                {session.location}
+                                                                            </span>
+                                                                        </div>
+                                                                    )}
+                                                                    <div className="flex items-center justify-between gap-2">
+                                                                        <span className="text-slate-500 font-medium flex items-center gap-1">
+                                                                            <Globe size={12} className="text-slate-400" /> IP Address
+                                                                        </span>
+                                                                        <code className="font-mono text-[11px] font-bold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded break-all select-all text-right">
+                                                                            {session.ip_address || '127.0.0.1'}
+                                                                        </code>
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* Bottom: Time + Action Button */}
+                                                                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                                                                    <div className="flex items-center gap-1 text-xs text-slate-500 font-medium">
+                                                                        <Clock size={12} className="text-slate-400" />
+                                                                        <span>{session.last_active_at ? new Date(session.last_active_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}</span>
+                                                                    </div>
+
+                                                                    {isCurrent ? (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleRevokeSession(session.id, true)}
+                                                                            disabled={revokingId === session.id}
+                                                                            className="px-4 py-1.5 rounded-xl text-xs font-bold bg-[#ea580c] hover:bg-[#ea580c]/90 text-white transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                                                                        >
+                                                                            {revokingId === session.id ? <RefreshCw className="animate-spin" size={12} /> : <LogOut size={12} />}
+                                                                            <span>Logout Current</span>
+                                                                        </button>
+                                                                    ) : (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleRevokeSession(session.id, false)}
+                                                                            disabled={revokingId === session.id}
+                                                                            className="px-4 py-1.5 rounded-xl text-xs font-bold bg-slate-50 hover:bg-rose-50 text-slate-700 hover:text-rose-600 border border-slate-200 hover:border-rose-200 transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                                                                        >
+                                                                            {revokingId === session.id ? <RefreshCw className="animate-spin" size={12} /> : <LogOut size={12} />}
+                                                                            <span>Terminate</span>
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+
+                                                {/* ============================================================== */}
+                                                {/* DESKTOP MODE (≥1024px): 3 CARDS PER ROW LUXURY DASHBOARD       */}
+                                                {/* ============================================================== */}
+                                                <div className="hidden lg:grid grid-cols-3 gap-5">
+                                                    {sessions.map((session, idx) => {
+                                                        const isCurrent = hasMatchingLocalId 
+                                                            ? session.id === currentLocalSessionId 
+                                                            : (firstCurrentIndex !== -1 ? idx === firstCurrentIndex : idx === 0);
+                                                        const isMobileDevice = session.device_type === 'Mobile';
+                                                        const isTabletDevice = session.device_type === 'Tablet';
+
+                                                        return (
+                                                            <div
+                                                                key={session.id}
+                                                                className={`bg-white rounded-2xl p-5 border transition-all duration-200 flex flex-col justify-between space-y-4 shadow-sm hover:shadow-md ${
+                                                                    isCurrent 
+                                                                        ? 'border-orange-300 ring-1 ring-orange-400/25' 
+                                                                        : 'border-slate-200 hover:border-slate-300'
+                                                                }`}
+                                                            >
+                                                                {/* Top Row: Left Browser/OS Icon + Device Name, Right Badge */}
+                                                                <div className="flex items-start justify-between gap-3">
+                                                                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                                                                        <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 shadow-2xs ${
+                                                                            isCurrent ? 'bg-[#ea580c] text-white' : 'bg-slate-800 text-white'
+                                                                        }`}>
+                                                                            {isMobileDevice ? <Smartphone size={20} /> : isTabletDevice ? <Tablet size={20} /> : <Laptop size={20} />}
+                                                                        </div>
+                                                                        <div className="min-w-0 flex-1">
+                                                                            <h4 className="font-bold text-slate-900 text-sm leading-tight">
+                                                                                {session.browser || 'Browser'} on {session.os || 'Device'}
+                                                                            </h4>
+                                                                            <p className="text-xs font-medium text-slate-400 mt-0.5">
+                                                                                {session.device_type || 'Desktop'} Device
+                                                                            </p>
+                                                                        </div>
+                                                                    </div>
+
+                                                                    {isCurrent ? (
+                                                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-orange-50 text-[#ea580c] border border-orange-200 shrink-0">
+                                                                            <span className="w-1.5 h-1.5 rounded-full bg-[#ea580c] animate-pulse" />
+                                                                            Current
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600 border border-slate-200 shrink-0 whitespace-nowrap">
+                                                                            Active
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+
+                                                                {/* Middle Section: Location + IP Address */}
+                                                                <div className="space-y-2 text-xs">
+                                                                    {session.location && (
+                                                                        <div className="flex items-start justify-between gap-2">
+                                                                            <span className="text-slate-500 font-medium flex items-center gap-1 shrink-0">
+                                                                                <MapPin size={12} className="text-[#ea580c]" /> Location
+                                                                            </span>
+                                                                            <span className="font-semibold text-slate-800 break-words text-right">
+                                                                                {session.location}
+                                                                            </span>
+                                                                        </div>
+                                                                    )}
+                                                                    <div className="flex items-start justify-between gap-2">
+                                                                        <span className="text-slate-500 font-medium flex items-center gap-1 shrink-0">
+                                                                            <Globe size={12} className="text-slate-400" /> IP Address
+                                                                        </span>
+                                                                        <code className="font-mono text-[11px] font-bold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded break-all select-all text-right">
+                                                                            {session.ip_address || '127.0.0.1'}
+                                                                        </code>
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* Bottom Row: Time of Login + Logout Action Pill */}
+                                                                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                                                                    <div className="flex items-center gap-1 text-xs text-slate-500 font-medium">
+                                                                        <Clock size={13} className="text-slate-400" />
+                                                                        <span className="font-semibold text-slate-700">
+                                                                            {session.last_active_at ? new Date(session.last_active_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}
+                                                                        </span>
+                                                                    </div>
+
+                                                                    {isCurrent ? (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleRevokeSession(session.id, true)}
+                                                                            disabled={revokingId === session.id}
+                                                                            className="px-4 py-1.5 rounded-xl text-xs font-bold bg-[#ea580c] hover:bg-[#ea580c]/90 text-white transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                                                                        >
+                                                                            {revokingId === session.id ? <RefreshCw className="animate-spin" size={12} /> : <LogOut size={12} />}
+                                                                            <span>Logout Current</span>
+                                                                        </button>
+                                                                    ) : (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleRevokeSession(session.id, false)}
+                                                                            disabled={revokingId === session.id}
+                                                                            className="px-4 py-1.5 rounded-xl text-xs font-bold bg-slate-50 hover:bg-rose-50 text-slate-700 hover:text-rose-600 border border-slate-200 hover:border-rose-200 transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                                                                        >
+                                                                            {revokingId === session.id ? <RefreshCw className="animate-spin" size={12} /> : <LogOut size={12} />}
+                                                                            <span>Terminate</span>
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </>
+                                        )}
                                     </div>
-                                )}
-                            </motion.div>
-                        )}
+                                </motion.div>
+                            );
+                        })()}
 
                         {/* ============================================================== */}
                         {/* TAB 4: ASSIGNED HOSTEL PROPERTIES */}

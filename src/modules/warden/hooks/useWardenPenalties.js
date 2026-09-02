@@ -19,12 +19,14 @@ export function useWardenPenalties(user, selectedHostelId) {
 
     const fetchPenalties = useCallback(async () => {
         if (!user?.id) return;
+        
         setLoading(true);
         try {
             const data = await getWardenPenalties(selectedHostelId || null);
-            setPenalties(data?.data || []);
+            const resolvedList = Array.isArray(data) ? data : (data?.data || data?.penalties || []);
+            setPenalties(resolvedList);
         } catch (err) {
-            console.error('Error fetching penalties:', err);
+            console.error('[useWardenPenalties] Error fetching penalties:', err);
             showToast('Failed to fetch penalties.', 'error');
         } finally {
             setLoading(false);
@@ -85,7 +87,6 @@ export function useWardenPenalties(user, selectedHostelId) {
         startIndex,
         stats,
         toast,
-        setToast,
-        refetch: fetchPenalties
+        setToast
     };
 }

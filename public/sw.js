@@ -65,6 +65,8 @@ self.addEventListener('notificationclick', function (event) {
                 targetUrl = '/warden/notifications';
             } else if (type === 'prebooking_created') {
                 targetUrl = '/warden/prebookings';
+            } else if (type.includes('enquir')) {
+                targetUrl = '/warden/enquiries';
             } else if (type === 'student_assigned' || type === 'room_transfer') {
                 targetUrl = '/warden/tenants';
             } else if (type === 'announcement') {

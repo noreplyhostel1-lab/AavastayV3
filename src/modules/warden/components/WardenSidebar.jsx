@@ -27,7 +27,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
     const isPenalties = location.pathname.startsWith('/warden/penalties');
 
     const navigate = useNavigate();
-    const { hasCashAccess } = useWardenAuth();
+    const { hasCashAccess, logout } = useWardenAuth();
     const { moduleBadges } = useNotifications();
 
     const [showLogoutModal, setShowLogoutModal] = useState(false);
@@ -40,10 +40,25 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
     const handleConfirmLogout = async () => {
         setLoggingOut(true);
         try {
-            await supabase.auth.signOut();
-            navigate('/login', { replace: true });
+            if (typeof logout === 'function') {
+                await logout();
+            } else {
+                try {
+                    await supabase.auth.signOut();
+                } catch (e) {}
+                try {
+                    localStorage.clear();
+                    sessionStorage.clear();
+                } catch (e) {}
+                navigate('/login', { replace: true });
+            }
         } catch (error) {
             console.error("Error signing out:", error.message);
+            try {
+                localStorage.clear();
+                sessionStorage.clear();
+            } catch (e) {}
+            navigate('/login', { replace: true });
         } finally {
             setLoggingOut(false);
             setShowLogoutModal(false);
@@ -62,7 +77,7 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                 </div>
             </Link>
 
-            <div className="flex-1 overflow-y-auto px-4 py-6 space-y-1 bg-gradient-to-b from-white to-slate-50/50 dark:from-[#09090b] dark:to-[#121215] scrollbar-hide">
+            <div className="flex-1 overflow-y-auto px-4 py-6 space-y-1 bg-gradient-to-b from-white to-slate-50/50 dark:from-[#09090b] dark:to-[#121215] [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent] dark:[scrollbar-color:#3f3f46_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-zinc-700 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent hover:[&::-webkit-scrollbar-thumb]:bg-slate-400 dark:hover:[&::-webkit-scrollbar-thumb]:bg-zinc-600">
                 <Link
                     to="/warden"
                     className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${isDashboard
@@ -310,9 +325,9 @@ export default function WardenSidebar({ className = "hidden lg:flex fixed left-0
                 isOpen={showLogoutModal}
                 onClose={() => setShowLogoutModal(false)}
                 onConfirm={handleConfirmLogout}
-                title="Confirm Sign Out"
-                message="Are you sure you want to sign out from the Warden Portal?"
-                confirmText="Sign Out"
+                title="Log out of Warden Portal?"
+                message="You will be safely logged out and your active session will be securely cleared."
+                confirmText="Yes, Log Out"
                 cancelText="Cancel"
                 isLoading={loggingOut}
                 isDestructive={true}

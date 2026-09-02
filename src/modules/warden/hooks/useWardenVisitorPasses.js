@@ -215,7 +215,7 @@ export function useWardenVisitorPasses() {
                     finalToken = parsed.verify_token;
                 }
             } catch (e) {
-                console.log("Raw QR format detected.");
+                // Raw QR format fallback
             }
 
             const { data, error } = await supabase.rpc('rpc_warden_scan_qr_pass', {

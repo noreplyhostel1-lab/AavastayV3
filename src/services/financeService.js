@@ -145,9 +145,21 @@ export async function getWardenPenalties(hostelId = null) {
   const { data, error } = await supabase.rpc('rpc_warden_get_penalties', {
     p_hostel_id: hostelId
   });
-  if (error) throw error;
-  const list = data?.data ?? data;
-  return list || [];
+  if (error) {
+    console.error('[financeService:getWardenPenalties] RPC error:', error);
+    throw error;
+  }
+  let list = [];
+  if (Array.isArray(data)) {
+    list = data;
+  } else if (data?.data && Array.isArray(data.data)) {
+    list = data.data;
+  } else if (data?.penalties && Array.isArray(data.penalties)) {
+    list = data.penalties;
+  } else if (data && typeof data === 'object') {
+    list = data.data ?? data;
+  }
+  return Array.isArray(list) ? list : [];
 }
 
 export async function managePenalty(penaltyId, action) {

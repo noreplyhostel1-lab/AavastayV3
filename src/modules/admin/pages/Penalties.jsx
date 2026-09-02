@@ -27,14 +27,17 @@ export default function Penalties() {
         handleAction
     } = usePenalties(user, selectedHostelId);
 
-    // Filter logic
+    // Filter logic - handles both flat (admin RPC flat) and nested (legacy) shapes
     const filteredPenalties = useMemo(() => {
         return penalties.filter(item => {
+            const localId = item.local_tenant_id || item.tenant_stays?.local_tenant_id || '';
+            const roomNum = item.room_number || item.tenant_stays?.rooms?.room_number || '';
+            const hostelName = item.hostel_name || item.hostels?.name || item.hostel_name_alias || '';
             const matchesSearch = 
-                (item.tenant_stays?.local_tenant_id || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-                (item.tenant_stays?.rooms?.room_number || '').toString().toLowerCase().includes(searchQuery.toLowerCase()) ||
+                localId.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                roomNum.toString().toLowerCase().includes(searchQuery.toLowerCase()) ||
                 (item.reason || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-                (item.hostels?.name || '').toLowerCase().includes(searchQuery.toLowerCase());
+                hostelName.toLowerCase().includes(searchQuery.toLowerCase());
             
             const matchesStatus = statusFilter === 'all' || item.status === statusFilter;
             return matchesSearch && matchesStatus;
@@ -166,14 +169,14 @@ export default function Penalties() {
                                                         <tr key={penalty.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                                                             <td className="py-4 px-6">
                                                                 <div className="font-extrabold text-slate-900 dark:text-white text-sm">
-                                                                    {penalty.tenant_stays?.local_tenant_id}
+                                                                    {penalty.local_tenant_id || penalty.tenant_stays?.local_tenant_id || penalty.student_id || 'N/A'}
                                                                 </div>
                                                                 <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-                                                                    Room: {penalty.tenant_stays?.rooms?.room_number || 'N/A'}
+                                                                    Room: {penalty.room_number || penalty.tenant_stays?.rooms?.room_number || 'N/A'}
                                                                 </div>
                                                             </td>
                                                             <td className="py-4 px-6 font-bold text-xs text-slate-700 dark:text-slate-300">
-                                                                {penalty.hostels?.name || 'N/A'}
+                                                                {penalty.hostel_name || penalty.hostels?.name || penalty.hostel_name_alias || 'N/A'}
                                                             </td>
                                                             <td className="py-4 px-6">
                                                                 <div className="flex items-center gap-2 max-w-xs">
@@ -252,10 +255,10 @@ export default function Penalties() {
                                                     <div className="flex items-start justify-between gap-2">
                                                         <div>
                                                             <span className="font-black text-sm text-slate-900 dark:text-white block">
-                                                                {penalty.tenant_stays?.local_tenant_id}
+                                                                {penalty.local_tenant_id || penalty.tenant_stays?.local_tenant_id || 'N/A'}
                                                             </span>
                                                             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                                                                {penalty.hostels?.name} • Room {penalty.tenant_stays?.rooms?.room_number || 'N/A'}
+                                                                {penalty.hostel_name || penalty.hostels?.name || 'N/A'} • Room {penalty.room_number || penalty.tenant_stays?.rooms?.room_number || 'N/A'}
                                                             </span>
                                                         </div>
                                                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${getPenaltyStatusStyle(penalty.status)}`}>

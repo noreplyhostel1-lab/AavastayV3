@@ -214,9 +214,26 @@ export const WardenAuthProvider = ({ children }) => {
     }, [wardenData?.id, isWardenRoute, navigate]);
 
     const logout = async () => {
-        await unregisterPushSubscription();
-        await supabase.auth.signOut();
-        navigate('/login', { replace: true });
+        try {
+            try {
+                await unregisterPushSubscription();
+            } catch (e) {
+                // ignore push unregister error
+            }
+            try {
+                await supabase.auth.signOut();
+            } catch (e) {
+                // ignore supabase signout error
+            }
+        } finally {
+            try {
+                localStorage.clear();
+                sessionStorage.clear();
+            } catch (e) {
+                // fallback
+            }
+            navigate('/login', { replace: true });
+        }
     };
 
     // Calculate if warden has cash access systematically across ANY of their hostels

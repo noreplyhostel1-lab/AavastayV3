@@ -68,13 +68,23 @@ export const recordCurrentAdminSession = async (user) => {
     try {
         const { browser, os, deviceType } = parseUserAgent();
         const { ip, location } = await fetchIpAndLocation();
+        // Two keys: admin_session_token identifies THIS browser for the server
+        // (stable across refreshes), admin_session_id is the DB row id used
+        // by the realtime guard to detect when THIS row is deleted.
+        let token = null;
+        try { token = localStorage.getItem('admin_session_token'); } catch {}
+        if (!token) {
+            try { token = crypto.randomUUID(); } catch { token = `${Date.now()}-${Math.random()}`; }
+            try { localStorage.setItem('admin_session_token', token); } catch {}
+        }
 
         const { data, error } = await supabase.rpc('rpc_record_admin_session', {
             p_device_type: deviceType,
             p_browser: browser,
             p_os: os,
             p_ip_address: ip,
-            p_location: location
+            p_location: location,
+            p_session_token: token
         });
 
         if (error) {

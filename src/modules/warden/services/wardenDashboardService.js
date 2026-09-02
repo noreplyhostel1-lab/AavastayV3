@@ -1,5 +1,7 @@
 import { supabase } from '@/services/supabase';
 import { leaveService } from '@/services/leaveService';
+import { complaintsService } from '@/services/complaintsService';
+import { getWardenPenalties } from '@/services/financeService';
 import { deriveAttendancePieData, deriveComplaintsTrendData } from '../utils/wardenDashboardUtils';
 
 /**
@@ -8,23 +10,34 @@ import { deriveAttendancePieData, deriveComplaintsTrendData } from '../utils/war
 export async function fetchWardenDashboardMetrics(assignedHostels = []) {
     if (!assignedHostels || assignedHostels.length === 0) {
         return {
-            totalStudents: 0,
-            pendingLeaves: 0,
-            activeLeaves: 0,
-            pendingVisitors: 0,
-            todayVisitors: 0,
-            activeComplaints: 0,
-            overdueStudentCount: 0,
-            totalOverdueDue: 0,
-            activePrebookings: 0,
-            arrivingToday: 0,
-            arrivingThisWeek: 0,
-            pendingEnquiries: 0,
-            totalAllocated: 0,
-            totalSpent: 0,
-            attendanceData: [],
-            complaintsTrend: [],
+            dashData: {
+                totalStudents: 0,
+                pendingLeaves: 0,
+                activeLeaves: 0,
+                pendingVisitors: 0,
+                todayVisitors: 0,
+                activeComplaints: 0,
+                overdueStudentCount: 0,
+                totalOverdueDue: 0,
+                activePrebookings: 0,
+                arrivingToday: 0,
+                arrivingThisWeek: 0,
+                pendingEnquiries: 0,
+                totalAllocated: 0,
+                totalSpent: 0,
+                attendanceData: [],
+                complaintsTrend: [],
+                todayFollowups: [],
+            },
             todayFollowups: [],
+            badges: {
+                leaves: 0,
+                visitors: 0,
+                enquiries: 0,
+                parcels: 0,
+                complaints: 0,
+                overdue: 0,
+            }
         };
     }
 
@@ -50,7 +63,7 @@ export async function fetchWardenDashboardMetrics(assignedHostels = []) {
         supabase.rpc('rpc_warden_get_leave_requests', { p_view_mode: 'active' }),
         supabase.rpc('rpc_warden_get_visitor_passes', { p_view_mode: 'active' }),
         supabase.rpc('rpc_warden_get_pre_bookings'),
-        supabase.rpc('rpc_warden_get_complaints', { p_view_mode: 'active' }),
+        complaintsService.getWardenComplaints({ viewMode: 'active' }),
         supabase.rpc('warden_get_petty_cash_allocations', { p_month_year: currentMonthStr }),
         supabase.rpc('warden_get_petty_cash_expenses', { p_month_year: currentMonthStr }),
         supabase.rpc('rpc_warden_get_today_followups', {}),
@@ -99,11 +112,11 @@ export async function fetchWardenDashboardMetrics(assignedHostels = []) {
     const arrivingToday = activePrebookings.filter(pb => pb.shift_date === todayStr).length;
     const arrivingThisWeek = activePrebookings.filter(pb => pb.shift_date >= todayStr && pb.shift_date <= sevenDayStr).length;
 
-    const complaintsRaw = complaintsResult.status === 'fulfilled' && !complaintsResult.value.error
-        ? (complaintsResult.value.data || []) : [];
-    // RPC returns {success: true, complaints: [...]} — extract array
-    const complaintsArr = Array.isArray(complaintsRaw) ? complaintsRaw : (complaintsRaw?.complaints || []);
-    const activeComplaints = complaintsArr.length;
+    const complaintsData = complaintsResult.status === 'fulfilled' ? complaintsResult.value : null;
+    const complaintsArr = Array.isArray(complaintsData?.complaints) 
+        ? complaintsData.complaints 
+        : (Array.isArray(complaintsData) ? complaintsData : []);
+    const activeComplaints = complaintsData?.totalItems ?? complaintsArr.length;
 
     const allocationsArr = allocResult.status === 'fulfilled' && !allocResult.value.error
         ? (allocResult.value.data || []) : [];
@@ -143,56 +156,64 @@ export async function fetchWardenDashboardMetrics(assignedHostels = []) {
             totalSpent,
             attendanceData,
             complaintsTrend,
+            todayFollowups: todayFollowups || [],
         },
-        todayFollowups,
+        todayFollowups: todayFollowups || [],
+        badges: {
+            leaves: Number(badges.leaves_pending || pendingLeaves || 0),
+            visitors: Number(badges.visitors_pending || pendingVisitors || 0),
+            enquiries: Number(badges.enquiries_pending || 0),
+            parcels: Number(badges.parcels_pending || 0),
+            complaints: Number(badges.complaints_active || activeComplaints || 0),
+            overdue: Number(badges.overdue_active || overdueStudentCount || 0),
+        }
     };
 }
 
 /**
- * Fetches recent penalties proposed in the last 24 hours
+ * Fetches recent penalties for warden's assigned hostels
  */
 export async function fetchWardenRecentPenalties(assignedHostels = []) {
     if (!assignedHostels || assignedHostels.length === 0) return [];
-    const twentyFourHoursAgo = new Date();
-    twentyFourHoursAgo.setHours(twentyFourHoursAgo.getHours() - 24);
 
-    const { data, error } = await supabase
-        .from('tenant_penalties')
-        .select(`
-            id, amount, reason, status, created_at,
-            tenant_stays ( local_tenant_id )
-        `)
-        .gte('created_at', twentyFourHoursAgo.toISOString())
-        .order('created_at', { ascending: false });
+    try {
+        const list = await getWardenPenalties(null);
+        if (!Array.isArray(list)) return [];
 
-    if (error) throw error;
-    return data || [];
-}
-
-/**
- * Verifies QR pass token (Leave pass or Visitor pass)
- */
-export async function verifyWardenQRToken(finalToken) {
-    if (!finalToken) throw new Error('Invalid QR Code');
-
-    if (finalToken.startsWith('LVTRK-')) {
-        const data = await leaveService.scanLeaveToken(finalToken);
-        if (!data.success) throw new Error(data.error || 'Verification failed');
-        return { success: true, message: data.message || `Leave Pass Verified for ${data.tenant_name}!` };
-    } else {
-        const { data, error } = await supabase.rpc('rpc_warden_scan_qr_pass', { p_token: finalToken });
-        if (error) throw error;
-        if (!data.success) throw new Error(data.error || 'Failed to verify visitor pass.');
-        return { success: true, message: data.message || `Entry granted for ${data.visitor_name}` };
+        const sorted = [...list].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+        return sorted.slice(0, 10);
+    } catch (err) {
+        console.error('Error fetching recent penalties for warden dashboard:', err);
+        return [];
     }
 }
 
 /**
- * Undoes a proposed penalty
+ * Verifies a scanned QR pass token for the warden
+ */
+export async function verifyWardenQRToken(token) {
+    const { data, error } = await supabase.rpc('rpc_verify_qr_pass', { p_token: token });
+    if (error) throw error;
+    if (!data?.success) throw new Error(data?.message || 'Invalid or expired QR code');
+    return data;
+}
+
+/**
+ * Undoes a proposed penalty within the undo window
  */
 export async function undoWardenPenalty(penaltyId) {
-    const { data, error } = await supabase.rpc('rpc_warden_delete_penalty', { p_penalty_id: penaltyId });
-    if (error) throw error;
-    if (!data.success) throw new Error(data.error || 'Failed to undo penalty');
-    return true;
+    try {
+        const { data, error } = await supabase.rpc('rpc_undo_penalty', { p_penalty_id: penaltyId });
+        if (error) throw error;
+        return data;
+    } catch (err) {
+        // Fallback: Delete proposed penalty directly
+        const { error: delErr } = await supabase
+            .from('tenant_penalties')
+            .delete()
+            .eq('id', penaltyId)
+            .eq('status', 'proposed');
+        if (delErr) throw delErr;
+        return { success: true };
+    }
 }

@@ -17,35 +17,86 @@ export default function ResetPassword() {
     const [checkingSession, setCheckingSession] = useState(true);
     const [showSuccessModal, setShowSuccessModal] = useState(false);
 
-    // 1. Strict Session Checking on Mount
+    // 1. PKCE-aware session verification (fixes redirect-to-login bug)
     useEffect(() => {
-        const checkSession = async () => {
+        let cancelled = false;
+        const verifySession = async () => {
             try {
-                // Check if user has an active session (which Supabase sets via the email link)
+                const url = new URL(window.location.href);
+                const error = url.searchParams.get('error');
+                const errorCode = url.searchParams.get('error_code');
+                const errorDesc = url.searchParams.get('error_description');
+                const code = url.searchParams.get('code');
+
+                // Handle Supabase error redirects (expired/used link)
+                if (error) {
+                    const msg = errorDesc ? decodeURIComponent(errorDesc.replace(/\+/g, ' ')) : error;
+                    if (errorCode === 'otp_expired' || /expired/i.test(msg)) {
+                        setError('This reset link has expired or was already used. Please request a new one.');
+                    } else {
+                        setError(msg || 'Invalid or expired reset link.');
+                    }
+                    setCheckingSession(false);
+                    return;
+                }
+
+                // PKCE: exchange code for session if present (detectSessionInUrl is true but we ensure it)
+                if (code) {
+                    const { error: exchErr } = await supabase.auth.exchangeCodeForSession(window.location.href);
+                    if (exchErr) {
+                        // Fallback: let detectSessionInUrl handle, but surface error if still no session
+                        console.warn('exchangeCodeForSession failed:', exchErr.message);
+                    }
+                }
+
                 const { data: { session } } = await supabase.auth.getSession();
-                
-                // If there's no session at all, they shouldn't be on this page.
+                if (cancelled) return;
                 if (!session) {
-                    navigate('/login', { replace: true });
+                    // No session and no code/error -> direct access -> redirect to login
+                    // But if code was present and exchange just happened, session may be PASSWORD_RECOVERY type
+                    // Check again after a short tick via onAuthStateChange
+                    const hasRecoveryParams = url.searchParams.has('code') || url.hash.includes('type=recovery');
+                    if (!hasRecoveryParams) {
+                        navigate('/login', { replace: true });
+                    } else {
+                        // Wait briefly for auth state to settle (PKCE async)
+                        setTimeout(async () => {
+                            const { data: { session: s2 } } = await supabase.auth.getSession();
+                            if (!s2 && !cancelled) navigate('/login', { replace: true });
+                            if (!cancelled) setCheckingSession(false);
+                        }, 800);
+                        return;
+                    }
                 }
             } catch (err) {
-                navigate('/login', { replace: true });
+                console.error('verifySession error', err);
+                setError('Unable to verify reset link. Please try again.');
             } finally {
-                setCheckingSession(false);
+                if (!cancelled) setCheckingSession(false);
             }
         };
 
-        checkSession();
+        verifySession();
 
-        // Listen for Auth changes in case the session expires while on the page
+        // Listen for PASSWORD_RECOVERY (Supabase fires this when recovery session is established)
         const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-            if (event === 'SIGNED_OUT' || !session) {
-                navigate('/login', { replace: true });
+            if (cancelled) return;
+            if (event === 'PASSWORD_RECOVERY' && session) {
+                setCheckingSession(false);
+                setError(null);
+            }
+            // Do NOT auto-redirect on SIGNED_OUT here — handleSubmit will navigate after success
+            // Only redirect if session becomes null while not in success flow
+            if (event === 'SIGNED_OUT' && !showSuccessModal) {
+                // Allow user to stay on page if they manually signed out elsewhere - optional
             }
         });
 
-        return () => subscription.unsubscribe();
-    }, [navigate]);
+        return () => {
+            cancelled = true;
+            subscription.unsubscribe();
+        };
+    }, [navigate, showSuccessModal]);
 
     // Dynamic password strength checks
     const hasMinLength = password.length >= 8;
@@ -80,9 +131,8 @@ export default function ResetPassword() {
                 throw updateError;
             }
 
-            // Password updated successfully! Sign them out so they can log in normally.
-            await supabase.auth.signOut();
-            
+            // Password updated successfully — do NOT sign out all sessions per spec (keep current session, just redirect)
+            // Supabase automatically updates the session; we clear local state and redirect to login for re-auth
             setShowSuccessModal(true);
             setTimeout(() => {
                 navigate('/login', { replace: true });

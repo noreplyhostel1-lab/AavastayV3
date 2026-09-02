@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { Mail, ArrowLeft, KeyRound, CheckCircle2, Loader2 } from 'lucide-react';
@@ -12,26 +12,43 @@ export default function ForgotPassword() {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState(null);
 
-    const [requestCount, setRequestCount] = useState(0);
-    const [lockoutUntil, setLockoutUntil] = useState(null);
+    const [requestCount, setRequestCount] = useState(() => {
+        try { const v = localStorage.getItem('aavastay_reset_count'); return v ? parseInt(v, 10) || 0 : 0; } catch { return 0; }
+    });
+    const [lockoutUntil, setLockoutUntil] = useState(() => {
+        try { const v = localStorage.getItem('aavastay_reset_lockout'); return v ? parseInt(v, 10) || null : null; } catch { return null; }
+    });
     const [lockoutTimer, setLockoutTimer] = useState(0);
+
+    // Persist to localStorage (survives refresh, no Redis per spec)
+    useEffect(() => {
+        try { localStorage.setItem('aavastay_reset_count', String(requestCount)); } catch {}
+    }, [requestCount]);
+    useEffect(() => {
+        try {
+            if (lockoutUntil) localStorage.setItem('aavastay_reset_lockout', String(lockoutUntil));
+            else localStorage.removeItem('aavastay_reset_lockout');
+        } catch {}
+    }, [lockoutUntil]);
 
     React.useEffect(() => {
         if (!lockoutUntil) {
             setLockoutTimer(0);
             return;
         }
-        const interval = setInterval(() => {
+        const update = () => {
             const diff = Math.ceil((lockoutUntil - Date.now()) / 1000);
             if (diff <= 0) {
                 setLockoutUntil(null);
                 setRequestCount(0);
                 setLockoutTimer(0);
-                clearInterval(interval);
+                try { localStorage.removeItem('aavastay_reset_count'); localStorage.removeItem('aavastay_reset_lockout'); } catch {}
             } else {
                 setLockoutTimer(diff);
             }
-        }, 1000);
+        };
+        update();
+        const interval = setInterval(update, 1000);
         return () => clearInterval(interval);
     }, [lockoutUntil]);
 
@@ -61,6 +78,9 @@ export default function ForgotPassword() {
             if (canReset === false) {
                 throw new Error("Master Administrators cannot reset passwords via this method. Please contact system support.");
             }
+
+            // Audit log (best-effort, no Redis per spec)
+            try { await supabase.rpc('rpc_log_password_reset_attempt', { p_email: formattedEmail }); } catch {}
 
             // 2. If allowed, trigger the Supabase Auth reset email
             const { error: authError } = await supabase.auth.resetPasswordForEmail(formattedEmail, {

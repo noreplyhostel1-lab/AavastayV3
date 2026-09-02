@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { hostelService } from '@/services/hostelService';
 import { qrService } from '@/services/qrService';
@@ -6,7 +6,6 @@ import { leaveService } from '@/services/leaveService';
 import { getDashboardMetrics, getLiveFeed, getActionItems, subscribeToLiveUpdates } from '@/services/dashboardService';
 import AdminSidebar from '../components/AdminSidebar';
 import AdminNavbar from '../components/AdminNavbar';
-import AddTransactionModal from '../components/AddTransactionModal';
 import { addLedgerTransaction } from '@/services/financeService';
 import { 
     Activity, Loader2, Users, IndianRupee, Home, 
@@ -25,10 +24,13 @@ import RoomManagementTab from '../components/RoomManagementTab';
 import RentManagementTab from '../components/RentManagementTab';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import AdminActionFab from '../components/AdminActionFab';
-import QRScannerModal from '../components/QRScannerModal';
-import GiveAdvanceModal from '../components/GiveAdvanceModal';
-import AddEnquiryModal from '../../../components/AddEnquiryModal';
 import Toast from '../components/Toast';
+
+// Lazy-loaded modal components (loaded on-demand only when opened)
+const AddTransactionModal = lazy(() => import('../components/AddTransactionModal'));
+const QRScannerModal = lazy(() => import('../components/QRScannerModal'));
+const GiveAdvanceModal = lazy(() => import('../components/GiveAdvanceModal'));
+const AddEnquiryModal = lazy(() => import('../../../components/AddEnquiryModal'));
 
 // ===================== HELPER FUNCTIONS =====================
 
@@ -910,38 +912,54 @@ export default function AdminDashboard() {
                 onAddEnquiryClick={() => setIsEnquiryModalOpen(true)}
             />
 
-            <QRScannerModal
-                isOpen={isScannerOpen}
-                onClose={() => setIsScannerOpen(false)}
-                onScan={handleQRScan}
-            />
+            {isScannerOpen && (
+                <Suspense fallback={null}>
+                    <QRScannerModal
+                        isOpen={isScannerOpen}
+                        onClose={() => setIsScannerOpen(false)}
+                        onScan={handleQRScan}
+                    />
+                </Suspense>
+            )}
 
-            <GiveAdvanceModal
-                isOpen={isAdvanceModalOpen}
-                onClose={() => setIsAdvanceModalOpen(false)}
-                onAdvanceGiven={() => {
-                    setToast({ show: true, message: 'Advance successfully recorded.', type: 'success' });
-                    setTimeout(() => setToast(prev => ({ ...prev, show: false })), 4000);
-                }}
-            />
+            {isAdvanceModalOpen && (
+                <Suspense fallback={null}>
+                    <GiveAdvanceModal
+                        isOpen={isAdvanceModalOpen}
+                        onClose={() => setIsAdvanceModalOpen(false)}
+                        onAdvanceGiven={() => {
+                            setToast({ show: true, message: 'Advance successfully recorded.', type: 'success' });
+                            setTimeout(() => setToast(prev => ({ ...prev, show: false })), 4000);
+                        }}
+                    />
+                </Suspense>
+            )}
 
-            <AddTransactionModal 
-                isOpen={isAddExpenseModalOpen}
-                onClose={() => setIsAddExpenseModalOpen(false)}
-                onSave={handleSaveTransaction}
-                isSubmitting={isSubmittingTx}
-                availableHostels={[{ id: 'all', name: 'All Hostels' }, ...hostels]}
-            />
+            {isAddExpenseModalOpen && (
+                <Suspense fallback={null}>
+                    <AddTransactionModal 
+                        isOpen={isAddExpenseModalOpen}
+                        onClose={() => setIsAddExpenseModalOpen(false)}
+                        onSave={handleSaveTransaction}
+                        isSubmitting={isSubmittingTx}
+                        availableHostels={[{ id: 'all', name: 'All Hostels' }, ...hostels]}
+                    />
+                </Suspense>
+            )}
 
-            <AddEnquiryModal
-                isOpen={isEnquiryModalOpen}
-                onClose={() => setIsEnquiryModalOpen(false)}
-                hostels={hostels}
-                onSave={() => {
-                    setToast({ show: true, message: 'Enquiry successfully recorded!', type: 'success' });
-                    setTimeout(() => setToast(prev => ({ ...prev, show: false })), 4000);
-                }}
-            />
+            {isEnquiryModalOpen && (
+                <Suspense fallback={null}>
+                    <AddEnquiryModal
+                        isOpen={isEnquiryModalOpen}
+                        onClose={() => setIsEnquiryModalOpen(false)}
+                        hostels={hostels}
+                        onSave={() => {
+                            setToast({ show: true, message: 'Enquiry successfully recorded!', type: 'success' });
+                            setTimeout(() => setToast(prev => ({ ...prev, show: false })), 4000);
+                        }}
+                    />
+                </Suspense>
+            )}
 
             {toast.show && (
                 <Toast

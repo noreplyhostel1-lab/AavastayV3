@@ -6,6 +6,7 @@ import { filterEnquiriesList, getPaginatedEnquiries } from '../utils/wardenEnqui
 import { fetchWardenEnquiriesRecords, updateEnquiryStatusRPC } from '../services/wardenEnquiriesService';
 
 const ENQUIRIES_CACHE_KEY = 'aavastay_warden_enquiries_cache';
+const INFINITE_SCROLL_BATCH_SIZE = 9;
 
 export function useWardenEnquiries() {
     const { wardenData } = useWardenAuth();
@@ -26,6 +27,7 @@ export function useWardenEnquiries() {
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('All');
     const [currentPage, setCurrentPage] = useState(1);
+    const [visibleCount, setVisibleCount] = useState(INFINITE_SCROLL_BATCH_SIZE);
 
     // Fetch Enquiries with SWR background revalidation
     const fetchEnquiries = useCallback(async (showLoader = false) => {
@@ -62,6 +64,12 @@ export function useWardenEnquiries() {
         };
     }, [fetchEnquiries]);
 
+    // Reset visible count when search term or status filter changes
+    useEffect(() => {
+        setVisibleCount(INFINITE_SCROLL_BATCH_SIZE);
+        setCurrentPage(1);
+    }, [searchTerm, statusFilter]);
+
     // Save Enquiry handler
     const handleSaveEnquiry = useCallback(() => {
         fetchEnquiries(false);
@@ -85,11 +93,25 @@ export function useWardenEnquiries() {
         }
     }, [fetchEnquiries]);
 
-    // Filtered & Paginated derived data
+    // Filtered enquiries
     const filteredEnquiries = useMemo(() => {
         return filterEnquiriesList(enquiries, searchTerm, statusFilter);
     }, [enquiries, searchTerm, statusFilter]);
 
+    // Infinite Scroll Slicing
+    const visibleEnquiries = useMemo(() => {
+        return filteredEnquiries.slice(0, visibleCount);
+    }, [filteredEnquiries, visibleCount]);
+
+    const hasMore = visibleCount < filteredEnquiries.length;
+
+    const loadMore = useCallback(() => {
+        if (visibleCount < filteredEnquiries.length) {
+            setVisibleCount(prev => Math.min(prev + INFINITE_SCROLL_BATCH_SIZE, filteredEnquiries.length));
+        }
+    }, [filteredEnquiries.length, visibleCount]);
+
+    // Legacy pagination support
     const { paginatedItems: paginatedEnquiries, totalPages } = useMemo(() => {
         return getPaginatedEnquiries(filteredEnquiries, currentPage, ENQUIRY_ITEMS_PER_PAGE);
     }, [filteredEnquiries, currentPage]);
@@ -106,6 +128,10 @@ export function useWardenEnquiries() {
         currentPage,
         setCurrentPage,
         paginatedEnquiries,
+        visibleEnquiries,
+        filteredEnquiries,
+        hasMore,
+        loadMore,
         totalPages,
         handleSaveEnquiry,
         handleStatusChange,

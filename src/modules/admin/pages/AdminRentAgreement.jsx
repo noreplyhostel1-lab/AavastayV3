@@ -6,6 +6,24 @@ import {
     ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Calendar, ShieldCheck, ShieldAlert, Clock, MapPin, UserCheck, DollarSign, Lock,
     User, Search, Send, Loader2, CalendarCheck, ArrowRight, History, DoorClosed, Layers, Maximize2, ZoomIn
 } from 'lucide-react';
+import { 
+    SearchNormal1,
+    Send2,
+    Calendar as CalendarIcon,
+    House,
+    User as UserIcon,
+    Call,
+    Location,
+    Building as BuildingIcon,
+    Wallet2,
+    ShieldTick,
+    Clock as ClockIcon,
+    TickCircle,
+    CloseCircle,
+    SecuritySafe,
+    ShieldSecurity,
+    Tag
+} from 'iconsax-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/services/supabase';
@@ -513,6 +531,30 @@ export default function AdminRentAgreement() {
             let studentObj = null;
             let activePreBooking = null;
 
+            // Helper to resolve profile photo URL from supabase storage
+            const resolveStudentPhotoUrl = async (rawPath) => {
+                if (!rawPath || typeof rawPath !== 'string') return null;
+                if (rawPath.startsWith('http://') || rawPath.startsWith('https://') || rawPath.startsWith('data:image')) {
+                    return rawPath;
+                }
+                const cleanPath = rawPath.replace(/^\/?tenant_public\//, '');
+                try {
+                    const { data: sData, error: sErr } = await supabase.storage
+                        .from('tenant_public')
+                        .createSignedUrl(cleanPath, 3600 * 24);
+                    if (!sErr && sData?.signedUrl) {
+                        return sData.signedUrl;
+                    }
+                    const { data: pData } = supabase.storage
+                        .from('tenant_public')
+                        .getPublicUrl(cleanPath);
+                    return pData?.publicUrl || null;
+                } catch (err) {
+                    console.warn('Could not resolve photo URL:', cleanPath, err);
+                    return null;
+                }
+            };
+
             // 1. Try search in tenants table by AAVA ID, Name, or Mobile
             const { data: tenantRows } = await supabase
                 .from('tenants')
@@ -522,6 +564,58 @@ export default function AdminRentAgreement() {
 
             if (tenantRows && tenantRows.length > 0) {
                 const row = tenantRows[0];
+
+                // Resolve profile photo from tenants table, stays table, or storage
+                let rawPhoto = row.profile_photo_url || row.photo_url || row.avatar_url || row.student_photo_url || null;
+                if (!rawPhoto && row.id) {
+                    try {
+                        const { data: stayRows } = await supabase
+                            .from('stays')
+                            .select('profile_photo_url')
+                            .eq('tenant_id', row.id)
+                            .not('profile_photo_url', 'is', null)
+                            .order('created_at', { ascending: false })
+                            .limit(1);
+                        if (stayRows && stayRows.length > 0 && stayRows[0].profile_photo_url) {
+                            rawPhoto = stayRows[0].profile_photo_url;
+                        }
+                    } catch (e) {
+                        // ignore
+                    }
+                }
+                if (!rawPhoto && row.aava_id) {
+                    try {
+                        const { data: stayRows } = await supabase
+                            .from('stays')
+                            .select('profile_photo_url')
+                            .eq('local_tenant_id', row.aava_id)
+                            .not('profile_photo_url', 'is', null)
+                            .order('created_at', { ascending: false })
+                            .limit(1);
+                        if (stayRows && stayRows.length > 0 && stayRows[0].profile_photo_url) {
+                            rawPhoto = stayRows[0].profile_photo_url;
+                        }
+                    } catch (e) {
+                        // ignore
+                    }
+                }
+                if (!rawPhoto && (row.aava_id || row.id)) {
+                    try {
+                        const folder = row.aava_id || row.id;
+                        const { data: fileList } = await supabase.storage.from('tenant_public').list(folder);
+                        if (fileList && fileList.length > 0) {
+                            const photoFile = fileList.find(f => f.name && !f.name.startsWith('.'));
+                            if (photoFile) {
+                                rawPhoto = `${folder}/${photoFile.name}`;
+                            }
+                        }
+                    } catch (e) {
+                        // ignore
+                    }
+                }
+
+                const resolvedPhotoUrl = await resolveStudentPhotoUrl(rawPhoto);
+
                 studentObj = {
                     id: row.id,
                     aava_id: row.aava_id || queryTerm,
@@ -530,7 +624,8 @@ export default function AdminRentAgreement() {
                     phone: row.phone || row.mobile || '',
                     father_name: row.father_name || row.guardian_1_name || 'N/A',
                     father_mobile: row.father_mobile || row.guardian_1_mobile || 'N/A',
-                    permanent_address: row.permanent_address || row.address || 'N/A'
+                    permanent_address: row.permanent_address || row.address || 'N/A',
+                    profile_photo_url: resolvedPhotoUrl
                 };
 
                 // Check if this tenant has an active prebooking in any of admin's hostels
@@ -593,6 +688,9 @@ export default function AdminRentAgreement() {
                         shift_date: pb.shift_date
                     };
 
+                    let rawPbPhoto = pb.profile_photo_url || pb.photo_url || pb.tenant_photo_url || null;
+                    const resolvedPbPhotoUrl = await resolveStudentPhotoUrl(rawPbPhoto);
+
                     studentObj = {
                         id: pb.id,
                         aava_id: pb.reference_id || 'PREBOOKED',
@@ -602,7 +700,8 @@ export default function AdminRentAgreement() {
                         father_name: pb.prebooker_name ? `${pb.prebooker_name} (Prebooker)` : 'N/A',
                         father_mobile: pb.prebooker_mobile || 'N/A',
                         permanent_address: 'N/A (Prebooked Tenant)',
-                        rent_amount: pb.amount || ''
+                        rent_amount: pb.amount || '',
+                        profile_photo_url: resolvedPbPhotoUrl
                     };
                 }
             }
@@ -1173,82 +1272,97 @@ export default function AdminRentAgreement() {
                         isDestructive={confirmModalConfig.isDestructive}
                     />
 
-                    {/* Header Banner & Property Selector Bar */}
+                    {/* HERO SECTION: Header Bar, Hero Actions & Property Selector */}
                     <div className="flex flex-col gap-4 sm:gap-6">
-                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-5 sm:pb-6">
-                            <div className="flex items-start sm:items-center gap-3 sm:gap-4">
-                                <div className="w-10 h-10 sm:w-14 sm:h-14 bg-white rounded-2xl sm:rounded-3xl shadow-sm border border-slate-200/80 flex items-center justify-center shrink-0 text-orange-600">
-                                    <Scale className="w-5 h-5 sm:w-7 sm:h-7" />
-                                </div>
-                                <div>
-                                    <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-slate-400 font-bold uppercase tracking-wider mb-0.5 sm:mb-1">
-                                        <Link to="/admin/settings" className="hover:text-orange-600 transition-colors">Settings</Link>
-                                        <span>/</span>
-                                        <span className="text-slate-800">Rent Agreement System</span>
-                                    </div>
-                                    <h1 className="text-lg sm:text-2xl md:text-3xl font-[1000] tracking-tight text-slate-900 leading-snug">
-                                        Rent Agreement Parameters & Rules
-                                    </h1>
-                                    <p className="text-slate-500 font-medium text-xs sm:text-sm mt-0.5 leading-relaxed">
-                                        Manage lock-in parameters, edit numbered rules line by line, and assign digital contracts via AAVA ID.
-                                    </p>
-                                </div>
+                        {/* 1. Header Bar */}
+                        <div className="border-b border-slate-200 pb-4 sm:pb-5">
+                            <div className="flex items-center gap-2 text-[10px] sm:text-xs text-slate-400 font-bold uppercase tracking-wider mb-1">
+                                <Link to="/admin/settings" className="hover:text-[#ea580c] transition-colors">Settings</Link>
+                                <span>/</span>
+                                <span className="text-slate-800">Rent Agreement System</span>
                             </div>
-
-                            {/* Header Action button */}
-                            <div className="flex items-center gap-2 sm:gap-3 self-start md:self-center">
-                                <button
-                                    onClick={() => setIsPreviewModalOpen(true)}
-                                    className="flex items-center justify-center gap-1.5 sm:gap-2.5 px-4 py-2.5 sm:px-5 sm:py-3 rounded-xl sm:rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 font-bold text-xs sm:text-sm shadow-xs transition-all cursor-pointer text-center"
-                                >
-                                    <Eye size={16} className="text-slate-500 shrink-0" />
-                                    <span>Preview Agreement Copy</span>
-                                </button>
-                            </div>
+                            <h1 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-slate-900 leading-tight">
+                                Rent Agreement System
+                            </h1>
+                            <p className="text-slate-500 font-medium text-xs sm:text-sm md:text-base mt-1 leading-relaxed">
+                                Manage parameters, rules, and digital contracts
+                            </p>
                         </div>
 
-                        {/* Top Mode Navigation Tabs (Right Aligned) */}
-                        <div className="flex justify-end w-full">
-                            <div className="w-full grid grid-cols-2 gap-1 sm:flex sm:w-fit bg-slate-200/70 p-1 sm:p-1.5 rounded-2xl">
+                        {/* 2. Hero Actions (Swappable Pill Container with Bouncy Spring Animation + Preview Action) */}
+                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3 w-full">
+                            {/* Unified Swappable Segmented Container */}
+                            <div className="relative flex items-center p-1 sm:p-1.5 bg-slate-100/90 rounded-full border border-slate-200/80 shadow-inner w-full md:w-auto overflow-hidden">
+                                {/* Tab 1: Agreement Rules & Setup */}
                                 <button
+                                    type="button"
                                     onClick={() => setActiveTab('policies')}
-                                    className={`flex items-center justify-center gap-1.5 sm:gap-2.5 px-3 py-2.5 sm:px-6 sm:py-3 rounded-xl font-[1000] text-xs sm:text-sm transition-all cursor-pointer text-center ${
-                                        activeTab === 'policies'
-                                            ? 'bg-white text-slate-900 shadow-md shadow-slate-200'
-                                            : 'text-slate-600 hover:text-slate-900'
+                                    className={`relative z-10 flex-1 md:flex-initial flex items-center justify-center gap-1.5 xs:gap-2 px-2 xs:px-3.5 sm:px-6 py-2 xs:py-2.5 rounded-full text-[11px] xs:text-xs sm:text-sm font-bold transition-colors cursor-pointer select-none whitespace-nowrap ${
+                                        activeTab === 'policies' ? 'text-white' : 'text-slate-600 hover:text-slate-900'
                                     }`}
                                 >
-                                    <Scale size={16} className={`shrink-0 ${activeTab === 'policies' ? 'text-orange-500' : 'text-slate-400'}`} />
-                                    <span><span className="hidden sm:inline">Agreement </span>Rules & Setup</span>
+                                    {activeTab === 'policies' && (
+                                        <motion.div
+                                            layoutId="activeRentAgreementTabPill"
+                                            transition={{ type: "spring", stiffness: 400, damping: 25, mass: 0.8 }}
+                                            className="absolute inset-0 bg-[#ea580c] rounded-full shadow-sm"
+                                        />
+                                    )}
+                                    <Scale className={`relative z-10 shrink-0 w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'policies' ? 'text-white' : 'text-slate-400'}`} />
+                                    <span className="relative z-10">
+                                        <span className="hidden sm:inline">Agreement </span>Rules & Setup
+                                    </span>
                                 </button>
+
+                                {/* Tab 2: Link & Send to Student */}
                                 <button
+                                    type="button"
                                     onClick={() => setActiveTab('assign')}
-                                    className={`flex items-center justify-center gap-1.5 sm:gap-2.5 px-3 py-2.5 sm:px-6 sm:py-3 rounded-xl font-[1000] text-xs sm:text-sm transition-all relative cursor-pointer text-center ${
-                                        activeTab === 'assign'
-                                            ? 'bg-white text-slate-900 shadow-md shadow-slate-200'
-                                            : 'text-slate-600 hover:text-slate-900'
+                                    className={`relative z-10 flex-1 md:flex-initial flex items-center justify-center gap-1.5 xs:gap-2 px-2 xs:px-3.5 sm:px-6 py-2 xs:py-2.5 rounded-full text-[11px] xs:text-xs sm:text-sm font-bold transition-colors cursor-pointer select-none whitespace-nowrap ${
+                                        activeTab === 'assign' ? 'text-white' : 'text-slate-600 hover:text-slate-900'
                                     }`}
                                 >
-                                    <UserCheck size={16} className={`shrink-0 ${activeTab === 'assign' ? 'text-orange-500' : 'text-slate-400'}`} />
-                                    <span><span className="hidden sm:inline">Link & </span>Send to Student</span>
+                                    {activeTab === 'assign' && (
+                                        <motion.div
+                                            layoutId="activeRentAgreementTabPill"
+                                            transition={{ type: "spring", stiffness: 400, damping: 25, mass: 0.8 }}
+                                            className="absolute inset-0 bg-[#ea580c] rounded-full shadow-sm"
+                                        />
+                                    )}
+                                    <UserCheck className={`relative z-10 shrink-0 w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'assign' ? 'text-white' : 'text-slate-400'}`} />
+                                    <span className="relative z-10">
+                                        Link & Send<span className="hidden sm:inline"> to Student</span>
+                                    </span>
                                     {currentAssigned.length > 0 && (
-                                        <span className={`px-2 py-0.2 sm:px-2.5 sm:py-0.5 rounded-full text-[10px] sm:text-[11px] font-[1000] ${activeTab === 'assign' ? 'bg-orange-500 text-white shadow-xs' : 'bg-orange-100 text-orange-600'}`}>
+                                        <span className={`relative z-10 px-1.5 xs:px-2 py-0.2 xs:py-0.5 rounded-full text-[9px] xs:text-[10px] sm:text-[11px] font-black transition-colors shrink-0 ${
+                                            activeTab === 'assign' ? 'bg-white text-[#ea580c]' : 'bg-orange-100 text-orange-800'
+                                        }`}>
                                             {currentAssigned.length}
                                         </span>
                                     )}
                                 </button>
                             </div>
+
+                            {/* Secondary Action: Preview Agreement Copy */}
+                            <button
+                                type="button"
+                                onClick={() => setIsPreviewModalOpen(true)}
+                                className="flex items-center justify-center gap-2 px-4 py-2 xs:px-5 xs:py-2.5 sm:px-6 sm:py-2.5 rounded-full bg-white hover:bg-orange-50 active:bg-orange-100 text-slate-800 hover:text-[#ea580c] border border-slate-200 hover:border-[#ea580c]/50 font-bold text-xs sm:text-sm shadow-xs transition-all cursor-pointer text-center w-full md:w-auto"
+                            >
+                                <Eye size={16} className="text-slate-400 hover:text-[#ea580c] shrink-0" />
+                                <span>Preview Agreement Copy</span>
+                            </button>
                         </div>
 
-                        {/* Property Selection Dropdown & Reset Bar */}
-                        <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 p-3.5 sm:p-5 shadow-xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 sm:gap-4 w-full overflow-hidden">
-                            <div className="flex items-center gap-3 sm:gap-4 w-full lg:w-auto">
-                                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0 border border-orange-200">
-                                    <Building size={20} className="sm:size-[22px]" />
+                        {/* 3. Property Selector (Rounded edges, subtle shadow & highlighted orange accent border) */}
+                        <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 p-3.5 sm:p-5 shadow-xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 sm:gap-4 w-full overflow-hidden">
+                            <div className="flex items-center gap-3 sm:gap-4 w-full lg:w-auto flex-1 min-w-0">
+                                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-orange-50 text-[#ea580c] flex items-center justify-center shrink-0 border border-orange-200 shadow-2xs">
+                                    <House size={20} variant="Bold" />
                                 </div>
                                 <div className="flex flex-col flex-1 min-w-0">
-                                    <label className="text-[10px] font-[1000] text-slate-400 uppercase tracking-widest block mb-1">
-                                        Select Property (Hostel)
+                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
+                                        Active Property Selection
                                     </label>
                                     <div className="relative w-full">
                                         <select
@@ -1259,7 +1373,7 @@ export default function AdminRentAgreement() {
                                                 setFoundStudent(null);
                                                 setSearchAavaId('');
                                             }}
-                                            className="w-full bg-slate-50/80 hover:bg-slate-100/80 border border-slate-200 rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 font-[1000] text-slate-900 text-xs sm:text-sm cursor-pointer focus:outline-none focus:border-orange-500 transition-all truncate"
+                                            className="w-full bg-white hover:bg-slate-50 border-2 border-[#ea580c] rounded-xl sm:rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 font-extrabold text-slate-900 text-xs sm:text-sm cursor-pointer focus:outline-none ring-2 ring-[#ea580c]/10 transition-all truncate shadow-2xs"
                                         >
                                             <option value="" disabled className="font-bold text-slate-500 py-1">
                                                 Select Property (Hostel)...
@@ -1291,8 +1405,9 @@ export default function AdminRentAgreement() {
                             <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-end border-t lg:border-t-0 pt-2 sm:pt-3 lg:pt-0 border-slate-100">
                                 {activeTab === 'policies' && (
                                     <button
+                                        type="button"
                                         onClick={handleResetToDefault}
-                                        className="w-full sm:w-auto text-xs font-bold text-red-600 hover:text-red-700 flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-red-50 hover:bg-red-100/80 transition-colors border border-red-100 cursor-pointer text-center"
+                                        className="w-full sm:w-auto text-xs font-bold text-slate-600 hover:text-red-700 flex items-center justify-center gap-2 px-4 py-2 sm:px-5 sm:py-2.5 rounded-full bg-slate-100 hover:bg-red-50 active:bg-red-100 transition-colors border border-slate-200/80 hover:border-red-200 cursor-pointer text-center"
                                     >
                                         <RotateCcw size={14} />
                                         <span>Reset to Standard Template</span>
@@ -1470,155 +1585,230 @@ export default function AdminRentAgreement() {
                                                 initial={{ opacity: 0, y: 10 }}
                                                 animate={{ opacity: 1, y: 0 }}
                                                 exit={{ opacity: 0, scale: 0.95 }}
-                                                className={`bg-white rounded-2xl border transition-all ${
+                                                className={`bg-white rounded-2xl sm:rounded-3xl border transition-all ${
                                                     isEditing 
-                                                        ? 'border-orange-500 shadow-lg ring-4 ring-orange-500/10 p-6' 
+                                                        ? 'border-[#ea580c] shadow-lg ring-4 ring-[#ea580c]/10 p-4 sm:p-6' 
                                                         : clause.isActive !== false
-                                                            ? 'border-slate-200/90 hover:border-slate-300 p-6 shadow-xs hover:shadow-md'
-                                                            : 'border-slate-200/80 bg-slate-50/60 opacity-65 p-6 border-dashed'
+                                                            ? 'border-slate-200/90 hover:border-slate-300 p-4 sm:p-6 shadow-xs hover:shadow-sm'
+                                                            : 'border-slate-200/80 bg-slate-50/60 opacity-65 p-4 sm:p-6 border-dashed'
                                                 }`}
                                             >
                                                 {isEditing ? (
                                                     /* Clean Editor Card */
                                                     <div className="space-y-4">
                                                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                                                            <span className="font-[1000] text-sm text-slate-900 flex items-center gap-2">
-                                                                <span className="px-2 py-0.5 rounded bg-orange-100 text-orange-700 text-xs">#{index + 1}</span>
-                                                                Editing Rule Point
+                                                            <span className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                                                                <span className="px-2.5 py-0.5 rounded-lg bg-orange-100 text-[#ea580c] text-xs font-black">#{index + 1}</span>
+                                                                <span>Editing Rule Point</span>
                                                             </span>
                                                             <button
+                                                                type="button"
                                                                 onClick={handleCancelEdit}
-                                                                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 cursor-pointer"
+                                                                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-full hover:bg-slate-100 cursor-pointer transition-colors"
                                                             >
                                                                 <X size={18} />
                                                             </button>
                                                         </div>
 
                                                         <div>
-                                                            <label className="block text-xs font-[1000] text-slate-500 uppercase tracking-wider mb-1.5">Point Title</label>
+                                                            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Point Title</label>
                                                             <input
                                                                 type="text"
                                                                 value={editForm.title}
                                                                 onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
                                                                 placeholder="e.g. Rent Payment Due Date"
-                                                                className="w-full px-4 py-3 rounded-xl border border-slate-300 font-bold text-slate-900 text-sm focus:outline-none focus:border-orange-500 transition-all"
+                                                                className="w-full px-4 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl border border-slate-300 font-bold text-slate-900 text-xs sm:text-sm focus:outline-none focus:border-[#ea580c] transition-all"
                                                             />
                                                         </div>
 
                                                         <div>
-                                                            <label className="block text-xs font-[1000] text-slate-500 uppercase tracking-wider mb-1.5">Exact Wording / Rule Description</label>
+                                                            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Exact Wording / Rule Description</label>
                                                             <textarea
                                                                 rows={3}
                                                                 value={editForm.content}
                                                                 onChange={(e) => setEditForm({ ...editForm, content: e.target.value })}
                                                                 placeholder="Enter the rule description here..."
-                                                                className="w-full px-4 py-3 rounded-xl border border-slate-300 font-medium text-sm text-slate-800 leading-relaxed focus:outline-none focus:border-orange-500 transition-all"
+                                                                className="w-full px-4 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl border border-slate-300 font-medium text-xs sm:text-sm text-slate-800 leading-relaxed focus:outline-none focus:border-[#ea580c] transition-all"
                                                             />
                                                         </div>
 
-                                                        <div className="flex items-center justify-end gap-3 pt-2">
+                                                        <div className="flex items-center justify-end gap-2.5 pt-2">
                                                             <button
+                                                                type="button"
                                                                 onClick={handleCancelEdit}
-                                                                className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold text-xs transition-colors cursor-pointer"
+                                                                className="px-5 py-2 sm:py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
                                                             >
                                                                 Cancel
                                                             </button>
                                                             <button
+                                                                type="button"
                                                                 onClick={() => handleSaveEdit(clause.id)}
-                                                                className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs shadow-md transition-all cursor-pointer"
+                                                                className="flex items-center gap-1.5 px-6 py-2 sm:py-2.5 rounded-full bg-[#ea580c] hover:bg-[#c2410c] text-white font-bold text-xs shadow-sm hover:shadow-md transition-all cursor-pointer"
                                                             >
-                                                                <Check size={16} />
-                                                                Save Point
+                                                                <Check size={15} />
+                                                                <span>Save Point</span>
                                                             </button>
                                                         </div>
                                                     </div>
                                                 ) : (
-                                                    /* Simplified Display Card */
-                                                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                                                        <div className="flex items-start gap-4 flex-1">
-                                                            <span className={`w-8 h-8 rounded-xl font-[1000] text-xs flex items-center justify-center shrink-0 mt-0.5 border ${
-                                                                clause.isActive !== false ? 'bg-slate-100 text-slate-700 border-slate-200' : 'bg-slate-200 text-slate-400 border-slate-300'
+                                                    /* Simplified Display Card with Premium Hierarchy */
+                                                    <div className="flex flex-col gap-2.5 sm:gap-3">
+                                                        {/* MOBILE ONLY: Top Meta Row (Left: Compact Number without '#', Right: Stacked Up/Down Buttons & Auto-Synced Chip) */}
+                                                        <div className="flex sm:hidden items-start justify-between gap-2">
+                                                            {/* Bullet Point Number: smaller size, removed '#' */}
+                                                            <span className={`w-5 h-5 xs:w-6 xs:h-6 rounded-md font-black text-[10px] xs:text-[11px] flex items-center justify-center shrink-0 border shadow-2xs mt-0.5 ${
+                                                                clause.isActive !== false ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-200 text-slate-400 border-slate-300'
                                                             }`}>
-                                                                #{index + 1}
+                                                                {(index + 1).toString().padStart(2, '0')}
                                                             </span>
 
-                                                            <div className="flex-1">
-                                                                <div className="flex items-center flex-wrap gap-2 mb-1.5">
-                                                                    <h4 className={`text-base font-[1000] tracking-tight ${
-                                                                        clause.isActive !== false ? 'text-slate-900' : 'text-slate-500 line-through'
-                                                                    }`}>
-                                                                        {clause.title}
-                                                                    </h4>
-                                                                    {clause.autoLink && (
-                                                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-orange-50 text-orange-600 border border-orange-200 text-[10px] font-[1000]">
-                                                                            <ShieldCheck size={12} />
-                                                                            Auto-Synced Variable
-                                                                        </span>
-                                                                    )}
-                                                                    {clause.isActive === false && (
-                                                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-[1000]">
-                                                                            Disabled for this Property
-                                                                        </span>
-                                                                    )}
+                                                            {/* Right Stack: Up/Down Buttons & Auto-Synced Variable chip stacked on top of each other */}
+                                                            <div className="flex flex-col items-end gap-1 shrink-0">
+                                                                {/* Compact Reorder Up/Down Arrows */}
+                                                                <div className="flex items-center gap-0.5 bg-slate-100/90 p-0.5 rounded-lg border border-slate-200/60">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleMoveClause(index, -1)}
+                                                                        disabled={index === 0}
+                                                                        title="Move Up"
+                                                                        className="p-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-white disabled:opacity-20 disabled:hover:bg-transparent transition-colors cursor-pointer"
+                                                                    >
+                                                                        <ChevronUp className="w-3.5 h-3.5" />
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleMoveClause(index, 1)}
+                                                                        disabled={index === currentClauses.length - 1}
+                                                                        title="Move Down"
+                                                                        className="p-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-white disabled:opacity-20 disabled:hover:bg-transparent transition-colors cursor-pointer"
+                                                                    >
+                                                                        <ChevronDown className="w-3.5 h-3.5" />
+                                                                    </button>
                                                                 </div>
-                                                                <p className={`text-sm font-medium leading-relaxed whitespace-pre-line ${
-                                                                    clause.isActive !== false ? 'text-slate-600' : 'text-slate-400'
-                                                                }`}>
-                                                                    {clause.content}
-                                                                </p>
+
+                                                                {/* Auto-Synced Variable Badge */}
+                                                                {clause.autoLink && (
+                                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-50 text-[#ea580c] border border-orange-200 text-[10px] font-bold">
+                                                                        <ShieldCheck size={10} />
+                                                                        <span>Auto-Synced Variable</span>
+                                                                    </span>
+                                                                )}
+                                                                {clause.isActive === false && (
+                                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-bold">
+                                                                        Disabled
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                         </div>
 
-                                                        {/* Clean Action Options */}
-                                                        <div className="flex items-center gap-1.5 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100 self-end sm:self-start flex-wrap">
+                                                        {/* MOBILE ONLY: Heading takes Full Width */}
+                                                        <h4 className={`block sm:hidden w-full text-sm font-black tracking-tight leading-snug ${
+                                                            clause.isActive !== false ? 'text-slate-900' : 'text-slate-400 line-through'
+                                                        }`}>
+                                                            {clause.title}
+                                                        </h4>
+
+                                                        {/* TABLET / DESKTOP ONLY: Standard Horizontal Layout */}
+                                                        <div className="hidden sm:flex items-start justify-between gap-3">
+                                                            <div className="flex items-start gap-3 min-w-0 flex-1">
+                                                                <span className={`w-8 h-8 rounded-xl font-black text-xs flex items-center justify-center shrink-0 mt-0.5 border shadow-2xs ${
+                                                                    clause.isActive !== false ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-200 text-slate-400 border-slate-300'
+                                                                }`}>
+                                                                    #{(index + 1).toString().padStart(2, '0')}
+                                                                </span>
+
+                                                                <div className="min-w-0 flex-1">
+                                                                    <div className="flex items-center flex-wrap gap-2 mb-1">
+                                                                        <h4 className={`text-base font-extrabold tracking-tight ${
+                                                                            clause.isActive !== false ? 'text-slate-900' : 'text-slate-400 line-through'
+                                                                        }`}>
+                                                                            {clause.title}
+                                                                        </h4>
+                                                                        {clause.autoLink && (
+                                                                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-50 text-[#ea580c] border border-orange-200 text-[10px] font-bold">
+                                                                                <ShieldCheck size={11} />
+                                                                                <span>Auto-Synced Variable</span>
+                                                                            </span>
+                                                                        )}
+                                                                        {clause.isActive === false && (
+                                                                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-bold">
+                                                                                Disabled for this Property
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+
+                                                            {/* Compact Reorder Up/Down Arrows */}
+                                                            <div className="flex items-center gap-0.5 bg-slate-100/90 p-0.5 rounded-lg border border-slate-200/60 shrink-0">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleMoveClause(index, -1)}
+                                                                    disabled={index === 0}
+                                                                    title="Move Up"
+                                                                    className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-white disabled:opacity-20 disabled:hover:bg-transparent transition-colors cursor-pointer"
+                                                                >
+                                                                    <ChevronUp className="w-4 h-4" />
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleMoveClause(index, 1)}
+                                                                    disabled={index === currentClauses.length - 1}
+                                                                    title="Move Down"
+                                                                    className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-white disabled:opacity-20 disabled:hover:bg-transparent transition-colors cursor-pointer"
+                                                                >
+                                                                    <ChevronDown className="w-4 h-4" />
+                                                                </button>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Middle: Rule Description Body */}
+                                                        <div className="pl-0 sm:pl-11">
+                                                            <p className={`text-xs sm:text-sm font-medium leading-relaxed whitespace-pre-line ${
+                                                                clause.isActive !== false ? 'text-slate-600' : 'text-slate-400'
+                                                            }`}>
+                                                                {clause.content}
+                                                            </p>
+                                                        </div>
+
+                                                        {/* Bottom: Single-Line Action Bar (Left: Status Toggle, Right: Edit & Delete) */}
+                                                        <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3 mt-1 pl-0 sm:pl-11">
+                                                            {/* Status Toggle Button */}
                                                             <button
+                                                                type="button"
                                                                 onClick={() => handleToggleClauseStatus(clause.id, clause.isActive !== false)}
-                                                                className={`flex items-center gap-2 px-3 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer border ${
+                                                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full font-bold text-xs transition-all cursor-pointer border shadow-2xs ${
                                                                     clause.isActive !== false
-                                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 shadow-2xs'
-                                                                        : 'bg-slate-200 text-slate-700 border-slate-300 hover:bg-slate-300'
+                                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                                                        : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
                                                                 }`}
                                                                 title={clause.isActive !== false ? 'Click to disable rule for this property' : 'Click to enable rule for this property'}
                                                             >
-                                                                <div className={`w-3.5 h-3.5 rounded-full flex items-center justify-center transition-colors ${
+                                                                <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                                                                     clause.isActive !== false ? 'bg-emerald-500' : 'bg-slate-400'
-                                                                }`}>
-                                                                    <div className="w-1.5 h-1.5 rounded-full bg-white" />
-                                                                </div>
-                                                                <span>{clause.isActive !== false ? 'Enabled' : 'Disabled'}</span>
+                                                                }`} />
+                                                                <span className="text-[11px] sm:text-xs">{clause.isActive !== false ? 'Enabled' : 'Disabled'}</span>
                                                             </button>
-                                                            <div className="w-[1px] h-5 bg-slate-200 mx-1.5 hidden sm:block" />
-                                                            <button
-                                                                onClick={() => handleMoveClause(index, -1)}
-                                                                disabled={index === 0}
-                                                                title="Move Up"
-                                                                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-20 disabled:hover:bg-transparent transition-colors cursor-pointer"
-                                                            >
-                                                                <ChevronUp size={18} />
-                                                            </button>
-                                                            <button
-                                                                onClick={() => handleMoveClause(index, 1)}
-                                                                disabled={index === currentClauses.length - 1}
-                                                                title="Move Down"
-                                                                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-20 disabled:hover:bg-transparent transition-colors cursor-pointer"
-                                                            >
-                                                                <ChevronDown size={18} />
-                                                            </button>
-                                                            <div className="w-[1px] h-5 bg-slate-200 mx-1.5" />
-                                                            <button
-                                                                onClick={() => handleStartEdit(clause)}
-                                                                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
-                                                            >
-                                                                <Edit3 size={14} />
-                                                                Edit
-                                                            </button>
-                                                            <button
-                                                                onClick={() => handleDeleteClause(clause.id)}
-                                                                className="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                                                                title="Remove Point"
-                                                            >
-                                                                <Trash2 size={16} />
-                                                            </button>
+
+                                                            {/* Right: Edit & Delete Controls */}
+                                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleStartEdit(clause)}
+                                                                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors cursor-pointer shadow-2xs"
+                                                                >
+                                                                    <Edit3 size={13} />
+                                                                    <span>Edit</span>
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleDeleteClause(clause.id)}
+                                                                    className="p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                                                    title="Remove Point"
+                                                                >
+                                                                    <Trash2 size={15} />
+                                                                </button>
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 )}
@@ -1633,129 +1823,243 @@ export default function AdminRentAgreement() {
                         /* TAB 2: AAVA ID STUDENT SEARCH & LINK AGREEMENT WORKFLOW */
                         <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-300">
                             {/* Search & Assign Main Card */}
-                            <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 p-3.5 sm:p-6 md:p-8 shadow-xs relative overflow-hidden w-full">
+                            <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 p-4 sm:p-6 md:p-8 shadow-xs relative overflow-hidden w-full">
                                 
                                 <div className="border-b border-slate-100 pb-4 sm:pb-5 mb-4 sm:mb-6">
-                                    <span className="text-[10px] sm:text-[11px] font-[1000] uppercase tracking-widest text-orange-500 block mb-0.5 sm:mb-1">Tenant Contract Allocation</span>
-                                    <h3 className="font-[1000] text-lg sm:text-2xl text-slate-900 flex items-center gap-2 tracking-tight">
-                                        Search Student by Aava ID & Link Agreement
+                                    <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-[#ea580c] block mb-1">
+                                        Tenant Contract Allocation
+                                    </span>
+                                    <h3 className="font-extrabold text-lg sm:text-2xl text-slate-900 flex items-center gap-2 tracking-tight">
+                                        Link & Send Agreement to Student
                                     </h3>
                                     <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1 leading-relaxed">
-                                        Enter the student's unique AAVA ID (e.g. XA8K9M), Name, or Mobile to fetch their room details and send them the customized digital stay agreement.
+                                        Enter the student's unique AAVA ID, Name, or Mobile to fetch their room details and send them the customized digital stay agreement.
                                     </p>
                                 </div>
 
-                                {/* Search Bar Form (Full Width) */}
+                                {/* Search Bar Form (Rounded with subtle shadow & minimal icon on right) */}
                                 <form onSubmit={handleSearchStudent} className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 w-full mb-4 sm:mb-6">
-                                    <div className="relative flex-1">
-                                        <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                                    <div className="relative flex-1 group">
                                         <input
                                             type="text"
-                                            placeholder="Enter Aava ID (e.g. XA8K9M), Name, or Mobile..."
+                                            placeholder="Search by Aava ID, Name, or Mobile..."
                                             value={searchAavaId}
                                             onChange={(e) => setSearchAavaId(e.target.value.toUpperCase())}
-                                            className="w-full pl-10 pr-3.5 py-3 rounded-xl sm:rounded-2xl border border-slate-200 font-bold text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-orange-500 uppercase placeholder:normal-case bg-slate-50/60 focus:bg-white transition-all shadow-2xs"
+                                            className="w-full pl-4 pr-11 py-3 sm:py-3.5 rounded-2xl sm:rounded-full border border-slate-200 font-bold text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-[#ea580c] focus:ring-2 focus:ring-[#ea580c]/10 uppercase placeholder:normal-case bg-white transition-all shadow-xs"
                                         />
+                                        <div className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-focus-within:text-[#ea580c] transition-colors">
+                                            <SearchNormal1 size={18} variant="Linear" />
+                                        </div>
                                     </div>
                                     <button
                                         type="submit"
                                         disabled={isSearchingStudent}
-                                        className="w-full sm:w-auto px-6 py-3 rounded-xl sm:rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-2 shrink-0 disabled:opacity-60 cursor-pointer active:scale-98"
+                                        className="w-full sm:w-auto px-7 py-3 sm:py-3.5 rounded-2xl sm:rounded-full bg-slate-900 hover:bg-slate-800 active:bg-black text-white font-bold text-xs sm:text-sm transition-all shadow-xs flex items-center justify-center gap-2 shrink-0 disabled:opacity-60 cursor-pointer"
                                     >
-                                        {isSearchingStudent ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
-                                        Search Student
+                                        {isSearchingStudent ? <Loader2 size={16} className="animate-spin" /> : <SearchNormal1 size={16} variant="Bold" />}
+                                        <span>Search Student</span>
                                     </button>
                                 </form>
 
                                 {/* Found Student Preview & Link Setup Container */}
                                 {foundStudent && (
                                     <motion.div
-                                        initial={{ opacity: 0, y: 15 }}
+                                        initial={{ opacity: 0, y: 12 }}
                                         animate={{ opacity: 1, y: 0 }}
-                                        className="p-3 sm:p-6 md:p-8 rounded-2xl sm:rounded-3xl bg-slate-50/80 sm:bg-slate-50/70 border border-slate-200/80 sm:border-slate-200/90 shadow-2xs sm:shadow-xs w-full space-y-4 sm:space-y-5"
+                                        transition={{ duration: 0.25 }}
+                                        className="w-full space-y-4 sm:space-y-6"
                                     >
-                                        {/* Student Header */}
-                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200/80">
-                                            <div className="flex items-start sm:items-center gap-3">
-                                                <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl bg-orange-500 text-white flex items-center justify-center font-[1000] text-lg sm:text-xl shadow-xs shrink-0">
-                                                    <User size={22} className="sm:size-[26px]" />
-                                                </div>
-                                                <div>
-                                                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                                                        <h4 className="font-[1000] text-sm sm:text-lg text-slate-900">{foundStudent.full_name}</h4>
-                                                        <span className="px-2 py-0.5 rounded-md sm:rounded-lg bg-slate-900 text-white font-[1000] text-[10px] sm:text-[11px] uppercase tracking-wider shadow-2xs">
-                                                            {foundStudent.aava_id}
-                                                        </span>
+                                        {/* 1. Student Info Card */}
+                                        <div className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-xs space-y-4">
+                                            {/* DESKTOP / TABLET HEADER ROW (hidden sm:flex) */}
+                                            <div className="hidden sm:flex sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
+                                                <div className="flex items-center gap-3">
+                                                    {/* Student Profile Photo with Fallback */}
+                                                    {foundStudent.profile_photo_url ? (
+                                                        <img
+                                                            src={foundStudent.profile_photo_url}
+                                                            alt={foundStudent.full_name || 'Student'}
+                                                            className="w-12 h-12 sm:w-13 sm:h-13 rounded-2xl object-cover border border-slate-200 shadow-xs shrink-0 bg-slate-100"
+                                                            onError={(e) => {
+                                                                e.target.style.display = 'none';
+                                                                if (e.target.nextElementSibling) {
+                                                                    e.target.nextElementSibling.style.display = 'flex';
+                                                                }
+                                                            }}
+                                                        />
+                                                    ) : null}
+                                                    <div 
+                                                        style={{ display: foundStudent.profile_photo_url ? 'none' : 'flex' }}
+                                                        className="w-12 h-12 sm:w-13 sm:h-13 rounded-2xl bg-[#ea580c] text-white items-center justify-center font-black text-lg shadow-xs shrink-0"
+                                                    >
+                                                        <UserIcon size={22} variant="Bold" />
                                                     </div>
-                                                    <p className="text-[11px] sm:text-xs font-bold text-slate-600 mt-0.5 flex flex-wrap items-center gap-2 sm:gap-3">
-                                                        <span><strong>Current Room:</strong> {foundStudent.room_number}</span>
-                                                        <span className="text-slate-300 hidden sm:inline">•</span>
-                                                        <span><strong>Mobile:</strong> {foundStudent.phone}</span>
-                                                    </p>
+                                                    <div className="min-w-0">
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <h4 className="font-extrabold text-lg text-slate-900 leading-tight">
+                                                                {foundStudent.full_name}
+                                                            </h4>
+                                                            {/* ID badge with solid dark purple background */}
+                                                            <span className="px-2.5 py-0.5 rounded-full bg-[#3b0764] text-purple-100 font-mono font-bold text-xs tracking-wide shadow-2xs border border-purple-900/60">
+                                                                {foundStudent.aava_id}
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-xs font-semibold text-slate-500 mt-0.5 flex items-center gap-1">
+                                                            <Call size={12} className="text-[#ea580c] shrink-0" />
+                                                            <span>{foundStudent.phone || 'N/A'}</span>
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                {/* Status Badge Pill */}
+                                                <div className="shrink-0">
+                                                    {foundStudent.active_pre_booking ? (
+                                                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500 text-white font-bold text-xs shadow-xs">
+                                                            <ClockIcon size={13} variant="Bold" className="shrink-0" />
+                                                            <span>Prebooking Active ({foundStudent.active_pre_booking.status || 'Prebooked'})</span>
+                                                        </span>
+                                                    ) : (
+                                                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-600 text-white font-bold text-xs shadow-xs">
+                                                            <TickCircle size={13} variant="Bold" className="shrink-0" />
+                                                            <span>Verified</span>
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </div>
-                                            {foundStudent.active_pre_booking ? (
-                                                <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 font-[1000] text-[11px] sm:text-xs self-start sm:self-center border border-amber-300 flex items-center gap-1.5 shadow-2xs">
-                                                    <Clock size={14} className="text-amber-600 shrink-0" /> Prebooking Active ({foundStudent.active_pre_booking.status || 'Prebooked'})
-                                                </span>
-                                            ) : (
-                                                <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-[1000] text-[11px] sm:text-xs self-start sm:self-center border border-emerald-200 flex items-center gap-1.5 shadow-2xs">
-                                                    <CheckCircle2 size={14} className="text-emerald-600 shrink-0" /> Verified Tenant
-                                                </span>
+
+                                            {/* MOBILE ONLY HEADER (Stacked Name & Mobile, 2-Column AAVA ID & Verified Badge) */}
+                                            <div className="flex sm:hidden flex-col gap-2.5 pb-3 border-b border-slate-100">
+                                                {/* Top: Avatar + Stacked Name & Mobile */}
+                                                <div className="flex items-center gap-3">
+                                                    {foundStudent.profile_photo_url ? (
+                                                        <img
+                                                            src={foundStudent.profile_photo_url}
+                                                            alt={foundStudent.full_name || 'Student'}
+                                                            className="w-12 h-12 rounded-xl object-cover border border-slate-200 shadow-xs shrink-0 bg-slate-100"
+                                                            onError={(e) => {
+                                                                e.target.style.display = 'none';
+                                                                if (e.target.nextElementSibling) {
+                                                                    e.target.nextElementSibling.style.display = 'flex';
+                                                                }
+                                                            }}
+                                                        />
+                                                    ) : null}
+                                                    <div 
+                                                        style={{ display: foundStudent.profile_photo_url ? 'none' : 'flex' }}
+                                                        className="w-12 h-12 rounded-xl bg-[#ea580c] text-white items-center justify-center font-black text-base shadow-xs shrink-0"
+                                                    >
+                                                        <UserIcon size={20} variant="Bold" />
+                                                    </div>
+
+                                                    {/* Name and Mobile Number stacked on top of each other */}
+                                                    <div className="min-w-0 flex-1">
+                                                        <h4 className="font-extrabold text-sm xs:text-base text-slate-900 leading-tight truncate">
+                                                            {foundStudent.full_name}
+                                                        </h4>
+                                                        <p className="text-xs font-semibold text-slate-500 mt-1 flex items-center gap-1">
+                                                            <Call size={12} className="text-[#ea580c] shrink-0" />
+                                                            <span className="font-mono">{foundStudent.phone || 'N/A'}</span>
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                {/* Bottom Row: 2-Column Layout for AAVA ID & Verified Badges */}
+                                                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100/80">
+                                                    {/* Col 1: AAVA ID Badge */}
+                                                    <div className="px-2.5 py-1.5 rounded-xl bg-[#3b0764] text-purple-100 font-mono font-bold text-[11px] flex items-center justify-center gap-1 shadow-2xs border border-purple-900/60 truncate">
+                                                        <span className="text-[9px] uppercase tracking-wider text-purple-300 font-sans">ID:</span>
+                                                        <span className="truncate">{foundStudent.aava_id}</span>
+                                                    </div>
+
+                                                    {/* Col 2: Status Badge */}
+                                                    {foundStudent.active_pre_booking ? (
+                                                        <div className="px-2.5 py-1.5 rounded-xl bg-amber-500 text-white font-bold text-[10px] flex items-center justify-center gap-1 shadow-2xs truncate">
+                                                            <ClockIcon size={12} variant="Bold" className="shrink-0" />
+                                                            <span className="truncate">Prebooking Active</span>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-[11px] flex items-center justify-center gap-1 shadow-2xs truncate">
+                                                            <TickCircle size={12} variant="Bold" className="shrink-0" />
+                                                            <span className="truncate">Verified</span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            {/* Active Prebooking Summary Banner if present */}
+                                            {foundStudent.active_pre_booking && (
+                                                <div className="bg-amber-50 border border-amber-200 p-3 sm:p-4 rounded-xl sm:rounded-2xl flex items-start gap-2.5 sm:gap-3 text-amber-950">
+                                                    <Tag size={18} variant="Bold" className="text-amber-600 mt-0.5 shrink-0" />
+                                                    <div className="text-xs space-y-1">
+                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                            <span className="font-bold text-amber-950 text-xs sm:text-sm">Active Pre-booking Details</span>
+                                                            <span className="px-2 py-0.5 rounded-full bg-amber-600 text-white font-bold text-[9px] uppercase">
+                                                                {foundStudent.active_pre_booking.status || 'Prebooked'}
+                                                            </span>
+                                                        </div>
+                                                        <p className="font-semibold text-amber-900 text-[11px] sm:text-xs">
+                                                            Property: <strong>{foundStudent.active_pre_booking.hostel_name}</strong> | Room: <strong>{foundStudent.active_pre_booking.room_number || 'Assigned'}</strong>
+                                                        </p>
+                                                        <p className="font-semibold text-amber-900 text-[11px] sm:text-xs">
+                                                            Advance Paid: <strong className="text-emerald-700 font-bold">₹{foundStudent.active_pre_booking.amount?.toLocaleString()}</strong>
+                                                            {foundStudent.active_pre_booking.shift_date && (
+                                                                <span> | Shift Date: <strong>{formatDateDisplay(foundStudent.active_pre_booking.shift_date)}</strong></span>
+                                                            )}
+                                                        </p>
+                                                    </div>
+                                                </div>
                                             )}
-                                        </div>
 
-                                        {/* Active Prebooking Summary Banner */}
-                                        {foundStudent.active_pre_booking && (
-                                            <div className="bg-amber-50 border border-amber-200 p-3 sm:p-4 rounded-xl sm:rounded-2xl flex items-start gap-2.5 sm:gap-3 text-amber-950">
-                                                <ShieldCheck size={18} className="text-amber-600 mt-0.5 shrink-0" />
-                                                <div className="text-xs space-y-1">
-                                                    <div className="flex flex-wrap items-center gap-1.5">
-                                                        <span className="font-[1000] text-amber-950 text-xs sm:text-sm">Active Pre-booking Details</span>
-                                                        <span className="px-1.5 py-0.5 rounded bg-amber-600 text-white font-bold text-[9px] uppercase">
-                                                            {foundStudent.active_pre_booking.status || 'Prebooked'}
-                                                        </span>
-                                                    </div>
-                                                    <p className="font-semibold text-amber-900 text-[11px] sm:text-xs">
-                                                        Property: <strong>{foundStudent.active_pre_booking.hostel_name}</strong> | Room: <strong>{foundStudent.active_pre_booking.room_number || 'Assigned'}</strong>
-                                                    </p>
-                                                    <p className="font-semibold text-amber-900 text-[11px] sm:text-xs">
-                                                        Advance Paid: <strong className="text-emerald-700 font-bold">₹{foundStudent.active_pre_booking.amount?.toLocaleString()}</strong>
-                                                        {foundStudent.active_pre_booking.shift_date && (
-                                                            <span> | Shift Date: <strong>{formatDateDisplay(foundStudent.active_pre_booking.shift_date)}</strong></span>
-                                                        )}
-                                                    </p>
+                                            {/* Middle Rows: Room, Mobile, Guardian details, Address (Responsive Grid) */}
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5 text-xs">
+                                                <div className="bg-[#f8fafc] p-3 sm:p-4 rounded-xl border border-slate-100">
+                                                    <span className="text-[10px] sm:text-[11px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
+                                                        Current / Assigned Room
+                                                    </span>
+                                                    <span className="font-bold text-slate-900 text-xs sm:text-sm">
+                                                        {foundStudent.room_number ? `Room ${foundStudent.room_number}` : 'Unassigned'}
+                                                    </span>
+                                                </div>
+
+                                                <div className="bg-[#f8fafc] p-3 sm:p-4 rounded-xl border border-slate-100">
+                                                    <span className="text-[10px] sm:text-[11px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
+                                                        Father / Guardian Name
+                                                    </span>
+                                                    <span className="font-bold text-slate-900 text-xs sm:text-sm truncate block">
+                                                        {foundStudent.father_name || 'Not Provided'}
+                                                    </span>
+                                                </div>
+
+                                                <div className="bg-[#f8fafc] p-3 sm:p-4 rounded-xl border border-slate-100">
+                                                    <span className="text-[10px] sm:text-[11px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
+                                                        Guardian Mobile Contact
+                                                    </span>
+                                                    <span className="font-bold text-slate-900 text-xs sm:text-sm truncate block">
+                                                        {foundStudent.father_mobile || 'Not Provided'}
+                                                    </span>
+                                                </div>
+
+                                                <div className="bg-[#f8fafc] p-3 sm:p-4 rounded-xl border border-slate-100 col-span-1 sm:col-span-2 lg:col-span-3">
+                                                    <span className="text-[10px] sm:text-[11px] font-bold uppercase text-slate-400 tracking-wider block mb-1 flex items-center gap-1">
+                                                        <Location size={12} className="text-slate-400 shrink-0" />
+                                                        Permanent Residential Address
+                                                    </span>
+                                                    <span className="font-medium text-slate-800 text-xs sm:text-sm leading-relaxed block break-words">
+                                                        {foundStudent.permanent_address || 'Not Recorded'}
+                                                    </span>
                                                 </div>
                                             </div>
-                                        )}
-
-                                        {/* Student & Guardian Profile Details Box */}
-                                        <div className="bg-white p-3 sm:p-5 rounded-xl sm:rounded-2xl border border-slate-200/80 shadow-2xs grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 sm:gap-3 text-xs">
-                                            <div className="bg-slate-50/80 p-2.5 sm:p-3 rounded-lg sm:rounded-xl border border-slate-100">
-                                                <span className="text-[9px] sm:text-[10px] font-[1000] uppercase text-slate-400 tracking-wider block mb-0.5">Father's Name</span>
-                                                <span className="font-[1000] text-slate-900 text-xs">{foundStudent.father_name || 'N/A'}</span>
-                                            </div>
-                                            <div className="bg-slate-50/80 p-2.5 sm:p-3 rounded-lg sm:rounded-xl border border-slate-100">
-                                                <span className="text-[9px] sm:text-[10px] font-[1000] uppercase text-slate-400 tracking-wider block mb-0.5">Father's Mobile Number</span>
-                                                <span className="font-bold text-slate-800 text-xs">{foundStudent.father_mobile || 'N/A'}</span>
-                                            </div>
-                                            <div className="bg-slate-50/80 p-2.5 sm:p-3 rounded-lg sm:rounded-xl border border-slate-100 sm:col-span-2 md:col-span-1">
-                                                <span className="text-[9px] sm:text-[10px] font-[1000] uppercase text-slate-400 tracking-wider block mb-0.5">Permanent Address</span>
-                                                <span className="font-semibold text-slate-800 text-xs leading-relaxed block break-words">
-                                                    {foundStudent.permanent_address || 'N/A'}
-                                                </span>
-                                            </div>
                                         </div>
 
-                                        {/* Property, Floor & Room Occupancy Selection Card */}
-                                        <div className="bg-white p-3.5 sm:p-5 rounded-xl sm:rounded-2xl border border-slate-200/80 shadow-2xs space-y-3 sm:space-y-4">
-                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-2.5 sm:pb-3 gap-1">
-                                                <h5 className="font-[1000] text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
-                                                    <Building size={15} className="text-orange-500 shrink-0" />
+                                        {/* 2. Property, Floor & Room Allocation Selection Card */}
+                                        <div className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-xs space-y-4">
+                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-3 gap-1">
+                                                <h5 className="font-extrabold text-slate-900 text-xs sm:text-base flex items-center gap-2">
+                                                    <BuildingIcon size={18} variant="Bold" className="text-[#ea580c] shrink-0" />
                                                     <span>Property, Floor & Room Allocation</span>
                                                 </h5>
                                                 <span className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
-                                                    <DoorClosed size={13} className="text-orange-500 shrink-0" />
+                                                    <DoorClosed size={13} className="text-[#ea580c] shrink-0" />
                                                     <span>{isLoadingStructure ? 'Loading rooms...' : 'Live Occupancy'}</span>
                                                 </span>
                                             </div>
@@ -1763,7 +2067,7 @@ export default function AdminRentAgreement() {
                                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 text-xs">
                                                 <div>
                                                     <label className="block text-slate-500 font-bold mb-1 text-[11px] sm:text-xs flex flex-wrap items-center justify-between gap-1">
-                                                        <span>Select Property (Hostel):</span>
+                                                        <span>Select Property:</span>
                                                         <span className="text-[10px] text-amber-700 font-bold flex items-center gap-1">
                                                             <Lock size={10} className="text-amber-600 shrink-0" /> Locked to Selection
                                                         </span>
@@ -1772,7 +2076,7 @@ export default function AdminRentAgreement() {
                                                         value={allocHostelId}
                                                         onChange={(e) => setAllocHostelId(e.target.value)}
                                                         disabled={true}
-                                                        className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs focus:outline-none focus:border-orange-500 bg-white cursor-pointer shadow-2xs disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed transition-all truncate"
+                                                        className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs focus:outline-none focus:border-[#ea580c] bg-white cursor-pointer shadow-2xs disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed transition-all truncate"
                                                     >
                                                         {hostels?.filter(h => (hostelSettingsMap[h.id] || h.id === allocHostelId) && isHostelManaged(h.id)).map((h) => (
                                                             <option key={h.id} value={h.id}>
@@ -1787,7 +2091,7 @@ export default function AdminRentAgreement() {
                                                         <span>Select Floor:</span>
                                                         {foundStudent?.active_pre_booking && (
                                                             <span className="text-[10px] text-amber-700 font-bold flex items-center gap-1">
-                                                                <Lock size={10} className="text-amber-600 shrink-0" /> Locked to Selection
+                                                                <Lock size={10} className="text-amber-600 shrink-0" /> Locked
                                                             </span>
                                                         )}
                                                     </label>
@@ -1798,7 +2102,7 @@ export default function AdminRentAgreement() {
                                                             setAllocRoomId('');
                                                         }}
                                                         disabled={!!foundStudent?.active_pre_booking || !allocHostelId || allocFloors.length === 0}
-                                                        className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs focus:outline-none focus:border-orange-500 bg-white cursor-pointer disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed shadow-2xs transition-all truncate"
+                                                        className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs focus:outline-none focus:border-[#ea580c] bg-white cursor-pointer disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed shadow-2xs transition-all truncate"
                                                     >
                                                         <option value="">Choose Floor...</option>
                                                         {allocFloors.map((f) => (
@@ -1814,7 +2118,7 @@ export default function AdminRentAgreement() {
                                                         <span>Select Room:</span>
                                                         {foundStudent?.active_pre_booking && (
                                                             <span className="text-[10px] text-amber-700 font-bold flex items-center gap-1">
-                                                                <Lock size={10} className="text-amber-600 shrink-0" /> Locked to Selection
+                                                                <Lock size={10} className="text-amber-600 shrink-0" /> Locked
                                                             </span>
                                                         )}
                                                     </label>
@@ -1822,7 +2126,7 @@ export default function AdminRentAgreement() {
                                                         value={allocRoomId}
                                                         onChange={(e) => handleRoomSelect(e.target.value)}
                                                         disabled={!!foundStudent?.active_pre_booking || !allocFloorId}
-                                                        className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs focus:outline-none focus:border-orange-500 bg-white cursor-pointer disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed shadow-2xs transition-all truncate"
+                                                        className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs focus:outline-none focus:border-[#ea580c] bg-white cursor-pointer disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed shadow-2xs transition-all truncate"
                                                     >
                                                         <option value="">Choose Room (Or Keep current: {foundStudent.room_number || 'Unassigned'})...</option>
                                                         {allocRooms
@@ -1848,95 +2152,245 @@ export default function AdminRentAgreement() {
                                             </div>
 
                                             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1.5 pt-2 border-t border-slate-100 text-[11px] font-bold text-slate-600">
-                                                <span>Allocated Room: <strong className="text-orange-600 font-[1000] text-xs sm:text-sm ml-1">{allocRoomNumber || foundStudent.room_number || 'Not Assigned'}</strong></span>
-                                                <span className="px-2 py-0.5 rounded bg-orange-100 text-orange-800 font-[1000] text-[10px] sm:text-[11px]">
+                                                <span>Allocated Room: <strong className="text-[#ea580c] font-black text-xs sm:text-sm ml-1">{allocRoomNumber || foundStudent.room_number || 'Not Assigned'}</strong></span>
+                                                <span className="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 font-bold text-[10px] sm:text-[11px]">
                                                     Linked with Digital Rent Contract
                                                 </span>
                                             </div>
                                         </div>
 
-                                        {/* Date Capture, Rent Amount & End Date Calculator */}
-                                        <div className="bg-white p-3.5 sm:p-5 rounded-xl sm:rounded-2xl border border-slate-200/80 shadow-2xs space-y-3 sm:space-y-4">
-                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-2.5 sm:pb-3 gap-1">
-                                                <h5 className="font-[1000] text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
-                                                    <CalendarCheck size={15} className="text-orange-500 shrink-0" />
-                                                    <span>Tenure, Dates & Monthly Rent</span>
-                                                </h5>
-                                                <span className="text-[10px] sm:text-[11px] font-bold text-slate-400">Specify dates & rent before linking</span>
-                                            </div>
-
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 text-xs">
-                                                <div>
-                                                    <label className="block text-slate-500 font-bold mb-1 text-[11px] sm:text-xs">Agreement Start Date:</label>
-                                                    <input
-                                                        type="date"
-                                                        value={assignStartDate}
-                                                        onChange={(e) => handleStartDateChange(e.target.value)}
-                                                        className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs focus:outline-none focus:border-orange-500 bg-white shadow-2xs transition-all"
-                                                    />
+                                        {/* 3. Agreement Details Block (Luxury Mobile Redesign & Multi-Col Desktop) */}
+                                        <div className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-xs space-y-4">
+                                            {/* MOBILE ONLY LUXURY LAYOUT (sm:hidden) */}
+                                            <div className="flex sm:hidden flex-col gap-3">
+                                                {/* Clean Luxury Header */}
+                                                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                                                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                                                        <div className="w-8 h-8 rounded-xl bg-orange-50 text-[#ea580c] flex items-center justify-center font-black border border-orange-200/80 shadow-2xs shrink-0">
+                                                            <CalendarIcon size={16} variant="Bold" />
+                                                        </div>
+                                                        <div className="min-w-0 flex-1">
+                                                            <h5 className="font-black text-slate-900 text-xs xs:text-sm tracking-tight leading-tight truncate">
+                                                                Tenure & Rent Setup
+                                                            </h5>
+                                                            <p className="text-[10px] font-medium text-slate-400 truncate">Duration & monthly fees</p>
+                                                        </div>
+                                                    </div>
+                                                    <span className="px-2.5 py-0.5 rounded-full bg-[#0f172a] text-amber-400 font-mono font-black text-[10px] shadow-2xs shrink-0 whitespace-nowrap">
+                                                        {currentConfig?.validity_months || '11 Months'}
+                                                    </span>
                                                 </div>
 
-                                                <div>
-                                                    <label className="block text-slate-500 font-bold mb-1 text-[11px] sm:text-xs">Validity (Global Rule):</label>
-                                                    <input
-                                                        type="text"
-                                                        value={currentConfig?.validity_months || '11 Months'}
-                                                        readOnly
-                                                        className="w-full px-3 py-2 rounded-xl border border-slate-200 font-[1000] text-slate-500 text-xs bg-slate-50/80 cursor-not-allowed shadow-2xs transition-all"
-                                                    />
-                                                </div>
-
-                                                <div>
-                                                    <label className="block text-emerald-600 font-bold mb-1 text-[11px] sm:text-xs flex items-center justify-between">
-                                                        <span>Calculated End Date:</span>
-                                                        <span className="text-[9px] bg-emerald-100 text-emerald-800 px-1 py-0.5 rounded font-[1000]">Auto</span>
-                                                    </label>
-                                                    <input
-                                                        type="date"
-                                                        value={assignEndDate}
-                                                        readOnly
-                                                        className="w-full px-3 py-2 rounded-xl border border-emerald-300 font-[1000] text-emerald-900 text-xs bg-emerald-50/90 cursor-not-allowed shadow-2xs"
-                                                    />
-                                                </div>
-
-                                                <div>
-                                                    <label className="block text-orange-600 font-bold mb-1 text-[11px] sm:text-xs flex items-center justify-between">
-                                                        <span className="flex items-center gap-1">
-                                                            <DollarSign size={13} className="text-orange-500" />
-                                                            <span>Agreed Monthly Rent (₹):</span>
-                                                        </span>
-                                                        {foundStudent?.active_pre_booking && (
-                                                            <span className="text-[10px] text-amber-700 font-bold flex items-center gap-1">
-                                                                <Lock size={10} className="text-amber-600 shrink-0" /> Locked
+                                                {/* Hero Timeline Display Card (Solid Deep Navy Luxury Slate) */}
+                                                <div className="bg-[#0f172a] text-white p-3 rounded-2xl border border-slate-800 shadow-xs space-y-2">
+                                                    <div className="grid grid-cols-2 gap-2 pb-2 border-b border-slate-800/80">
+                                                        {/* Start Date */}
+                                                        <div className="flex flex-col min-w-0">
+                                                            <span className="text-[9px] uppercase tracking-wider text-slate-400 flex items-center gap-1 font-extrabold truncate">
+                                                                <CalendarIcon size={10} className="text-[#ea580c] shrink-0" /> Start Date
                                                             </span>
-                                                        )}
-                                                    </label>
-                                                    <div className="relative">
-                                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">₹</span>
-                                                        <input
-                                                            type="number"
-                                                            placeholder="e.g. 7500"
-                                                            value={assignRentAmount}
-                                                            onChange={(e) => setAssignRentAmount(e.target.value)}
-                                                            disabled={!!foundStudent?.active_pre_booking}
-                                                            className="w-full pl-7 pr-3 py-2 rounded-xl border border-slate-300 font-[1000] text-slate-900 text-xs focus:outline-none focus:border-orange-500 bg-white shadow-2xs disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed transition-all"
-                                                        />
+                                                            <span className="text-xs font-black text-white mt-0.5 font-mono truncate">
+                                                                {formatDateDisplay(assignStartDate)}
+                                                            </span>
+                                                        </div>
+
+                                                        {/* End Date */}
+                                                        <div className="flex flex-col items-end text-right min-w-0">
+                                                            <span className="text-[9px] uppercase tracking-wider text-emerald-400 flex items-center gap-1 font-extrabold truncate">
+                                                                <ShieldTick size={10} className="text-emerald-400 shrink-0" /> End Date
+                                                            </span>
+                                                            <span className="text-xs font-black text-emerald-300 mt-0.5 font-mono truncate">
+                                                                {formatDateDisplay(assignEndDate)}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 pt-0.5">
+                                                        <span>Agreement Validity:</span>
+                                                        <span className="text-amber-400 font-mono font-black">{currentConfig?.validity_months || '11 Months'}</span>
                                                     </div>
                                                 </div>
+
+                                                {/* Luxury Input Grid - 1 Col on XS screens (<360px), 2 Cols on standard mobile (>=360px) */}
+                                                <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 xs:gap-2.5">
+                                                    {/* Start Date Input */}
+                                                    <div className="bg-[#f8fafc] p-2.5 rounded-xl border border-slate-200/80 shadow-2xs space-y-1">
+                                                        <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block">
+                                                            Start Date:
+                                                        </label>
+                                                        <input
+                                                            type="date"
+                                                            value={assignStartDate}
+                                                            onChange={(e) => handleStartDateChange(e.target.value)}
+                                                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-900 text-xs bg-white focus:outline-none focus:border-[#ea580c] shadow-2xs transition-all"
+                                                        />
+                                                    </div>
+
+                                                    {/* Calculated End Date (Auto-locked) */}
+                                                    <div className="bg-[#f8fafc] p-2.5 rounded-xl border border-slate-200/80 shadow-2xs space-y-1">
+                                                        <div className="flex items-center justify-between">
+                                                            <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block">
+                                                                Calculated End:
+                                                            </label>
+                                                            <span className="text-[8px] bg-emerald-100 text-emerald-800 px-1 py-0.2 rounded font-black uppercase">
+                                                                Auto
+                                                            </span>
+                                                        </div>
+                                                        <div className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 font-black text-emerald-950 text-xs bg-emerald-50/90 shadow-2xs flex items-center justify-between">
+                                                            <span className="truncate">{formatDateDisplay(assignEndDate)}</span>
+                                                            <ShieldCheck size={12} className="text-emerald-600 shrink-0 ml-1" />
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Validity Policy Pill */}
+                                                    <div className="bg-[#f8fafc] p-2.5 rounded-xl border border-slate-200/80 shadow-2xs space-y-1">
+                                                        <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block">
+                                                            Tenure Policy:
+                                                        </label>
+                                                        <div className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold text-slate-700 text-xs bg-slate-100/90 shadow-2xs flex items-center justify-between">
+                                                            <span>{currentConfig?.validity_months || '11 Months'}</span>
+                                                            <Lock size={11} className="text-slate-400 shrink-0" />
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Agreed Monthly Rent Input */}
+                                                    <div className="bg-[#f8fafc] p-2.5 rounded-xl border border-orange-200 shadow-2xs space-y-1">
+                                                        <div className="flex items-center justify-between">
+                                                            <label className="text-[10px] font-black uppercase tracking-wider text-[#ea580c] block">
+                                                                Monthly Rent:
+                                                            </label>
+                                                            {foundStudent?.active_pre_booking && (
+                                                                <span className="text-[8px] bg-amber-100 text-amber-800 px-1 py-0.2 rounded font-black uppercase">
+                                                                    Locked
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="relative">
+                                                            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#ea580c] font-black text-xs">₹</span>
+                                                            <input
+                                                                type="number"
+                                                                placeholder="e.g. 7500"
+                                                                value={assignRentAmount}
+                                                                onChange={(e) => setAssignRentAmount(e.target.value)}
+                                                                disabled={!!foundStudent?.active_pre_booking}
+                                                                className="w-full pl-6 pr-2.5 py-1.5 rounded-lg border border-[#ea580c]/50 font-black text-slate-900 text-xs focus:outline-none focus:border-[#ea580c] focus:ring-1 focus:ring-[#ea580c]/20 bg-white shadow-2xs disabled:opacity-75 disabled:bg-slate-100"
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* Luxury Mobile Summary Pill */}
+                                                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-900 text-white shadow-2xs">
+                                                    <span className="text-[10px] font-bold text-slate-300">Agreed Rent:</span>
+                                                    <span className="text-xs font-black text-amber-400 font-mono">
+                                                        {assignRentAmount ? `₹${Number(assignRentAmount).toLocaleString()}/mo` : 'Not Specified'}
+                                                    </span>
+                                                </div>
                                             </div>
 
-                                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1.5 pt-2 border-t border-slate-100 text-[11px] font-bold text-slate-600">
-                                                <span>Agreement Tenure: <strong>{formatDateDisplay(assignStartDate)}</strong> to <strong className="text-emerald-700">{formatDateDisplay(assignEndDate)}</strong></span>
-                                                <span className="px-2 py-0.5 rounded bg-orange-100 text-orange-800 font-[1000] text-[10px] sm:text-[11px]">
-                                                    Agreed Rent: {assignRentAmount ? `₹${assignRentAmount}/mo` : 'Not Specified'}
-                                                </span>
+                                            {/* DESKTOP / TABLET ONLY (hidden sm:block) */}
+                                            <div className="hidden sm:block space-y-4">
+                                                <div className="flex sm:items-center justify-between border-b border-slate-100 pb-3 gap-1">
+                                                    <h5 className="font-extrabold text-slate-900 text-base flex items-center gap-2">
+                                                        <CalendarIcon size={18} variant="Bold" className="text-[#ea580c] shrink-0" />
+                                                        <span>Agreement Tenure & Monthly Rent Details</span>
+                                                    </h5>
+                                                    <span className="text-xs font-bold text-slate-400">Specify dates & rent before dispatching</span>
+                                                </div>
+
+                                                {/* Progress Bar Style Chip for Agreement Coverage (Start -> End) */}
+                                                <div className="bg-[#0f172a] text-white p-4 rounded-2xl border border-slate-800 space-y-2">
+                                                    <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase tracking-wider">
+                                                        <span className="flex items-center gap-1.5 text-slate-300">
+                                                            <CalendarIcon size={13} className="text-[#ea580c]" /> Start Date: {formatDateDisplay(assignStartDate)}
+                                                        </span>
+                                                        <span className="flex items-center gap-1.5 text-slate-300">
+                                                            <ShieldTick size={13} className="text-emerald-400" /> End Date: {formatDateDisplay(assignEndDate)}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex items-center justify-between gap-3 text-sm font-extrabold text-white">
+                                                        <span className="truncate">{formatDateDisplay(assignStartDate)}</span>
+                                                        <div className="flex-1 max-w-[240px] h-1.5 bg-slate-800 rounded-full mx-2 overflow-hidden flex items-center">
+                                                            <div className="w-full h-full bg-[#ea580c] rounded-full" />
+                                                        </div>
+                                                        <span className="truncate text-right text-emerald-400">{formatDateDisplay(assignEndDate)}</span>
+                                                    </div>
+                                                </div>
+
+                                                {/* 2 Cols on Tablet, 4 Cols on Desktop */}
+                                                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+                                                    <div>
+                                                        <label className="block text-slate-500 font-bold mb-1 text-xs">Agreement Start Date:</label>
+                                                        <input
+                                                            type="date"
+                                                            value={assignStartDate}
+                                                            onChange={(e) => handleStartDateChange(e.target.value)}
+                                                            className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs focus:outline-none focus:border-[#ea580c] bg-white shadow-2xs transition-all"
+                                                        />
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="block text-slate-500 font-bold mb-1 text-xs">Validity (Global Rule):</label>
+                                                        <input
+                                                            type="text"
+                                                            value={currentConfig?.validity_months || '11 Months'}
+                                                            readOnly
+                                                            className="w-full px-3 py-2.5 rounded-xl border border-slate-200 font-bold text-slate-500 text-xs bg-slate-50/80 cursor-not-allowed shadow-2xs transition-all"
+                                                        />
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="block text-emerald-600 font-bold mb-1 text-xs flex items-center justify-between">
+                                                            <span>Calculated End Date:</span>
+                                                            <span className="text-[9px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-black">Auto</span>
+                                                        </label>
+                                                        <input
+                                                            type="date"
+                                                            value={assignEndDate}
+                                                            readOnly
+                                                            className="w-full px-3 py-2.5 rounded-xl border border-emerald-300 font-black text-emerald-900 text-xs bg-emerald-50/90 cursor-not-allowed shadow-2xs"
+                                                        />
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="block text-[#ea580c] font-bold mb-1 text-xs flex items-center justify-between">
+                                                            <span className="flex items-center gap-1">
+                                                                <Wallet2 size={13} className="text-[#ea580c]" />
+                                                                <span>Agreed Monthly Rent:</span>
+                                                            </span>
+                                                            {foundStudent?.active_pre_booking && (
+                                                                <span className="text-[10px] text-amber-700 font-bold flex items-center gap-1">
+                                                                    <Lock size={10} className="text-amber-600 shrink-0" /> Locked
+                                                                </span>
+                                                            )}
+                                                        </label>
+                                                        <div className="relative">
+                                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">₹</span>
+                                                            <input
+                                                                type="number"
+                                                                placeholder="e.g. 7500"
+                                                                value={assignRentAmount}
+                                                                onChange={(e) => setAssignRentAmount(e.target.value)}
+                                                                disabled={!!foundStudent?.active_pre_booking}
+                                                                className="w-full pl-7 pr-3 py-2.5 rounded-xl border border-slate-300 font-black text-slate-900 text-xs focus:outline-none focus:border-[#ea580c] bg-white shadow-2xs disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed transition-all"
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-100 text-xs font-bold text-slate-600">
+                                                    <span>Tenure Coverage: <strong>{formatDateDisplay(assignStartDate)}</strong> to <strong className="text-emerald-700">{formatDateDisplay(assignEndDate)}</strong></span>
+                                                    <span className="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 font-black text-xs">
+                                                        Agreed Rent: {assignRentAmount ? `₹${Number(assignRentAmount).toLocaleString()}/mo` : 'Not Specified'}
+                                                    </span>
+                                                </div>
                                             </div>
                                         </div>
 
-                                        {/* Overlap Warnings & Acknowledgements */}
+                                        {/* 4. Overlap Warnings & Acknowledgements */}
                                         {(sameHostelOverlap || externalHostelOverlap) && (
-                                            <div className="bg-white p-3.5 sm:p-5 rounded-xl sm:rounded-2xl border border-red-200 shadow-2xs space-y-3 sm:space-y-4">
-                                                <h5 className="font-[1000] text-red-600 text-xs uppercase tracking-wider flex items-center gap-1.5 border-b border-red-100 pb-2">
+                                            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-red-200 shadow-xs space-y-3 sm:space-y-4">
+                                                <h5 className="font-black text-red-600 text-xs uppercase tracking-wider flex items-center gap-1.5 border-b border-red-100 pb-2">
                                                     <AlertTriangle size={15} className="shrink-0" />
                                                     <span>ACTION REQUIRED: ACTIVE AGREEMENT OVERLAP DETECTED</span>
                                                 </h5>
@@ -1953,7 +2407,7 @@ export default function AdminRentAgreement() {
                                                 </div>
 
                                                 {sameHostelOverlap && (
-                                                    <div className="flex flex-col gap-2 p-3 bg-red-50 rounded-lg border border-red-100">
+                                                    <div className="flex flex-col gap-2 p-3 bg-red-50 rounded-xl border border-red-100">
                                                         <p className="text-xs font-bold text-red-900 leading-relaxed">
                                                             <strong className="uppercase">SAME HOSTEL AMENDMENT:</strong> {foundStudent.full_name} ka issi hostel me ek active agreement already chal raha hai (Valid until: {formatDateDisplay(sameHostelOverlap.valid_until)}). Naya agreement bhejne par purana agreement replace (supersede) ho jayega.
                                                         </p>
@@ -1972,7 +2426,7 @@ export default function AdminRentAgreement() {
                                                 )}
 
                                                 {externalHostelOverlap && (
-                                                    <div className="flex flex-col gap-2 p-3 bg-amber-50 rounded-lg border border-amber-200">
+                                                    <div className="flex flex-col gap-2 p-3 bg-amber-50 rounded-xl border border-amber-200">
                                                         <p className="text-xs font-bold text-amber-900 leading-relaxed">
                                                             <strong className="uppercase">CROSS-HOSTEL TRANSFER:</strong> {foundStudent.full_name} ka active agreement <strong className="text-amber-700">{externalHostelOverlap.hostel_name}</strong> me already chal raha hai. Naya agreement create karne par unhe picchle hostel portal se manual Checkout / Notice Period initiate karna hoga.
                                                         </p>
@@ -1992,12 +2446,12 @@ export default function AdminRentAgreement() {
                                             </div>
                                         )}
 
-                                        {/* Action Bar (Solid Orange Button) */}
-                                        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-1">
+                                        {/* 5. Action Buttons Bar: Cancel (muted grey pill) & Send Agreement (solid orange pill) */}
+                                        <div className="flex flex-col-reverse xs:flex-row items-stretch xs:items-center justify-end gap-2.5 sm:gap-3 pt-2">
                                             <button
                                                 type="button"
                                                 onClick={() => setFoundStudent(null)}
-                                                className="w-full sm:w-auto px-5 py-2.5 rounded-xl sm:rounded-2xl border border-slate-300 text-slate-600 font-bold text-xs hover:bg-slate-100 transition-colors cursor-pointer text-center"
+                                                className="w-full xs:w-auto px-6 py-2.5 sm:py-3 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs sm:text-sm transition-all cursor-pointer text-center"
                                             >
                                                 Cancel
                                             </button>
@@ -2022,14 +2476,14 @@ export default function AdminRentAgreement() {
                                                     });
                                                 }}
                                                 disabled={isAssigning || (sameHostelOverlap && !isSameHostelAck) || (externalHostelOverlap && !isExternalHostelAck)}
-                                                className={`w-full sm:w-auto px-7 py-3 rounded-xl sm:rounded-2xl font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 ${
+                                                className={`w-full xs:w-auto px-8 py-2.5 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-sm transition-all flex items-center justify-center gap-2 ${
                                                     (isAssigning || (sameHostelOverlap && !isSameHostelAck) || (externalHostelOverlap && !isExternalHostelAck))
                                                         ? 'bg-slate-200 text-slate-400 border border-slate-300 cursor-not-allowed shadow-none opacity-80'
-                                                        : 'bg-orange-500 hover:bg-orange-600 text-white cursor-pointer active:scale-98'
+                                                        : 'bg-[#ea580c] hover:bg-[#c2410c] active:bg-[#9a3412] text-white cursor-pointer hover:shadow-md'
                                                 }`}
                                             >
-                                                {isAssigning ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
-                                                <span>Send</span>
+                                                {isAssigning ? <Loader2 size={16} className="animate-spin" /> : <Send2 size={16} variant="Bold" />}
+                                                <span>Send Agreement</span>
                                             </button>
                                         </div>
                                     </motion.div>
@@ -2041,7 +2495,7 @@ export default function AdminRentAgreement() {
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100 mb-6">
                                     <div>
                                         <h3 className="font-[1000] text-lg sm:text-xl text-slate-900 flex items-center gap-2.5">
-                                            <History size={22} className="text-orange-500" />
+                                            <History size={22} className="text-[#ea580c]" />
                                             Linked Student Agreements ({currentAssigned.length})
                                         </h3>
                                         <p className="text-xs text-slate-500 font-medium mt-1">
@@ -2079,7 +2533,7 @@ export default function AdminRentAgreement() {
                                                             <td className="py-4 pl-3">
                                                                 <div className="font-[1000] text-slate-900 text-sm">{item.full_name}</div>
                                                                 <div className="flex items-center gap-1.5 mt-1">
-                                                                    <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-[1000] text-[10px]">
+                                                                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#3b0764] text-purple-100 font-mono font-bold text-[10px] border border-purple-900/60 shadow-2xs">
                                                                         {item.aava_id}
                                                                     </span>
                                                                     {item.booking_source === 'Prebooking' || item.prebooking_id ? (
@@ -2094,7 +2548,7 @@ export default function AdminRentAgreement() {
                                                                 </div>
                                                             </td>
                                                             <td className="py-4 font-[1000] text-slate-800 text-sm">{item.room_number}</td>
-                                                            <td className="py-4 font-[1000] text-orange-600 text-sm">
+                                                            <td className="py-4 font-[1000] text-[#ea580c] text-sm">
                                                                 {item.rent_amount && item.rent_amount !== 'N/A' 
                                                                     ? item.rent_amount 
                                                                     : (item.monthly_rent ? `₹${Number(item.monthly_rent).toLocaleString()}` : 'N/A')}
@@ -2109,24 +2563,24 @@ export default function AdminRentAgreement() {
                                                             </td>
                                                             <td className="py-4">
                                                                 {item.status === 'Signed & Verified' ? (
-                                                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 font-[1000] text-[11px] border border-emerald-200">
-                                                                        <CheckCircle2 size={13} className="text-emerald-500" />
+                                                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-600 text-white font-[1000] text-[11px] shadow-xs">
+                                                                        <CheckCircle2 size={13} className="text-white" />
                                                                         Signed & Verified
                                                                     </span>
                                                                 ) : item.status === 'Pending Verification' ? (
-                                                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 font-[1000] text-[11px] border border-amber-200">
-                                                                        <Clock size={13} className="text-amber-600" />
+                                                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500 text-white font-[1000] text-[11px] shadow-xs">
+                                                                        <Clock size={13} className="text-white" />
                                                                         Pending Verification
                                                                     </span>
                                                                 ) : item.status === 'Rejected' ? (
-                                                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 text-rose-700 font-[1000] text-[11px] border border-rose-200">
-                                                                        <ShieldAlert size={13} className="text-rose-500" />
+                                                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600 text-white font-[1000] text-[11px] shadow-xs">
+                                                                        <ShieldAlert size={13} className="text-white" />
                                                                         Rejected
                                                                     </span>
                                                                 ) : item.status === 'Expired' || item.early_checkout_reason ? (
                                                                     <div>
-                                                                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-100 text-rose-800 font-[1000] text-[11px] border border-rose-300">
-                                                                            <XCircle size={13} className="text-rose-600" />
+                                                                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600 text-white font-[1000] text-[11px] shadow-xs">
+                                                                            <XCircle size={13} className="text-white" />
                                                                             Expired {item.early_checkout_reason ? '(Left Early)' : ''}
                                                                         </span>
                                                                         {item.early_checkout_reason && (
@@ -2136,8 +2590,8 @@ export default function AdminRentAgreement() {
                                                                         )}
                                                                     </div>
                                                                 ) : (
-                                                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 font-[1000] text-[11px] border border-slate-200">
-                                                                        <Clock size={13} className="text-slate-500" />
+                                                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 text-slate-100 font-[1000] text-[11px]">
+                                                                        <Clock size={13} className="text-slate-300" />
                                                                         Signature Pending
                                                                     </span>
                                                                 )}
@@ -2147,7 +2601,7 @@ export default function AdminRentAgreement() {
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => setSelectedKycModal({ isOpen: true, item })}
-                                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-extrabold text-[11px] border border-emerald-300 transition-colors cursor-pointer"
+                                                                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-extrabold text-[11px] border border-emerald-300 transition-colors cursor-pointer shadow-2xs"
                                                                     >
                                                                         <ShieldCheck size={13} /> AI Approved ({item.ai_verification_score != null ? `${item.ai_verification_score}%` : 'Admin'})
                                                                     </button>
@@ -2155,7 +2609,7 @@ export default function AdminRentAgreement() {
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => setSelectedKycModal({ isOpen: true, item })}
-                                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-100 hover:bg-red-200 text-red-800 font-extrabold text-[11px] border border-red-300 transition-colors cursor-pointer"
+                                                                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-100 hover:bg-red-200 text-red-800 font-extrabold text-[11px] border border-red-300 transition-colors cursor-pointer shadow-2xs"
                                                                     >
                                                                         <ShieldAlert size={13} /> Rejected ({item.ai_verification_score != null ? `${item.ai_verification_score}%` : '0%'})
                                                                     </button>
@@ -2163,7 +2617,7 @@ export default function AdminRentAgreement() {
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => setSelectedKycModal({ isOpen: true, item })}
-                                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 font-extrabold text-[11px] border border-amber-300 transition-colors cursor-pointer"
+                                                                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 font-extrabold text-[11px] border border-amber-300 transition-colors cursor-pointer shadow-2xs"
                                                                     >
                                                                         <ShieldAlert size={13} /> Needs Review ({item.ai_verification_score != null ? `${item.ai_verification_score}%` : 'Pending'})
                                                                     </button>
@@ -2179,7 +2633,7 @@ export default function AdminRentAgreement() {
                                                                             setSelectedPreviewAgreement(item);
                                                                             setIsPreviewModalOpen(true);
                                                                         }}
-                                                                        className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                                                                        className="px-3.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
                                                                         title="View Agreement Copy"
                                                                     >
                                                                         <Eye size={14} /> View Copy
@@ -2187,7 +2641,7 @@ export default function AdminRentAgreement() {
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => handleRevokeAssignment(item.id)}
-                                                                        className="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                                                        className="p-1.5 rounded-full text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                                                                         title="Revoke Link"
                                                                     >
                                                                         <Trash2 size={16} />
@@ -2203,13 +2657,13 @@ export default function AdminRentAgreement() {
                                         {/* MOBILE & TABLET CARD VIEW (below lg) */}
                                         <div className="block lg:hidden space-y-3.5">
                                             {paginatedAssigned.map((item) => (
-                                                <div key={item.id} className="bg-white rounded-2xl border border-slate-200/90 p-3.5 space-y-3 shadow-xs">
+                                                <div key={item.id} className="bg-white rounded-2xl border border-slate-200/90 p-4 space-y-3 shadow-xs">
                                                     {/* Header: Student Name & ID Badges */}
                                                     <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
                                                         <div className="min-w-0">
                                                             <h4 className="font-[1000] text-slate-900 text-sm sm:text-base truncate">{item.full_name}</h4>
                                                             <div className="flex items-center gap-1.5 mt-1">
-                                                                <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-[1000] text-[10px]">
+                                                                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#3b0764] text-purple-100 font-mono font-bold text-[10px] border border-purple-900/60 shadow-2xs">
                                                                     {item.aava_id}
                                                                 </span>
                                                             </div>
@@ -2218,28 +2672,28 @@ export default function AdminRentAgreement() {
                                                         {/* Main Status Badge & Source Badge below it */}
                                                         <div className="shrink-0 flex flex-col items-end gap-1 text-right">
                                                             {item.status === 'Signed & Verified' ? (
-                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px] border border-emerald-200">
-                                                                    <CheckCircle2 size={12} className="text-emerald-500" />
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-bold text-[10px] shadow-2xs">
+                                                                    <CheckCircle2 size={12} className="text-white" />
                                                                     Signed
                                                                 </span>
                                                             ) : item.status === 'Pending Verification' ? (
-                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 font-bold text-[10px] border border-amber-200">
-                                                                    <Clock size={12} className="text-amber-600" />
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500 text-white font-bold text-[10px] shadow-2xs">
+                                                                    <Clock size={12} className="text-white" />
                                                                     Pending
                                                                 </span>
                                                             ) : item.status === 'Rejected' ? (
-                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold text-[10px] border border-rose-200">
-                                                                    <ShieldAlert size={12} className="text-rose-500" />
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-600 text-white font-bold text-[10px] shadow-2xs">
+                                                                    <ShieldAlert size={12} className="text-white" />
                                                                     Rejected
                                                                 </span>
                                                             ) : item.status === 'Expired' || item.early_checkout_reason ? (
-                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold text-[10px] border border-rose-200">
-                                                                    <XCircle size={12} className="text-rose-500" />
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-600 text-white font-bold text-[10px] shadow-2xs">
+                                                                    <XCircle size={12} className="text-white" />
                                                                     Expired
                                                                 </span>
                                                             ) : (
-                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold text-[10px] border border-slate-200">
-                                                                    <Clock size={12} className="text-slate-400" />
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-800 text-white font-bold text-[10px]">
+                                                                    <Clock size={12} className="text-slate-300" />
                                                                     Pending
                                                                 </span>
                                                             )}
@@ -2510,6 +2964,12 @@ export default function AdminRentAgreement() {
                         currentHostel={currentHostel}
                         currentConfig={currentConfig}
                         currentClauses={currentClauses}
+                        onSendAgreement={() => {
+                            setIsPreviewModalOpen(false);
+                            if (!selectedPreviewAgreement) {
+                                setActiveTab('assign');
+                            }
+                        }}
                     />
 
                     {/* AI Aadhaar & ID Verification Audit Modal */}

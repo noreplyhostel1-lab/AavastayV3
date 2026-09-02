@@ -33,6 +33,7 @@ import { useSubscription } from '@/context/SubscriptionContext';
 import { getAvailablePlans, getHostelPaymentHistory } from '@/services/subscriptionService';
 import { createSubscriptionOrder, loadRazorpayScript, verifySubscriptionPayment } from '@/services/paymentService';
 import { supabase } from '@/services/supabase';
+import SubscriptionInvoiceModal from './subscriptioninvoice';
 
 const fmtINR = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -124,6 +125,27 @@ export default function SubscriptionTab({ detailedHostels }) {
     const [historyMap, setHistoryMap] = useState({});
     const [historyLoading, setHistoryLoading] = useState({});
     const [expandedHostel, setExpandedHostel] = useState(null);
+
+    // Subscription Invoice Modal State
+    const [invoiceModalState, setInvoiceModalState] = useState({
+        isOpen: false,
+        invoiceData: null,
+        hostelId: null,
+        logId: null
+    });
+
+    const openInvoiceModal = useCallback((data = null, hostelId = null, logId = null) => {
+        setInvoiceModalState({
+            isOpen: true,
+            invoiceData: data,
+            hostelId: hostelId,
+            logId: logId
+        });
+    }, []);
+
+    const closeInvoiceModal = useCallback(() => {
+        setInvoiceModalState((prev) => ({ ...prev, isOpen: false }));
+    }, []);
 
     // Close sort dropdown when clicking outside
     useEffect(() => {
@@ -732,7 +754,7 @@ export default function SubscriptionTab({ detailedHostels }) {
                                                             className="w-full py-1.5 sm:py-2 px-3 bg-white hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200 text-slate-700 border border-slate-200 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 shadow-2xs active:scale-[0.98] cursor-pointer"
                                                         >
                                                             <Receipt size={13} weight="duotone" className="text-orange-500" />
-                                                            <span>{isExpanded ? 'Hide History' : 'History'}</span>
+                                                            <span>{isExpanded ? 'Hide' : 'History'}</span>
                                                             {isExpanded ? <CaretUp size={12} weight="bold" /> : <CaretDown size={12} weight="bold" />}
                                                         </button>
                                                     </div>
@@ -770,17 +792,34 @@ export default function SubscriptionTab({ detailedHostels }) {
                                                             }];
                                                         }
 
-                                                        const sortedAsc = rawList.sort((a,b) => new Date(a.created_at) - new Date(b.created_at));
-                                                        let cursor = null;
-                                                        const windows = sortedAsc.map((r) => {
-                                                            const months = Number(r.tenure_months || (r.tenure_days ? Math.round(r.tenure_days/30) : 1));
-                                                            const purchasedAt = new Date(r.created_at);
-                                                            const start = cursor && cursor.getTime() > purchasedAt.getTime() ? new Date(cursor) : purchasedAt;
-                                                            const end = r.valid_until ? new Date(r.valid_until) : addMonths(new Date(start), months);
-                                                            const isCarry = cursor && cursor.getTime() > purchasedAt.getTime();
-                                                            cursor = end;
-                                                            return { ...r, _start: start, _end: end, _isCarry: isCarry, _months: months };
-                                                        });
+                        const sortedAsc = rawList.sort((a,b) => new Date(a.created_at) - new Date(b.created_at));
+                        let cursor = null;
+                        const windows = sortedAsc.map((orig) => {
+                            let r = orig;
+                            // FIX: combine invoice (3 hostels in one order) stores sum tenure_days (90) at top level
+                            // but meta.hostels has per-hostel months/total. For per-hostel billing view we must use the matching entry.
+                            let perHostel = null;
+                            if (Array.isArray(orig.meta?.hostels) && orig.meta.hostels.length > 1) {
+                                perHostel = orig.meta.hostels.find((x) => x.hostel_id === h.id) || null;
+                                if (perHostel) {
+                                    // Clone r with per-hostel overrides so _months/amount reflect this hostel only
+                                    r = { ...orig, tenure_months: perHostel.months ?? orig.tenure_months, tenure_days: perHostel.tenure_days ?? orig.tenure_days, amount: perHostel.total ?? perHostel.net ?? orig.amount, _perHostel: perHostel };
+                                }
+                            } else if (Array.isArray(orig.meta?.hostels) && orig.meta.hostels.length === 1) {
+                                // Single-hostel combine still has array - use it for consistency
+                                perHostel = orig.meta.hostels[0];
+                                if (perHostel && perHostel.hostel_id === h.id) {
+                                    r = { ...orig, tenure_months: perHostel.months ?? orig.tenure_months, tenure_days: perHostel.tenure_days ?? orig.tenure_days, amount: perHostel.total ?? orig.amount, _perHostel: perHostel };
+                                }
+                            }
+                            const months = Number(r.tenure_months || (r.tenure_days ? Math.round(r.tenure_days/30) : 1));
+                            const purchasedAt = new Date(r.created_at);
+                            const start = cursor && cursor.getTime() > purchasedAt.getTime() ? new Date(cursor) : purchasedAt;
+                            const end = r.valid_until ? new Date(r.valid_until) : addMonths(new Date(start), months);
+                            const isCarry = cursor && cursor.getTime() > purchasedAt.getTime();
+                            cursor = end;
+                            return { ...r, _start: start, _end: end, _isCarry: isCarry, _months: months, _perHostel: perHostel };
+                        });
                                                         const display = [...windows].reverse();
                                                         const liveEnd = windows.length ? windows[windows.length-1]._end : null;
                                                         const totalMonths = windows.reduce((s,w)=> s+w._months,0);
@@ -920,10 +959,15 @@ export default function SubscriptionTab({ detailedHostels }) {
                                                                                                 <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-tight">Standard License</span>
                                                                                             )}
 
-                                                                                            <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700 shadow-2xs">
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() => openInvoiceModal(r, h.id, r.id)}
+                                                                                                className="inline-flex items-center gap-1 text-[10px] font-bold bg-orange-50 hover:bg-orange-100 px-2.5 py-1 rounded-lg border border-orange-200 text-orange-700 shadow-2xs transition-all cursor-pointer"
+                                                                                                title="View Subscription Invoice"
+                                                                                            >
                                                                                                 <Receipt size={12} weight="duotone" className="text-orange-500 shrink-0" />
-                                                                                                <span>ID: {receiptIdStr.slice(0, 8)}</span>
-                                                                                            </span>
+                                                                                                <span>View Bill</span>
+                                                                                            </button>
                                                                                         </div>
 
                                                                                         {/* Tier 4: Bottom Footer (Structured Price & Purchased Date) */}
@@ -954,11 +998,11 @@ export default function SubscriptionTab({ detailedHostels }) {
                                                                                     </div>
 
                                                                                     {/* ============================================================== */}
-                                                                                    {/* DESKTOP & TABLET VIEW (Preserved & Unchanged) */}
+                                                                                    {/* DESKTOP & TABLET VIEW (Preserved & Enhanced with Bill View) */}
                                                                                     {/* ============================================================== */}
                                                                                     <div className="relative z-10 hidden md:flex md:items-center justify-between gap-4">
                                                                                         
-                                                                                        {/* Left: STACKED Plan Title & Tenure (with Carry-Forward tag), plus Coverage Timeline & Receipt ID */}
+                                                                                        {/* Left: STACKED Plan Title & Tenure (with Carry-Forward tag), plus Coverage Timeline */}
                                                                                         <div className="space-y-1.5 sm:space-y-2 min-w-0 flex-1">
                                                                                             {/* Top: Plan Name + Tenure Pill + Carry-Forwarded Tag */}
                                                                                             <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
@@ -980,7 +1024,7 @@ export default function SubscriptionTab({ detailedHostels }) {
                                                                                                 )}
                                                                                             </div>
 
-                                                                                            {/* Stacked Sub-Row: Coverage Timeline + Receipt ID */}
+                                                                                            {/* Sub-Row: Coverage Timeline */}
                                                                                             <div className="flex items-center gap-1.5 sm:gap-3 text-xs font-semibold text-slate-600 flex-wrap">
                                                                                                 {/* Active Coverage Window */}
                                                                                                 <div className="flex items-center gap-1 sm:gap-1.5 bg-slate-50 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg border border-slate-200 text-slate-700 shadow-2xs">
@@ -994,19 +1038,11 @@ export default function SubscriptionTab({ detailedHostels }) {
                                                                                                         {r._end.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                                                                                                     </span>
                                                                                                 </div>
-
-                                                                                                <span className="hidden xs:inline">·</span>
-
-                                                                                                {/* Receipt Identifier */}
-                                                                                                <span className="flex items-center gap-1 font-mono text-[10px] sm:text-[11px] bg-slate-50 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg border border-slate-200 text-slate-600 shadow-2xs">
-                                                                                                    <Receipt size={12} weight="duotone" className="text-orange-500" />
-                                                                                                    <span>ID: {receiptIdStr.slice(0, 8)}</span>
-                                                                                                </span>
                                                                                             </div>
                                                                                         </div>
 
-                                                                                        {/* Right: Amount & 18% GST in 1 ROW, and Activation/Purchased Date at Bottom */}
-                                                                                        <div className="text-left md:text-right shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100 flex flex-row md:flex-col items-center md:items-end justify-between md:justify-start gap-1">
+                                                                                        {/* Right: Amount & 18% GST in 1 ROW, Activation Date + Bill View Button */}
+                                                                                        <div className="text-left md:text-right shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100 flex flex-row md:flex-col items-center md:items-end justify-between md:justify-start gap-1.5">
                                                                                             {/* 1 ROW: Price + smaller 18% GST Incl. */}
                                                                                             <div className="flex items-baseline md:justify-end gap-1.5">
                                                                                                 <span className="text-sm sm:text-base md:text-lg font-black text-orange-600 tracking-tight">
@@ -1022,6 +1058,17 @@ export default function SubscriptionTab({ detailedHostels }) {
                                                                                                 <CalendarBlank size={11} weight="duotone" className="text-orange-500" />
                                                                                                 <span>{isTrial ? 'Activated:' : 'Purchased:'} <strong className="text-slate-700">{new Date(r.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</strong></span>
                                                                                             </div>
+
+                                                                                            {/* Bill View Action Button */}
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() => openInvoiceModal(r, h.id, r.id)}
+                                                                                                className="mt-1 px-2.5 py-1 bg-white hover:bg-orange-50 hover:text-orange-600 border border-slate-200 hover:border-orange-200 text-slate-700 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer shadow-2xs active:scale-[0.98]"
+                                                                                                title="View Subscription Bill / Invoice"
+                                                                                            >
+                                                                                                <Receipt size={12} weight="duotone" className="text-orange-500" />
+                                                                                                <span>View Bill</span>
+                                                                                            </button>
                                                                                         </div>
 
                                                                                     </div>
@@ -1480,6 +1527,15 @@ export default function SubscriptionTab({ detailedHostels }) {
                     </motion.div>
                 )}
             </AnimatePresence>
+
+            {/* Subscription Invoice Modal */}
+            <SubscriptionInvoiceModal
+                isOpen={invoiceModalState.isOpen}
+                onClose={closeInvoiceModal}
+                invoiceData={invoiceModalState.invoiceData}
+                hostelId={invoiceModalState.hostelId}
+                logId={invoiceModalState.logId}
+            />
         </div>
     );
 }

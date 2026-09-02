@@ -29,13 +29,9 @@ export const getBadgeCounts = async ({ force = false } = {}) => {
     if (inflightBadge && !force) return inflightBadge;
     inflightBadge = (async () => {
         try {
-            const { counts, redisHit } = await fetchBackendBadges(userId);
-            // banner parity with subscriptionService
-            const bg = redisHit ? '#059669' : '#2563eb';
-            console.log(`%c[${redisHit ? 'REDIS HIT' : 'RPC-DB'}] badge admin=${userId}`, `background:${bg};color:#fff;padding:2px 8px;border-radius:3px`, counts);
+            const { counts } = await fetchBackendBadges(userId);
             return counts;
         } catch (e) {
-            if (API_BASE) console.warn('Badge API down, fallback RPC', e.message);
             const { data, error } = await supabase.rpc('rpc_get_admin_unread_badge_counts');
             if (error) throw error;
             return data || {};

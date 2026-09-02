@@ -69,15 +69,18 @@ export function useWardenDashboard() {
         if (showLoader) setLoadingStats(true);
         try {
             const result = await fetchWardenDashboardMetrics(assignedHostels);
-            setDashData(result.dashData);
-            setTodayFollowups(result.todayFollowups);
+            const followups = Array.isArray(result?.todayFollowups)
+                ? result.todayFollowups
+                : (Array.isArray(result?.dashData?.todayFollowups) ? result.dashData.todayFollowups : []);
+            setDashData(result.dashData || INITIAL_DASHBOARD_DATA);
+            setTodayFollowups(followups);
 
             // Persist to session cache for instant future loads
             if (assignedHostelIds) {
                 try {
                     sessionStorage.setItem(
                         CACHE_KEY_PREFIX + assignedHostelIds,
-                        JSON.stringify({ dashData: result.dashData, todayFollowups: result.todayFollowups })
+                        JSON.stringify({ dashData: result.dashData, todayFollowups: followups })
                     );
                 } catch (e) {}
             }
@@ -90,7 +93,10 @@ export function useWardenDashboard() {
 
     // Penalties fetch with background cache sync
     const fetchRecentPenalties = useCallback(async () => {
-        if (!assignedHostels || assignedHostels.length === 0) return;
+        if (!assignedHostels || assignedHostels.length === 0) {
+            return;
+        }
+        setLoadingPenalties(true);
         try {
             const data = await fetchWardenRecentPenalties(assignedHostels);
             setRecentPenalties(data);

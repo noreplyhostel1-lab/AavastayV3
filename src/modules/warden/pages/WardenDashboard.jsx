@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Building2, Wallet, Users, AlertCircle, ArrowUpRight, CheckCircle2, AlertTriangle, Plus, QrCode, X, Clock, CalendarDays, DoorOpen, MessageSquare, Phone, ChevronDown, ChevronUp } from 'lucide-react';
+import { Building2, Wallet, Users, AlertCircle, ArrowUpRight, CheckCircle2, AlertTriangle, Plus, QrCode, X, Clock, CalendarDays, DoorOpen, MessageSquare, Phone, ChevronDown, ChevronUp, FileText } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 
 import QRScannerModal from '../../admin/components/QRScannerModal';
@@ -84,7 +84,7 @@ export default function WardenDashboard() {
     return (
         <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-8">
             {/* Today's Enquiry Follow-ups Section (Collapsible & Mobile Optimized) */}
-            {todayFollowups.length > 0 && (
+            {Array.isArray(todayFollowups) && todayFollowups.length > 0 && (
                 <motion.div
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -533,76 +533,162 @@ export default function WardenDashboard() {
             </div>
 
             {/* Recently Proposed Penalties */}
-            <div className="bg-white dark:bg-[#121215] rounded-3xl p-4 sm:p-8 border-2 border-slate-200 dark:border-[#27272a] shadow-sm">
-                <div className="flex items-center justify-between mb-6">
+            <div className="bg-white dark:bg-[#121215] rounded-3xl p-4 sm:p-8 border-2 border-slate-200 dark:border-[#27272a] shadow-sm transition-all">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
                     <div>
-                        <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-zinc-100 flex items-center gap-2">
-                            Recent Penalties
-                            <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-[10px] uppercase tracking-wider whitespace-nowrap shrink-0">Undo Window</span>
-                        </h2>
-                        <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1">
-                            Penalties you proposed in the last 24 hours. You can undo them within 15 minutes of creation.
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                            <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-zinc-100 tracking-tight">
+                                Recent Penalties
+                            </h2>
+                            <span className="px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-[10px] font-extrabold uppercase tracking-wider border border-rose-200 dark:border-rose-900/60 shrink-0">
+                                Undo Window (15m)
+                            </span>
+                            {recentPenalties.length > 0 && (
+                                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 text-xs font-bold font-mono">
+                                    {recentPenalties.length} logged
+                                </span>
+                            )}
+                        </div>
+                        <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 font-medium mt-1">
+                            Disciplinary actions proposed in the last 24 hours. You can undo proposed penalties within 15 minutes.
                         </p>
                     </div>
+
+                    <button
+                        type="button"
+                        onClick={() => navigate('/warden/penalties')}
+                        className="self-start sm:self-auto text-xs font-bold text-orange-600 dark:text-orange-400 hover:text-orange-700 dark:hover:text-orange-300 flex items-center gap-1 hover:underline transition-all cursor-pointer"
+                    >
+                        <span>View all penalties</span>
+                        <ArrowUpRight size={14} />
+                    </button>
                 </div>
 
                 {loadingPenalties ? (
-                    <div className="flex items-center justify-center py-8">
+                    <div className="flex items-center justify-center py-12">
                         <div className="w-8 h-8 border-4 border-rose-500 border-t-transparent rounded-full animate-spin" />
                     </div>
                 ) : recentPenalties.length === 0 ? (
                     <div className="text-center py-12 border-2 border-dashed border-slate-200 dark:border-[#27272a] rounded-2xl">
-                        <AlertTriangle className="w-12 h-12 text-slate-400 dark:text-zinc-600 mx-auto mb-3 opacity-50" />
-                        <h3 className="text-lg font-bold text-slate-700 dark:text-zinc-300">No Recent Penalties</h3>
-                        <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1">You haven't proposed any penalties recently.</p>
+                        <AlertTriangle className="w-12 h-12 text-slate-300 dark:text-zinc-700 mx-auto mb-3 opacity-60" />
+                        <h3 className="text-base sm:text-lg font-bold text-slate-700 dark:text-zinc-300">No Recent Penalties</h3>
+                        <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-1 max-w-sm mx-auto">
+                            You haven't proposed any penalties in the last 24 hours.
+                        </p>
                     </div>
                 ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {recentPenalties.map((penalty) => {
+                    <motion.div 
+                        initial="hidden"
+                        animate="visible"
+                        variants={{
+                            hidden: { opacity: 0 },
+                            visible: {
+                                opacity: 1,
+                                transition: { staggerChildren: 0.05 }
+                            }
+                        }}
+                        className="flex flex-col divide-y divide-slate-200/80 dark:divide-[#27272a] rounded-2xl border border-slate-200 dark:border-[#27272a] overflow-hidden bg-slate-50/40 dark:bg-[#18181b]/30"
+                    >
+                        {recentPenalties.map((penalty, idx) => {
                             const createdAt = new Date(penalty.created_at);
                             const now = new Date();
                             const diffMinutes = (now - createdAt) / (1000 * 60);
+                            const minutesLeft = Math.max(0, Math.ceil(15 - diffMinutes));
                             const canUndo = diffMinutes <= 15;
 
+                            const studentName = penalty.tenant_name || penalty.tenant_stays?.tenant_name || penalty.name || 'Student';
+                            const localId = penalty.local_tenant_id || penalty.tenant_stays?.local_tenant_id || penalty.local_id || 'ID N/A';
+                            const roomNo = penalty.room_number || penalty.room_no || penalty.rooms?.room_number || 'N/A';
+                            const initial = studentName.charAt(0).toUpperCase() || 'S';
+
                             return (
-                                <div key={penalty.id} className="p-4 rounded-xl border border-slate-200 dark:border-[#27272a] bg-slate-50 dark:bg-[#18181b]/50 flex flex-col justify-between">
-                                    <div>
-                                        <div className="flex items-start justify-between mb-2">
-                                            <span className="font-bold text-slate-900 dark:text-zinc-100 bg-slate-200 dark:bg-[#27272a] px-2 py-1 rounded text-xs">
-                                                {penalty.tenant_stays?.local_tenant_id || 'Unknown'}
-                                            </span>
-                                            <span className="font-black text-rose-600 dark:text-rose-400">
-                                                ₹{penalty.amount}
-                                            </span>
+                                <motion.div
+                                    key={penalty.id || idx}
+                                    variants={{
+                                        hidden: { opacity: 0, y: 10 },
+                                        visible: { opacity: 1, y: 0, transition: { duration: 0.25 } }
+                                    }}
+                                    className="p-3.5 sm:p-4 hover:bg-white dark:hover:bg-[#18181b] transition-all flex flex-col md:flex-row md:items-center justify-between gap-3 group"
+                                >
+                                    {/* Left: Avatar + Student Name + ID + Room + Reason */}
+                                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-100 to-orange-100 dark:from-rose-950/60 dark:to-orange-950/60 border border-rose-200/80 dark:border-rose-900/60 flex items-center justify-center text-rose-700 dark:text-rose-400 font-black text-sm shrink-0 shadow-2xs">
+                                            {initial}
                                         </div>
-                                        <p className="text-sm font-medium text-slate-700 dark:text-zinc-300 mb-3">{penalty.reason}</p>
-                                        <div className="flex items-center gap-2">
-                                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
-                                                penalty.status === 'proposed' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400' :
-                                                penalty.status === 'approved' ? 'bg-green-100 text-green-700 dark:bg-green-950/60 dark:text-green-400' :
-                                                penalty.status === 'rejected' ? 'bg-slate-200 text-slate-700 dark:bg-[#27272a] dark:text-zinc-300' :
-                                                'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400'
-                                            }`}>
-                                                {penalty.status}
-                                            </span>
-                                            <span className="text-[10px] text-slate-500 dark:text-zinc-500 font-medium">
-                                                {createdAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                            </span>
+                                        
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                <h4 className="font-extrabold text-slate-900 dark:text-zinc-100 text-sm truncate leading-snug">
+                                                    {studentName}
+                                                </h4>
+                                                <span className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 font-mono text-[10px] font-bold border border-slate-200 dark:border-zinc-700 shrink-0">
+                                                    {localId}
+                                                </span>
+                                                <span className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 shrink-0">
+                                                    • Room {roomNo}
+                                                </span>
+                                                {penalty.hostel_name && (
+                                                    <span className="hidden lg:inline-flex text-[10px] font-semibold text-slate-400 dark:text-zinc-500 truncate max-w-[150px]">
+                                                        • {penalty.hostel_name}
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-400 mt-1">
+                                                <FileText size={13} className="text-slate-400 dark:text-zinc-500 shrink-0" />
+                                                <span className="truncate max-w-md lg:max-w-xl font-medium">
+                                                    {penalty.reason || 'No violation details specified'}
+                                                </span>
+                                            </div>
                                         </div>
                                     </div>
-                                    {canUndo && penalty.status === 'proposed' && (
-                                        <button
-                                            onClick={() => handleUndoPenalty(penalty.id)}
-                                            className="mt-4 w-full py-2 bg-slate-200 hover:bg-rose-100 dark:bg-[#27272a] dark:hover:bg-rose-950/40 text-slate-700 hover:text-rose-600 dark:text-zinc-300 dark:hover:text-rose-400 font-bold text-xs rounded-lg transition-colors flex items-center justify-center gap-1.5"
-                                        >
-                                            <X size={14} />
-                                            Undo Penalty
-                                        </button>
-                                    )}
-                                </div>
+
+                                    {/* Right: Status + Time + Amount + Undo Action */}
+                                    <div className="flex items-center justify-between md:justify-end gap-3 sm:gap-4 shrink-0 pl-13 md:pl-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100 dark:border-[#27272a]/60">
+                                        <div className="flex items-center gap-2.5">
+                                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider border ${
+                                                penalty.status === 'proposed'
+                                                    ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-900/50'
+                                                    : penalty.status === 'approved'
+                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-900/50'
+                                                    : penalty.status === 'rejected'
+                                                    ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-900/50'
+                                                    : 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-900/50'
+                                            }`}>
+                                                {penalty.status || 'PROPOSED'}
+                                            </span>
+
+                                            <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-400 dark:text-zinc-500">
+                                                <Clock size={12} />
+                                                <span>
+                                                    {createdAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        <div className="text-right min-w-[65px]">
+                                            <span className="font-black text-base text-rose-600 dark:text-rose-400">
+                                                ₹{Number(penalty.amount || 0).toLocaleString()}
+                                            </span>
+                                        </div>
+
+                                        {canUndo && penalty.status === 'proposed' && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleUndoPenalty(penalty.id)}
+                                                className="py-1.5 px-3 bg-white dark:bg-zinc-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-700 hover:text-rose-600 dark:text-zinc-200 dark:hover:text-rose-400 border border-slate-200 dark:border-zinc-700 hover:border-rose-300 dark:hover:border-rose-900 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-1 cursor-pointer shadow-2xs shrink-0 active:scale-95"
+                                                title={`Undo within 15 minutes (${minutesLeft}m left)`}
+                                            >
+                                                <X size={13} className="text-rose-500" />
+                                                <span className="hidden sm:inline">Undo ({minutesLeft}m)</span>
+                                                <span className="sm:hidden">Undo</span>
+                                            </button>
+                                        )}
+                                    </div>
+                                </motion.div>
                             );
                         })}
-                    </div>
+                    </motion.div>
                 )}
             </div>
 
@@ -683,6 +769,7 @@ export default function WardenDashboard() {
                 isOpen={isEnquiryModalOpen}
                 onClose={() => setIsEnquiryModalOpen(false)}
                 hostels={assignedHostels}
+                isWarden={true}
                 onSave={() => {
                     setToast({ show: true, message: 'Enquiry added successfully!', type: 'success' });
                     debouncedRefetch();

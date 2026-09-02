@@ -173,6 +173,9 @@ export function NotificationProvider({ children, tenantId, isStaff = false }) {
     useEffect(() => {
         if (!tenantId) return;
 
+        let debounceTimer = null;
+        const debounced = () => { if (debounceTimer) clearTimeout(debounceTimer); debounceTimer = setTimeout(() => fetchBadgeCountsRef.current(), 300); };
+
         const suffix = Date.now().toString();
         let channel = supabase.channel(`notifications-${tenantId}-${suffix}`)
             .on(
@@ -195,9 +198,6 @@ export function NotificationProvider({ children, tenantId, isStaff = false }) {
             );
 
         if (isStaff) {
-            // Debounced to avoid burst (bulk status update = many events)
-            let debounceTimer = null;
-            const debounced = () => { if (debounceTimer) clearTimeout(debounceTimer); debounceTimer = setTimeout(() => fetchBadgeCountsRef.current(), 300); };
             // Additional listeners for backend-calculated dynamic badges
             channel = channel
                 .on(
