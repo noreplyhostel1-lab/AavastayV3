@@ -11,12 +11,13 @@ export default function ConfirmationModal({
     confirmText = "Confirm",
     cancelText = "Cancel",
     isLoading = false,
-    isDestructive = true
+    isDestructive = true,
+    zIndex = "z-[999999]"
 }) {
     return (
         <AnimatePresence>
             {isOpen && (
-                <div className="fixed inset-0 z-[20000] flex items-center justify-center p-4">
+                <div className={`fixed inset-0 ${zIndex} flex items-center justify-center p-4`}>
                     {/* Darker premium backdrop */}
                     <motion.div
                         initial={{ opacity: 0 }}

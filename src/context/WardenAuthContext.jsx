@@ -1,10 +1,11 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/services/supabase';
 import { cachedRpc } from '@/services/cachedRpc';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { unregisterPushSubscription } from '@/hooks/usePushNotifications';
 import PlanAccessBlocked from '@/components/PlanAccessBlocked';
+import GlobalHoldModal from '@/components/GlobalHoldModal';
 
 const WardenAuthContext = createContext({});
 
@@ -13,11 +14,21 @@ export const WardenAuthProvider = ({ children }) => {
     const [wardenData, setWardenData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [blockedReason, setBlockedReason] = useState(null);
+    const [isHold, setIsHold] = useState(false);
 
     const navigate = useNavigate();
     const location = useLocation();
 
     const isWardenRoute = location.pathname === '/warden' || location.pathname.startsWith('/warden/');
+
+    const checkHold = useCallback(async ({ force = false } = {}) => {
+        try {
+            const { getMyBlockStatus } = await import('@/services/blockService');
+            const res = await getMyBlockStatus({ force });
+            if (res?.blocked) { setIsHold(true); return true; }
+            setIsHold(false); return false;
+        } catch { return false; }
+    }, []);
 
     useEffect(() => {
         let mounted = true;
@@ -39,6 +50,10 @@ export const WardenAuthProvider = ({ children }) => {
                 }
 
                 if (mounted) setUser(session.user);
+
+                // Global hold check — blocked admin's staff instantly held (no badge)
+                const holdBlocked = await checkHold();
+                if (holdBlocked) { if (mounted) setLoading(false); return; }
 
                 // 2. Fetch Warden Specific Data from staff_records using RPC
                 if (isWardenRoute) {
@@ -213,6 +228,37 @@ export const WardenAuthProvider = ({ children }) => {
         };
     }, [wardenData?.id, isWardenRoute, navigate]);
 
+    // GLOBAL HOLD REALTIME (admin/hostels blocked) — invalidate local snapshot + force Redis
+    useEffect(() => {
+        if (!user) return;
+        const ch = supabase
+            .channel(`realtime:warden_hold_${user.id}`)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'admins' }, async () => {
+                const { invalidateBlockCache } = await import('@/services/blockService');
+                await invalidateBlockCache();
+                await checkHold({ force: true });
+            })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'hostels' }, async () => {
+                const { invalidateBlockCache } = await import('@/services/blockService');
+                await invalidateBlockCache();
+                await checkHold({ force: true });
+            })
+            .subscribe();
+        return () => supabase.removeChannel(ch);
+    }, [user, checkHold]);
+
+    useEffect(() => {
+        if (!isWardenRoute) return;
+        const onVisible = () => { if (document.visibilityState === 'visible') checkHold({ force: true }); };
+        const onFocus = () => checkHold({ force: true });
+        window.addEventListener('visibilitychange', onVisible);
+        window.addEventListener('focus', onFocus);
+        return () => {
+            window.removeEventListener('visibilitychange', onVisible);
+            window.removeEventListener('focus', onFocus);
+        };
+    }, [isWardenRoute, checkHold]);
+
     const logout = async () => {
         try {
             try {
@@ -245,6 +291,11 @@ export const WardenAuthProvider = ({ children }) => {
                 <Loader2 size={32} className="animate-spin text-orange-600" />
             </div>
         );
+    }
+
+    // GLOBAL HOLD GATE — must precede plan gate (humanized high-load modal, no badge)
+    if (isHold && isWardenRoute) {
+        return <GlobalHoldModal isOpen={true} />;
     }
 
     // PLAN / ACCESS GATE: blocked with an in-app upgrade-required screen.

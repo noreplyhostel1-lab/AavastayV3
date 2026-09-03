@@ -53,6 +53,7 @@ const {
     RATE_LIMIT_PER_MIN = 120,
     CACHE_SAFETY_TTL_HOURS = 0,   // 0 = use default 5-min safety TTL
     CACHE_TTL_SECONDS = 300,      // per-hostel subscription TTL (seconds)
+    BLOCK_TTL_SECONDS = 300,      // block status TTL 5 min (secure, fast)
 } = process.env;
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
@@ -72,7 +73,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
 
 const jwks = createRemoteJWKSet(new URL(`${SUPABASE_URL}/auth/v1/.well-known/jwks.json`));
 
-// --- Key helpers (per-hostel + per-admin badge) ------------------------------
+// --- Key helpers (per-hostel + per-admin badge + block) ------------------------------
 const keySubscription = (hostelId) => `subscription:hostel:${hostelId}`;
 const keyPlanMembers = (planCode) => `subs:hostel:plan:${planCode}`;
 const keyRateLimit = (uid) => `rl:sub:${uid}`;
@@ -80,6 +81,10 @@ const keyBadgeAdmin = (adminId) => `badge:admin:${adminId}`;
 const keyBadgeStaff = (staffId) => `badge:staff:${staffId}`;
 const keyBadgeRateLimit = (uid) => `rl:badge:${uid}`;
 const BADGE_TTL_SECONDS = Math.max(30, Math.min(Number(process.env.BADGE_TTL_SECONDS) || 45, 300));
+const keyBlockAdmin = (adminId) => `block:admin:${adminId}`;
+const keyBlockHostel = (hostelId) => `block:hostel:${hostelId}`;
+const keyBlockRateLimit = (uid) => `rl:block:${uid}`;
+const BLOCK_TTL = Math.max(60, Math.min(Number(BLOCK_TTL_SECONDS) || 300, 3600));
 
 // --- Middleware --------------------------------------------------------------
 const app = express();
@@ -132,10 +137,11 @@ const safeEqual = (a, b) => {
     return crypto.timingSafeEqual(ba, bb);
 };
 
-// In-flight dedup per hostel/badge: concurrent misses share one RPC.
+// In-flight dedup per hostel/badge/block: concurrent misses share one RPC.
 const inflightHostel = new Map();
 const inflightBadgeAdmin = new Map();
 const inflightBadgeStaff = new Map();
+const inflightBlock = new Map();
 
 const enforceBadgeRateLimit = async (uid) => {
     const count = await redis.incr(keyBadgeRateLimit(uid));
@@ -163,6 +169,46 @@ const getBadgeCounts = async (uid, isStaff = false) => {
     })();
     inflightMap.set(uid, promise);
     try { return await promise; } finally { inflightMap.delete(uid); }
+};
+
+const enforceBlockRateLimit = async (uid) => {
+    const count = await redis.incr(keyBlockRateLimit(uid));
+    if (count === 1) await redis.expire(keyBlockRateLimit(uid), 60);
+    if (count > Number(RATE_LIMIT_PER_MIN)) throw Object.assign(new Error('Too many block checks. Please try again in a minute.'), { status: 429 });
+};
+
+const getBlockStatus = async (uid, opts = {}) => {
+    const cacheKey = `block:user:${uid}`;
+    const skipCache = opts.refresh === true;
+    if (!skipCache) {
+        const cached = await redis.get(cacheKey);
+        if (cached) {
+            const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
+            if (parsed && typeof parsed === 'object' && 'blocked' in parsed) {
+                // Reason is NOT stored in Redis per spec — fetch it on blocked admin
+                if (parsed.blocked && parsed.type === 'admin') {
+                    try {
+                        const { data: reasonRow } = await supabase.from('admins').select('blocked_reason').eq('id', uid).maybeSingle();
+                        if (reasonRow?.blocked_reason) parsed.reason = reasonRow.blocked_reason;
+                    } catch {}
+                }
+                return { data: parsed, fromCache: true };
+            }
+        }
+    }
+    if (inflightBlock.has(uid)) return inflightBlock.get(uid);
+    const promise = (async () => {
+        await enforceBlockRateLimit(uid);
+        const { data, error } = await supabase.rpc('rpc_server_check_block_status', { p_user_id: uid });
+        if (error) throw new Error(error.message);
+        // Strip reason before caching per spec (do not keep blocked reason in redis)
+        const toCache = { blocked: !!data?.blocked, type: data?.type || null };
+        await redis.set(cacheKey, toCache, { ex: BLOCK_TTL });
+        // Return full data (with reason) for immediate response
+        return { data, fromCache: false };
+    })();
+    inflightBlock.set(uid, promise);
+    try { return await promise; } finally { inflightBlock.delete(uid); }
 };
 
 // Fetch one hostel's subscription: Redis first, DB on miss, track plan members.
@@ -353,6 +399,38 @@ app.get('/api/v1/badges/me', requireAuth, async (req, res) => {
     }
 });
 
+// --- Block API (per-user, 5 min TTL, secure, multitenant proof) ---
+app.get('/api/v1/block/me', requireAuth, async (req, res) => {
+    const uid = req.uid;
+    const refresh = req.query.refresh === '1';
+    try {
+        const { data, fromCache } = await getBlockStatus(uid, { refresh });
+        res.set('X-Cache', fromCache ? 'HIT' : 'MISS');
+        res.set('X-Admin-Id', uid);
+        res.set('Cache-Control', 'private, no-store');
+        res.json({ ok: true, blocked: !!data?.blocked, type: data?.type || null, reason: data?.reason || null });
+    } catch (err) {
+        if (err.status === 429) return res.status(429).json({ error: err.message });
+        res.status(502).json({ error: `Upstream failure: ${err.message}` });
+    }
+});
+
+app.post('/api/v1/block/cache/invalidate', (req, res) => {
+    if (!CACHE_INVALIDATE_SECRET || !safeEqual(req.headers['x-invalidate-secret'], CACHE_INVALIDATE_SECRET)) {
+        return res.status(401).json({ error: 'Invalid webhook secret.' });
+    }
+    const { admin_id: adminId, hostel_id: hostelId, user_id: userId } = req.body || {};
+    const keys = [];
+    if (adminId) keys.push(keyBlockAdmin(adminId));
+    if (hostelId) keys.push(keyBlockHostel(hostelId));
+    if (userId) keys.push(`block:user:${userId}`);
+    if (!keys.length) return res.status(400).json({ error: 'admin_id or hostel_id or user_id required.' });
+    redis.del(...keys).then((n) => {
+        console.log(`[INV][BLOCK] admin=${adminId} hostel=${hostelId} user=${userId} deleted=${n}`);
+        res.json({ ok: true, deleted: n });
+    }).catch((err) => res.status(502).json({ error: err.message }));
+});
+
 // --- Invalidation ------------------------------------------------------------
 // DB is the source of truth: any change to a hostel's subscription or a
 // plan's pricing/limits flushes the affected Redis keys instantly. Only
@@ -387,6 +465,55 @@ const flushBadgeAdmin = (adminId) => {
 const flushBadgeStaff = (staffId) => {
     if (!staffId) return;
     redis.del(keyBadgeStaff(staffId)).then((n) => console.log(`[RT][BADGE] staff ${staffId} flushed ${n}`)).catch((e) => console.error(e.message));
+};
+const keyBlockUser = (uid) => `block:user:${uid}`;
+const flushBlockAdmin = async (adminId) => {
+    if (!adminId) return;
+    try {
+        await redis.del(keyBlockAdmin(adminId), keyBlockUser(adminId));
+        const { data: hostels } = await supabase.from('hostels').select('id').eq('admin_id', adminId);
+        const hostelIds = (hostels || []).map((h) => h.id);
+        if (hostelIds.length) {
+            const hostelKeys = hostelIds.map(keyBlockHostel);
+            await redis.del(...hostelKeys);
+            const { data: assigns } = await supabase.from('staff_assignments').select('staff_id, staff_records!inner(user_id)').in('hostel_id', hostelIds);
+            const userIds = new Set();
+            (assigns || []).forEach((a) => { const uid = a.staff_records?.user_id || a.staff_id; if (uid) userIds.add(uid); });
+            const { data: stays } = await supabase.from('tenant_stays').select('tenant_id').in('hostel_id', hostelIds).eq('status', 'Active');
+            (stays || []).forEach((s) => userIds.add(s.tenant_id));
+            const keys = Array.from(userIds).map((uid) => keyBlockUser(uid));
+            for (let i = 0; i < keys.length; i += 100) {
+                const batch = keys.slice(i, i + 100);
+                if (batch.length) await redis.del(...batch);
+            }
+            console.log(`[RT][BLOCK] admin ${adminId} flushed hostels=${hostelIds.length} users=${keys.length}`);
+        } else {
+            console.log(`[RT][BLOCK] admin ${adminId} flushed`);
+        }
+    } catch (e) { console.error('[RT][BLOCK] flush admin failed', e.message); }
+};
+const flushBlockHostel = async (hostelId) => {
+    if (!hostelId) return;
+    try {
+        await redis.del(keyBlockHostel(hostelId));
+        const { data: h } = await supabase.from('hostels').select('admin_id').eq('id', hostelId).maybeSingle();
+        if (h?.admin_id) await redis.del(keyBlockAdmin(h.admin_id), keyBlockUser(h.admin_id));
+        const { data: assigns } = await supabase.from('staff_assignments').select('staff_id, staff_records!inner(user_id)').eq('hostel_id', hostelId);
+        const userIds = new Set();
+        (assigns || []).forEach((a) => { const uid = a.staff_records?.user_id || a.staff_id; if (uid) userIds.add(uid); });
+        const { data: stays } = await supabase.from('tenant_stays').select('tenant_id').eq('hostel_id', hostelId).eq('status', 'Active');
+        (stays || []).forEach((s) => userIds.add(s.tenant_id));
+        const userKeys = Array.from(userIds).map((uid) => keyBlockUser(uid));
+        for (let i = 0; i < userKeys.length; i += 100) {
+            const batch = userKeys.slice(i, i + 100);
+            if (batch.length) await redis.del(...batch);
+        }
+        console.log(`[RT][BLOCK] hostel ${hostelId} flushed users=${userKeys.length}`);
+    } catch (e) { console.error('[RT][BLOCK] flush hostel failed', e.message); }
+};
+const flushBlockUser = (uid) => {
+    if (!uid) return;
+    redis.del(keyBlockUser(uid)).then((n) => console.log(`[RT][BLOCK] user ${uid} flushed ${n}`)).catch((e) => console.error(e.message));
 };
 const flushBadgesForHostel = async (hostelId) => {
     if (!hostelId) return;
@@ -462,6 +589,22 @@ const setupRealtimeInvalidation = () => {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'visitor_passes' }, (p) => flushBadgesForHostel(p.new?.hostel_id || p.old?.hostel_id))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'admin_notifications' }, (p) => flushBadgeAdmin(p.new?.admin_id || p.old?.admin_id))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_notifications' }, (p) => flushBadgeStaff(p.new?.staff_id || p.old?.staff_id))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'admins' }, (p) => {
+            const adminId = p.new?.id || p.old?.id;
+            if (p.new?.is_blocked !== p.old?.is_blocked || p.new?.blocked_reason !== p.old?.blocked_reason) {
+                flushBlockAdmin(adminId);
+            }
+            flushBadgeAdmin(adminId);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'hostels' }, (p) => {
+            const hostelId = p.new?.id || p.old?.id;
+            const adminId = p.new?.admin_id || p.old?.admin_id;
+            if (p.new?.is_blocked !== p.old?.is_blocked) {
+                flushBlockHostel(hostelId);
+                if (adminId) flushBlockAdmin(adminId);
+            }
+            flushBadgesForHostel(hostelId);
+        })
         .subscribe((status) => {
             console.log(`[RT] realtime subscription-cache channel: ${status}`);
             if (status === 'SUBSCRIBED') {
@@ -474,10 +617,10 @@ const setupRealtimeInvalidation = () => {
             }
         });
 };
-// Startup / reconnect safety: remove every subscription + badge cache key
+// Startup / reconnect safety: remove every subscription + badge + block cache key
 const flushAllSubscriptionKeys = async () => {
     let deleted = 0;
-    for (const pattern of ['subscription:hostel:*', 'subs:hostel:plan:*', 'badge:admin:*', 'badge:staff:*']) {
+    for (const pattern of ['subscription:hostel:*', 'subs:hostel:plan:*', 'badge:admin:*', 'badge:staff:*', 'block:admin:*', 'block:hostel:*', 'block:user:*', 'block:*']) {
         let cursor = '0';
         do {
             const [next, keys] = await redis.scan(cursor, { match: pattern, count: 100 });

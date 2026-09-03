@@ -5,6 +5,7 @@ import { authService } from '@/services/authService';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { unregisterPushSubscription } from '@/hooks/usePushNotifications';
+import AdminAccountHoldModal from '@/components/adminaccounthold';
 
 const AdminAuthContext = createContext({});
 
@@ -17,9 +18,27 @@ export const AdminAuthProvider = ({ children }) => {
     const [globalLateFeeAmount, setGlobalLateFeeAmount] = useState(0);
     const [globalGracePeriodDays, setGlobalGracePeriodDays] = useState(0);
     const [loading, setLoading] = useState(true);
+    const [isHold, setIsHold] = useState(false);
+    const [holdReason, setHoldReason] = useState(null);
     const navigate = useNavigate();
     const location = useLocation();
     const loggingOutRef = useRef(false);
+
+    const checkBlock = useCallback(async ({ force = false } = {}) => {
+        try {
+            const { getMyBlockStatus } = await import('@/services/blockService');
+            const res = await getMyBlockStatus({ force });
+            if (res?.blocked) {
+                setHoldReason(res.reason || null);
+                setIsHold(true);
+                return true;
+            } else {
+                setIsHold(false);
+                setHoldReason(null);
+                return false;
+            }
+        } catch { return false; }
+    }, []);
 
     const isAdminRoute = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
 
@@ -38,6 +57,13 @@ export const AdminAuthProvider = ({ children }) => {
                 }
 
                 if (mounted) setUser(session.user);
+
+                // Global hold check — blocked admin cannot proceed even with valid JWT
+                const blocked = await checkBlock();
+                if (blocked) {
+                    if (mounted) setLoading(false);
+                    return;
+                }
 
                 // If on Admin routes, aggressively fetch the central profile & hostels list Securely
                 if (isAdminRoute) {
@@ -183,11 +209,72 @@ export const AdminAuthProvider = ({ children }) => {
         };
     }, [user, logout]);
 
+    // REAL-TIME GLOBAL HOLD GUARD — admin/hostels blocked by master (instant)
+    // Frontend snapshot is invalidated via blockService on this event as well
+    useEffect(() => {
+        if (!user) return;
+        const ch = supabase
+            .channel(`realtime:admin_hold_${user.id}`)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'admins', filter: `id=eq.${user.id}` }, async (payload) => {
+                const row = payload.new || payload.old;
+                if (row?.is_blocked) {
+                    setHoldReason(row.blocked_reason || null);
+                    setIsHold(true);
+                    const { invalidateBlockCache } = await import('@/services/blockService');
+                    await invalidateBlockCache();
+                } else if (row && !row.is_blocked) {
+                    setIsHold(false);
+                    setHoldReason(null);
+                    const { invalidateBlockCache } = await import('@/services/blockService');
+                    await invalidateBlockCache();
+                } else {
+                    const { invalidateBlockCache } = await import('@/services/blockService');
+                    await invalidateBlockCache();
+                    checkBlock({ force: true });
+                }
+            })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'hostels', filter: `admin_id=eq.${user.id}` }, async () => {
+                const { invalidateBlockCache } = await import('@/services/blockService');
+                await invalidateBlockCache();
+                await checkBlock({ force: true });
+            })
+            .subscribe();
+        return () => {
+            supabase.removeChannel(ch);
+        };
+    }, [user, checkBlock]);
+
+    // Re-validate hold on visibility/focus (secure, scalable) — bypass local snapshot, hit Redis
+    useEffect(() => {
+        if (!isAdminRoute) return;
+        const onVisible = () => { if (document.visibilityState === 'visible') checkBlock({ force: true }); };
+        const onFocus = () => checkBlock({ force: true });
+        window.addEventListener('visibilitychange', onVisible);
+        window.addEventListener('focus', onFocus);
+        return () => {
+            window.removeEventListener('visibilitychange', onVisible);
+            window.removeEventListener('focus', onFocus);
+        };
+    }, [isAdminRoute, checkBlock]);
+
     if (loading && isAdminRoute) {
         return (
             <div className="min-h-screen bg-slate-50 flex items-center justify-center">
                 <Loader2 className="w-12 h-12 text-orange-500 animate-spin" />
             </div>
+        );
+    }
+
+    if (isHold && isAdminRoute) {
+        return (
+            <AdminAuthContext.Provider value={{ 
+                user, userName, hostels: [], isOnboardingMode: false, 
+                globalLateFeeEnabled: false, globalLateFeeAmount: 0, globalGracePeriodDays: 0,
+                refreshAdminData: () => {},
+                logout 
+            }}>
+                <AdminAccountHoldModal isOpen={true} reason={holdReason} />
+            </AdminAuthContext.Provider>
         );
     }
 

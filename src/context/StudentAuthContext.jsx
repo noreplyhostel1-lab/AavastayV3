@@ -1,10 +1,11 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/services/supabase';
 import { cachedRpc } from '@/services/cachedRpc';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { unregisterPushSubscription } from '@/hooks/usePushNotifications';
 import PlanAccessBlocked from '@/components/PlanAccessBlocked';
+import GlobalHoldModal from '@/components/GlobalHoldModal';
 
 const StudentAuthContext = createContext({});
 
@@ -42,11 +43,20 @@ export const StudentAuthProvider = ({ children }) => {
     const [activeStay, setActiveStay] = useState(null);
     const [loading, setLoading] = useState(true);
     const [blockedReason, setBlockedReason] = useState(null);
+    const [isHold, setIsHold] = useState(false);
 
     const navigate = useNavigate();
     const location = useLocation();
 
     const isStudentRoute = location.pathname === '/student' || location.pathname.startsWith('/student/');
+
+    const checkHold = useCallback(async () => {
+        try {
+            const { data } = await supabase.rpc('rpc_check_block_status');
+            if (data?.blocked) { setIsHold(true); return true; }
+            setIsHold(false); return false;
+        } catch { return false; }
+    }, []);
 
     useEffect(() => {
         let mounted = true;
@@ -88,6 +98,9 @@ export const StudentAuthProvider = ({ children }) => {
                 }
 
                 if (mounted) setUser(session.user);
+
+                const holdBlocked = await checkHold();
+                if (holdBlocked) { if (mounted) setLoading(false); return; }
 
                 // 3. PARALLEL BACKGROUND FETCH (Only if on student routes)
                 if (isStudentRoute) {
@@ -220,6 +233,32 @@ export const StudentAuthProvider = ({ children }) => {
         };
     }, [isStudentRoute, navigate]);
 
+    useEffect(() => {
+        if (!user) return;
+        const ch = supabase.channel(`realtime:student_hold_${user.id}`)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'admins' }, async () => {
+                const { invalidateBlockCache } = await import('@/services/blockService');
+                await invalidateBlockCache();
+                await checkHold({ force: true });
+            })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'hostels' }, async () => {
+                const { invalidateBlockCache } = await import('@/services/blockService');
+                await invalidateBlockCache();
+                await checkHold({ force: true });
+            })
+            .subscribe();
+        return () => supabase.removeChannel(ch);
+    }, [user, checkHold]);
+
+    useEffect(() => {
+        if (!isStudentRoute) return;
+        const onVisible = () => { if (document.visibilityState === 'visible') checkHold({ force: true }); };
+        const onFocus = () => checkHold({ force: true });
+        window.addEventListener('visibilitychange', onVisible);
+        window.addEventListener('focus', onFocus);
+        return () => { window.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', onFocus); };
+    }, [isStudentRoute, checkHold]);
+
     const logout = async () => {
         await unregisterPushSubscription();
         localStorage.removeItem('tenantProfile');
@@ -237,6 +276,10 @@ export const StudentAuthProvider = ({ children }) => {
                 <Loader2 size={32} className="animate-spin text-orange-600" />
             </div>
         );
+    }
+
+    if (isHold && isStudentRoute) {
+        return <GlobalHoldModal isOpen={true} />;
     }
 
     // PLAN / ACCESS GATE: blocked with an in-app upgrade-required screen.

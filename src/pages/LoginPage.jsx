@@ -7,6 +7,8 @@ import { cachedRpc } from '@/services/cachedRpc';
 import Navbar from '../components/Navbar';
 import Seo from '../seo/Seo';
 import { getLoginPageSchema } from '../seo/schemas';
+import AdminAccountHoldModal from '@/components/adminaccounthold';
+import GlobalHoldModal from '@/components/GlobalHoldModal';
 
 export default function LoginPage({ loginType: propLoginType }) {
     const navigate = useNavigate();
@@ -18,6 +20,7 @@ export default function LoginPage({ loginType: propLoginType }) {
     const [checkingSession, setCheckingSession] = useState(true);
     const [failedAttempts, setFailedAttempts] = useState(0);
     const [lockoutUntil, setLockoutUntil] = useState(null);
+    const [holdModal, setHoldModal] = useState({ open: false, type: null, reason: null });
     const [lockoutTimeRemaining, setLockoutTimeRemaining] = useState(0);
 
     useEffect(() => {
@@ -178,6 +181,16 @@ export default function LoginPage({ loginType: propLoginType }) {
 
             if (authError) throw authError;
 
+            // Global hold check — must precede role routing
+            try {
+                const blockData = await (await import('@/services/blockService')).getMyBlockStatus({ force: true });
+                if (blockData?.blocked) {
+                    setHoldModal({ open: true, type: blockData.type || 'admin', reason: blockData.reason || null });
+                    setLoading(false);
+                    return;
+                }
+            } catch {}
+
             localStorage.removeItem('temp_password_reminder_dismissed_at');
 
             const [{ data: isRegistered, error: regError }, { data: role, error: roleError }] = await Promise.all([
@@ -242,6 +255,13 @@ export default function LoginPage({ loginType: propLoginType }) {
                 <Loader2 size={32} className="animate-spin text-orange-600" />
             </div>
         );
+    }
+
+    if (holdModal.open) {
+        if (holdModal.type === 'admin') {
+            return <AdminAccountHoldModal isOpen={true} reason={holdModal.reason} />;
+        }
+        return <GlobalHoldModal isOpen={true} />;
     }
 
     const isGhostError = error === 'The user does not exist in the database. Please register first.';

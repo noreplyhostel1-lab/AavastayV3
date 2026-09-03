@@ -1,58 +1,77 @@
-import React, { useRef } from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '@/services/supabase';
-import { PauseCircle, Loader2 } from 'lucide-react';
+import { Warning2 } from 'iconsax-react';
+import { Loader2 } from 'lucide-react';
 
 // Centralized "Account On Hold" modal shown to an ADMIN whose account has been
-// held by the master admin (the TOP of the access-control tree). The admin is
-// force-logged-out the moment the hold is applied and every login attempt is
-// gated here - no dashboard access - until the master admin releases the hold.
-export default function AdminAccountHoldModal({ isOpen }) {
-    const busyRef = useRef(false);
+// held by the master admin. Shows the block reason (only to the blocked admin).
+// Premium white theme, iconsax, responsive, Understood → signOut.
+export default function AdminAccountHoldModal({ isOpen, reason }) {
+    const [busy, setBusy] = useState(false);
 
     if (!isOpen) return null;
 
     const handleOk = async () => {
-        if (busyRef.current) return;
-        busyRef.current = true;
+        if (busy) return;
+        setBusy(true);
         try {
             await supabase.auth.signOut();
+            localStorage.clear();
+            sessionStorage.clear();
         } catch (err) {
             console.error('Failed to clear session:', err);
         } finally {
-            // Hard reload wipes all in-memory state; the login page re-checks
-            // the hold status and this modal re-appears while the hold is on.
             window.location.assign('/login');
         }
     };
 
-    return createPortal(
-        <div className="fixed inset-0 z-[110000] flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-md">
-            <div className="w-full max-w-md bg-white rounded-3xl shadow-[0_20px_50px_-12px_rgba(0,0,0,0.5)] overflow-hidden text-center border border-slate-100">
-                <div className="px-8 pt-10 pb-8">
-                    <div className="w-20 h-20 mx-auto rounded-full bg-amber-50 text-amber-500 flex items-center justify-center mb-6 ring-8 ring-amber-50/50">
-                        <PauseCircle size={36} strokeWidth={2.5} />
+    return (
+        <div className="fixed inset-0 z-[110000] min-h-screen w-screen flex items-center justify-center p-4 bg-slate-900/30 backdrop-blur-sm">
+            <div className="w-full max-w-[360px] bg-white rounded-3xl shadow-[0_20px_50px_-12px_rgba(0,0,0,0.15)] border border-slate-100 overflow-hidden transition-all">
+                <div className="p-6 text-center">
+                    {/* Brand Icon Badge */}
+                    <div className="w-13 h-13 sm:w-14 sm:h-14 mx-auto rounded-2xl bg-orange-50 text-[#ea580c] border border-orange-100/80 flex items-center justify-center mb-3.5 ring-4 ring-orange-500/10 shadow-sm">
+                        <Warning2 size={26} variant="Bulk" />
                     </div>
-                    <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+
+                    {/* Heading & Subtext */}
+                    <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
                         Account On Hold
                     </h2>
-                    <p className="mt-4 text-sm text-slate-500 leading-relaxed font-medium">
-                        Your account has been temporarily placed on hold by the system administrator. Please contact support team for assistance.
-                        
+                    <p className="mt-1.5 text-xs text-slate-500 font-medium leading-relaxed">
+                        Your administrator access has been temporarily placed on hold by system admin.
                     </p>
-                </div>
-                <div className="px-8 pb-10">
+
+                    {/* Reason Container */}
+                    {reason && (
+                        <div className="mt-3.5 bg-orange-50/50 border border-orange-100/90 rounded-2xl p-3 text-left">
+                            <span className="text-[10px] font-black text-[#ea580c] uppercase tracking-wider block">
+                                Reason
+                            </span>
+                            <p className="text-xs font-semibold text-slate-700 mt-0.5 leading-relaxed">
+                                {reason}
+                            </p>
+                        </div>
+                    )}
+
+                    {/* Support Contact Info */}
+                    <p className="mt-3.5 text-[11px] text-slate-400 font-medium leading-normal">
+                        Please contact support for assistance.<br />
+                        <span className="text-slate-700 font-semibold">support@aavastay.com</span> • <span className="text-slate-700 font-semibold">+91 9407175982</span>
+                    </p>
+
+                    {/* Action Button */}
                     <button
                         onClick={handleOk}
-                        disabled={busyRef.current}
-                        className="w-full bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 disabled:cursor-not-allowed text-white font-semibold py-4 px-4 rounded-xl transition-all active:scale-[0.98] flex items-center justify-center gap-2 shadow-lg"
+                        disabled={busy}
+                        className="w-full mt-5 bg-[#ea580c] hover:bg-[#c2410c] disabled:bg-orange-300 text-white font-bold py-3 px-4 rounded-2xl transition-all active:scale-[0.98] flex items-center justify-center gap-2 shadow-md shadow-orange-500/20 text-sm cursor-pointer disabled:cursor-not-allowed"
                     >
-                        {busyRef.current && <Loader2 size={18} className="animate-spin" />}
-                        Return to Login
+                        {busy && <Loader2 size={16} className="animate-spin" />}
+                        Understood
                     </button>
                 </div>
             </div>
-        </div>,
-        document.body
+        </div>
     );
 }

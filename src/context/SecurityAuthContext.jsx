@@ -1,9 +1,10 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '@/services/supabase';
 import { authService } from '@/services/authService';
 import { cachedRpc } from '@/services/cachedRpc';
 import PlanAccessBlocked from '@/components/PlanAccessBlocked';
+import GlobalHoldModal from '@/components/GlobalHoldModal';
 
 const SecurityAuthContext = createContext({});
 
@@ -12,11 +13,21 @@ export const SecurityAuthProvider = ({ children }) => {
     const [securityData, setSecurityData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [blockedReason, setBlockedReason] = useState(null);
+    const [isHold, setIsHold] = useState(false);
 
     const navigate = useNavigate();
     const location = useLocation();
 
     const isSecurityRoute = location.pathname === '/security' || location.pathname.startsWith('/security/');
+
+    const checkHold = useCallback(async ({ force = false } = {}) => {
+        try {
+            const { getMyBlockStatus } = await import('@/services/blockService');
+            const res = await getMyBlockStatus({ force });
+            if (res?.blocked) { setIsHold(true); return true; }
+            setIsHold(false); return false;
+        } catch { return false; }
+    }, []);
 
     useEffect(() => {
         let mounted = true;
@@ -38,6 +49,9 @@ export const SecurityAuthProvider = ({ children }) => {
                 }
 
                 if (mounted) setUser(session.user);
+
+                const holdBlocked = await checkHold();
+                if (holdBlocked) { if (mounted) setLoading(false); return; }
 
                 // 2. Fetch Security Staff Specific Data from staff_records using RPC
                 if (isSecurityRoute) {
@@ -191,10 +205,43 @@ export const SecurityAuthProvider = ({ children }) => {
         };
     }, [isSecurityRoute, navigate]);
 
+    useEffect(() => {
+        if (!user) return;
+        const ch = supabase.channel(`realtime:security_hold_${user.id}`)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'admins' }, async () => {
+                const { invalidateBlockCache } = await import('@/services/blockService');
+                await invalidateBlockCache();
+                await checkHold({ force: true });
+            })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'hostels' }, async () => {
+                const { invalidateBlockCache } = await import('@/services/blockService');
+                await invalidateBlockCache();
+                await checkHold({ force: true });
+            })
+            .subscribe();
+        return () => supabase.removeChannel(ch);
+    }, [user, checkHold]);
+
+    useEffect(() => {
+        if (!isSecurityRoute) return;
+        const onVisible = () => { if (document.visibilityState === 'visible') checkHold({ force: true }); };
+        const onFocus = () => checkHold({ force: true });
+        window.addEventListener('visibilitychange', onVisible);
+        window.addEventListener('focus', onFocus);
+        return () => {
+            window.removeEventListener('visibilitychange', onVisible);
+            window.removeEventListener('focus', onFocus);
+        };
+    }, [isSecurityRoute, checkHold]);
+
     const logout = async () => {
         await supabase.auth.signOut();
         navigate('/login', { replace: true });
     };
+
+    if (isHold && isSecurityRoute) {
+        return <GlobalHoldModal isOpen={true} />;
+    }
 
     // PLAN / ACCESS GATE: blocked with an in-app upgrade-required screen.
     if (blockedReason && isSecurityRoute) {
