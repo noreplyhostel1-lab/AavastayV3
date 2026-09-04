@@ -8,6 +8,7 @@ import Navbar from '../components/Navbar';
 import Seo from '../seo/Seo';
 import { getLoginPageSchema } from '../seo/schemas';
 import AdminAccountHoldModal from '@/components/adminaccounthold';
+import HostelHoldModal from '@/components/HostelHoldModal';
 import GlobalHoldModal from '@/components/GlobalHoldModal';
 
 export default function LoginPage({ loginType: propLoginType }) {
@@ -20,7 +21,7 @@ export default function LoginPage({ loginType: propLoginType }) {
     const [checkingSession, setCheckingSession] = useState(true);
     const [failedAttempts, setFailedAttempts] = useState(0);
     const [lockoutUntil, setLockoutUntil] = useState(null);
-    const [holdModal, setHoldModal] = useState({ open: false, type: null, reason: null });
+    const [holdModal, setHoldModal] = useState({ open: false, type: null, reason: null, hostel_name: null });
     const [lockoutTimeRemaining, setLockoutTimeRemaining] = useState(0);
 
     useEffect(() => {
@@ -185,7 +186,7 @@ export default function LoginPage({ loginType: propLoginType }) {
             try {
                 const blockData = await (await import('@/services/blockService')).getMyBlockStatus({ force: true });
                 if (blockData?.blocked) {
-                    setHoldModal({ open: true, type: blockData.type || 'admin', reason: blockData.reason || null });
+                    setHoldModal({ open: true, type: blockData.type || 'admin', reason: blockData.reason || null, hostel_name: blockData.hostel_name || null });
                     setLoading(false);
                     return;
                 }
@@ -260,6 +261,9 @@ export default function LoginPage({ loginType: propLoginType }) {
     if (holdModal.open) {
         if (holdModal.type === 'admin') {
             return <AdminAccountHoldModal isOpen={true} reason={holdModal.reason} />;
+        }
+        if (holdModal.type === 'hostel') {
+            return <HostelHoldModal isOpen={true} hostelName={holdModal.hostel_name} reason={holdModal.reason} />;
         }
         return <GlobalHoldModal isOpen={true} />;
     }

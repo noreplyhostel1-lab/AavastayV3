@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { unregisterPushSubscription } from '@/hooks/usePushNotifications';
 import PlanAccessBlocked from '@/components/PlanAccessBlocked';
 import GlobalHoldModal from '@/components/GlobalHoldModal';
+import HostelHoldModal from '@/components/HostelHoldModal';
 
 const WardenAuthContext = createContext({});
 
@@ -15,6 +16,7 @@ export const WardenAuthProvider = ({ children }) => {
     const [loading, setLoading] = useState(true);
     const [blockedReason, setBlockedReason] = useState(null);
     const [isHold, setIsHold] = useState(false);
+    const [holdInfo, setHoldInfo] = useState(null);
 
     const navigate = useNavigate();
     const location = useLocation();
@@ -25,8 +27,8 @@ export const WardenAuthProvider = ({ children }) => {
         try {
             const { getMyBlockStatus } = await import('@/services/blockService');
             const res = await getMyBlockStatus({ force });
-            if (res?.blocked) { setIsHold(true); return true; }
-            setIsHold(false); return false;
+            if (res?.blocked) { setIsHold(true); setHoldInfo(res); return true; }
+            setIsHold(false); setHoldInfo(null); return false;
         } catch { return false; }
     }, []);
 
@@ -293,8 +295,11 @@ export const WardenAuthProvider = ({ children }) => {
         );
     }
 
-    // GLOBAL HOLD GATE — must precede plan gate (humanized high-load modal, no badge)
+    // GLOBAL HOLD GATE — per-hostel staff vs full admin block
     if (isHold && isWardenRoute) {
+        if (holdInfo?.type === 'hostel') {
+            return <HostelHoldModal isOpen={true} hostelName={holdInfo.hostel_name} reason={holdInfo.reason} />;
+        }
         return <GlobalHoldModal isOpen={true} />;
     }
 
@@ -308,6 +313,9 @@ export const WardenAuthProvider = ({ children }) => {
     return (
         <WardenAuthContext.Provider value={{ user, wardenData, hasCashAccess, loading, logout }}>
             {children}
+            {isHold && isWardenRoute && (
+                holdInfo?.type === 'hostel' ? <HostelHoldModal isOpen={true} hostelName={holdInfo.hostel_name} reason={holdInfo.reason} /> : <GlobalHoldModal isOpen={true} />
+            )}
         </WardenAuthContext.Provider>
     );
 };

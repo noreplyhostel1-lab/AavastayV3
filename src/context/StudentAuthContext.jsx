@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { unregisterPushSubscription } from '@/hooks/usePushNotifications';
 import PlanAccessBlocked from '@/components/PlanAccessBlocked';
 import GlobalHoldModal from '@/components/GlobalHoldModal';
+import HostelHoldModal from '@/components/HostelHoldModal';
 
 const StudentAuthContext = createContext({});
 
@@ -44,17 +45,19 @@ export const StudentAuthProvider = ({ children }) => {
     const [loading, setLoading] = useState(true);
     const [blockedReason, setBlockedReason] = useState(null);
     const [isHold, setIsHold] = useState(false);
+    const [holdInfo, setHoldInfo] = useState(null);
 
     const navigate = useNavigate();
     const location = useLocation();
 
     const isStudentRoute = location.pathname === '/student' || location.pathname.startsWith('/student/');
 
-    const checkHold = useCallback(async () => {
+    const checkHold = useCallback(async ({ force = false } = {}) => {
         try {
-            const { data } = await supabase.rpc('rpc_check_block_status');
-            if (data?.blocked) { setIsHold(true); return true; }
-            setIsHold(false); return false;
+            const { getMyBlockStatus } = await import('@/services/blockService');
+            const res = await getMyBlockStatus({ force });
+            if (res?.blocked) { setIsHold(true); setHoldInfo(res); return true; }
+            setIsHold(false); setHoldInfo(null); return false;
         } catch { return false; }
     }, []);
 
@@ -279,6 +282,9 @@ export const StudentAuthProvider = ({ children }) => {
     }
 
     if (isHold && isStudentRoute) {
+        if (holdInfo?.type === 'hostel') {
+            return <HostelHoldModal isOpen={true} hostelName={holdInfo.hostel_name} reason={holdInfo.reason} />;
+        }
         return <GlobalHoldModal isOpen={true} />;
     }
 
@@ -292,6 +298,9 @@ export const StudentAuthProvider = ({ children }) => {
     return (
         <StudentAuthContext.Provider value={{ user, tenantData, activeStay, isAssigned, loading, logout }}>
             {children}
+            {isHold && isStudentRoute && (
+                holdInfo?.type === 'hostel' ? <HostelHoldModal isOpen={true} hostelName={holdInfo.hostel_name} reason={holdInfo.reason} /> : <GlobalHoldModal isOpen={true} />
+            )}
         </StudentAuthContext.Provider>
     );
 };

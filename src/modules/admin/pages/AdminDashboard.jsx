@@ -23,6 +23,7 @@ import FloorManagementTab from '../components/FloorManagementTab';
 import RoomManagementTab from '../components/RoomManagementTab';
 import RentManagementTab from '../components/RentManagementTab';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
+import BlockedHostelBanner from '../components/BlockedHostelBanner';
 import AdminActionFab from '../components/AdminActionFab';
 import Toast from '../components/Toast';
 
@@ -447,6 +448,7 @@ export default function AdminDashboard() {
                 <AdminNavbar userName={userName} userRole="admin" onToggleSidebar={() => setIsMobileSidebarOpen(true)} />
 
                 <main className="flex-1 p-4 sm:p-6 lg:p-8 w-full max-w-[1400px] mx-auto overflow-x-hidden space-y-6 animate-in fade-in duration-500">
+                    <BlockedHostelBanner />
                      
                     {/* ================= ATTENTION NEEDED ================= */}
                     {!metricsLoading && dashboardData?.follow_ups?.length > 0 && (

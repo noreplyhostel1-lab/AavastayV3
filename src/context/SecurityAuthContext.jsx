@@ -5,6 +5,7 @@ import { authService } from '@/services/authService';
 import { cachedRpc } from '@/services/cachedRpc';
 import PlanAccessBlocked from '@/components/PlanAccessBlocked';
 import GlobalHoldModal from '@/components/GlobalHoldModal';
+import HostelHoldModal from '@/components/HostelHoldModal';
 
 const SecurityAuthContext = createContext({});
 
@@ -14,6 +15,7 @@ export const SecurityAuthProvider = ({ children }) => {
     const [loading, setLoading] = useState(true);
     const [blockedReason, setBlockedReason] = useState(null);
     const [isHold, setIsHold] = useState(false);
+    const [holdInfo, setHoldInfo] = useState(null);
 
     const navigate = useNavigate();
     const location = useLocation();
@@ -24,8 +26,8 @@ export const SecurityAuthProvider = ({ children }) => {
         try {
             const { getMyBlockStatus } = await import('@/services/blockService');
             const res = await getMyBlockStatus({ force });
-            if (res?.blocked) { setIsHold(true); return true; }
-            setIsHold(false); return false;
+            if (res?.blocked) { setIsHold(true); setHoldInfo(res); return true; }
+            setIsHold(false); setHoldInfo(null); return false;
         } catch { return false; }
     }, []);
 
@@ -240,6 +242,9 @@ export const SecurityAuthProvider = ({ children }) => {
     };
 
     if (isHold && isSecurityRoute) {
+        if (holdInfo?.type === 'hostel') {
+            return <HostelHoldModal isOpen={true} hostelName={holdInfo.hostel_name} reason={holdInfo.reason} />;
+        }
         return <GlobalHoldModal isOpen={true} />;
     }
 
@@ -253,6 +258,9 @@ export const SecurityAuthProvider = ({ children }) => {
     return (
         <SecurityAuthContext.Provider value={{ user, securityData, loading, logout }}>
             {children}
+            {isHold && isSecurityRoute && (
+                holdInfo?.type === 'hostel' ? <HostelHoldModal isOpen={true} hostelName={holdInfo.hostel_name} reason={holdInfo.reason} /> : <GlobalHoldModal isOpen={true} />
+            )}
         </SecurityAuthContext.Provider>
     );
 };

@@ -185,11 +185,17 @@ const getBlockStatus = async (uid, opts = {}) => {
         if (cached) {
             const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
             if (parsed && typeof parsed === 'object' && 'blocked' in parsed) {
-                // Reason is NOT stored in Redis per spec — fetch it on blocked admin
-                if (parsed.blocked && parsed.type === 'admin') {
+                // Reason is NOT stored in Redis per spec — fetch it on blocked
+                if (parsed.blocked) {
                     try {
-                        const { data: reasonRow } = await supabase.from('admins').select('blocked_reason').eq('id', uid).maybeSingle();
-                        if (reasonRow?.blocked_reason) parsed.reason = reasonRow.blocked_reason;
+                        if (parsed.type === 'admin') {
+                            const { data: reasonRow } = await supabase.from('admins').select('blocked_reason').eq('id', uid).maybeSingle();
+                            if (reasonRow?.blocked_reason) parsed.reason = reasonRow.blocked_reason;
+                        } else if (parsed.type === 'hostel' && parsed.hostel_id) {
+                            const { data: hRow } = await supabase.from('hostels').select('blocked_reason, block_scope').eq('id', parsed.hostel_id).maybeSingle();
+                            if (hRow?.blocked_reason) parsed.reason = hRow.blocked_reason;
+                            if (hRow?.block_scope) parsed.scope = hRow.block_scope;
+                        }
                     } catch {}
                 }
                 return { data: parsed, fromCache: true };
@@ -201,10 +207,9 @@ const getBlockStatus = async (uid, opts = {}) => {
         await enforceBlockRateLimit(uid);
         const { data, error } = await supabase.rpc('rpc_server_check_block_status', { p_user_id: uid });
         if (error) throw new Error(error.message);
-        // Strip reason before caching per spec (do not keep blocked reason in redis)
-        const toCache = { blocked: !!data?.blocked, type: data?.type || null };
+        // Strip reason before caching per spec (do not keep blocked reason in redis) — keep hostel/scope for fast hold modal
+        const toCache = { blocked: !!data?.blocked, type: data?.type || null, scope: data?.scope || null, hostel_id: data?.hostel_id || null, hostel_name: data?.hostel_name || null };
         await redis.set(cacheKey, toCache, { ex: BLOCK_TTL });
-        // Return full data (with reason) for immediate response
         return { data, fromCache: false };
     })();
     inflightBlock.set(uid, promise);
@@ -399,7 +404,7 @@ app.get('/api/v1/badges/me', requireAuth, async (req, res) => {
     }
 });
 
-// --- Block API (per-user, 5 min TTL, secure, multitenant proof) ---
+// --- Block API (per-user, 5 min TTL, secure, multitenant proof, supports per-hostel staff/student/full) ---
 app.get('/api/v1/block/me', requireAuth, async (req, res) => {
     const uid = req.uid;
     const refresh = req.query.refresh === '1';
@@ -408,7 +413,7 @@ app.get('/api/v1/block/me', requireAuth, async (req, res) => {
         res.set('X-Cache', fromCache ? 'HIT' : 'MISS');
         res.set('X-Admin-Id', uid);
         res.set('Cache-Control', 'private, no-store');
-        res.json({ ok: true, blocked: !!data?.blocked, type: data?.type || null, reason: data?.reason || null });
+        res.json({ ok: true, blocked: !!data?.blocked, type: data?.type || null, scope: data?.scope || null, hostel_id: data?.hostel_id || null, hostel_name: data?.hostel_name || null, reason: data?.reason || null });
     } catch (err) {
         if (err.status === 429) return res.status(429).json({ error: err.message });
         res.status(502).json({ error: `Upstream failure: ${err.message}` });
@@ -599,7 +604,7 @@ const setupRealtimeInvalidation = () => {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'hostels' }, (p) => {
             const hostelId = p.new?.id || p.old?.id;
             const adminId = p.new?.admin_id || p.old?.admin_id;
-            if (p.new?.is_blocked !== p.old?.is_blocked) {
+            if (p.new?.is_blocked !== p.old?.is_blocked || p.new?.block_scope !== p.old?.block_scope || p.new?.blocked_reason !== p.old?.blocked_reason) {
                 flushBlockHostel(hostelId);
                 if (adminId) flushBlockAdmin(adminId);
             }

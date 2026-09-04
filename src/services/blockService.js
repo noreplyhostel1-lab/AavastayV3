@@ -59,8 +59,7 @@ export const fetchBlockViaApi = async (refresh = false) => {
     }
     const data = await res.json();
     if (!data?.ok) throw new Error(data?.error || 'Invalid block response');
-    // data is {ok, blocked, type, reason}
-    return { blocked: !!data.blocked, reason: data.reason || null, type: data.type || null, fromCache: res.headers.get('x-cache') === 'HIT' };
+    return { blocked: !!data.blocked, reason: data.reason || null, type: data.type || null, scope: data.scope || null, hostel_id: data.hostel_id || null, hostel_name: data.hostel_name || null, fromCache: res.headers.get('x-cache') === 'HIT' };
 };
 
 export const getMyBlockStatus = async ({ force = false } = {}) => {
@@ -79,7 +78,7 @@ export const getMyBlockStatus = async ({ force = false } = {}) => {
         try {
             const apiData = await fetchBlockViaApi(force || forceRefresh);
             forceRefresh = false;
-            const result = { blocked: apiData.blocked, reason: apiData.reason || null, type: apiData.type || null };
+            const result = { blocked: apiData.blocked, reason: apiData.reason || null, type: apiData.type || null, scope: apiData.scope || null, hostel_id: apiData.hostel_id || null, hostel_name: apiData.hostel_name || null };
             writeSnapshot(userId, result);
             return result;
         } catch (e) {
@@ -88,7 +87,7 @@ export const getMyBlockStatus = async ({ force = false } = {}) => {
         // Fallback direct RPC
         const { data, error } = await supabase.rpc('rpc_check_block_status');
         if (error) throw error;
-        const result = { blocked: !!data?.blocked, reason: data?.reason || null, type: data?.type || null };
+        const result = { blocked: !!data?.blocked, reason: data?.reason || null, type: data?.type || null, scope: data?.scope || null, hostel_id: data?.hostel_id || null, hostel_name: data?.hostel_name || null };
         writeSnapshot(userId, result);
         forceRefresh = false;
         return result;

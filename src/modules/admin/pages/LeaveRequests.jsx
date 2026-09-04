@@ -105,7 +105,7 @@ export default function LeaveRequests() {
                                         allowAll={true}
                                         allowAllLabel="All Hostels"
                                         label="Filter by Hostel"
-                                        excludeFree={false}
+                                        excludeFree={true}
                                     />
                                 </div>
                                 {/* Filters Block for History */}
