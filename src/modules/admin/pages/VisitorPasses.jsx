@@ -16,6 +16,7 @@ import VisitorPassCard, { VisitorPassStatusBadge } from '../../../components/Vis
 import Pagination from '../../../components/Pagination';
 import { useAdminNotifications } from '../hooks/useAdminNotifications';
 import VisitorPassTraceTimeline from '../visitorPasses/components/VisitorPassTraceTimeline';
+import { useSubscription } from '../../../context/SubscriptionContext';
 
 export default function AdminVisitorPasses() {
     const { userName, logout } = useAdminAuth();
@@ -47,6 +48,9 @@ export default function AdminVisitorPasses() {
         filteredCount
     } = useVisitorPasses();
 
+    const { isHostelManaged } = useSubscription();
+    const managedHostels = contextHostels?.filter(h => isHostelManaged(h.id)) || [];
+
     return (
         <div className="min-h-screen bg-slate-50 flex">
             <AdminSidebar
@@ -60,7 +64,7 @@ export default function AdminVisitorPasses() {
                     userName={userName || 'Admin'}
                     userRole="admin"
                     onToggleSidebar={() => setIsMobileSidebarOpen(true)}
-                    hostels={contextHostels}
+                    hostels={managedHostels}
                     selectedHostelId={selectedHostelId}
                     setSelectedHostelId={setSelectedHostelId}
                 />

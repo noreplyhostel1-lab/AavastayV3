@@ -116,14 +116,16 @@ export const leaveService = {
         page = 1,
         pageSize = 8,
         statusFilter = 'All',
-        searchQuery = ''
+        searchQuery = '',
+        hostelId = 'all'
     }) => {
         const { data, error } = await supabase.rpc('rpc_admin_get_leave_requests_page', {
             p_view_mode: viewMode,
             p_limit: pageSize,
             p_offset: (page - 1) * pageSize,
             p_status_filter: statusFilter || 'All',
-            p_search: searchQuery || null
+            p_search: searchQuery || null,
+            p_hostel_id: hostelId === 'all' ? null : hostelId
         });
 
         if (error) throw error;
@@ -137,8 +139,10 @@ export const leaveService = {
      * Lightweight live-tab badge counts (RLS-scoped to own hostels).
      * @returns {{ active: number, history: number }}
      */
-    fetchAdminLeaveCounts: async () => {
-        const { data, error } = await supabase.rpc('rpc_admin_get_leave_counts');
+    fetchAdminLeaveCounts: async (hostelId = 'all') => {
+        const { data, error } = await supabase.rpc('rpc_admin_get_leave_counts', {
+            p_hostel_id: hostelId === 'all' ? null : hostelId
+        });
         if (error) throw error;
         if (data && !data.success) throw new Error(data.error || 'Failed to fetch leave counts.');
         return { active: data?.active || 0, history: data?.history || 0 };

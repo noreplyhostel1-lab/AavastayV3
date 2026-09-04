@@ -13,6 +13,7 @@ import FloatingQRButton from '../../../components/FloatingQRButton';
 import LeaveTraceModal from '../components/LeaveTraceModal';
 import LeaveReviewModal from '../../../components/LeaveReviewModal';
 import Pagination from '../../../components/Pagination';
+import HostelSelect from '../components/HostelSelect';
 
 export default function LeaveRequests() {
     const { user, userName, hostels, logout } = useAdminAuth();
@@ -25,6 +26,7 @@ export default function LeaveRequests() {
         activeTab, setActiveTab,
         searchQuery, setSearchQuery,
         statusFilter, setStatusFilter,
+        selectedHostel, setSelectedHostel,
         currentPage, setCurrentPage,
         itemsPerPage, totalFilteredItems, totalPages,
         paginatedLeaves,
@@ -96,6 +98,16 @@ export default function LeaveRequests() {
                             </div>
                         ) : (
                             <div className="space-y-6">
+                                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                                    <HostelSelect
+                                        value={selectedHostel}
+                                        onChange={setSelectedHostel}
+                                        allowAll={true}
+                                        allowAllLabel="All Hostels"
+                                        label="Filter by Hostel"
+                                        excludeFree={false}
+                                    />
+                                </div>
                                 {/* Filters Block for History */}
                                 <AnimatePresence mode="popLayout">
                                     {activeTab === 'history' && (

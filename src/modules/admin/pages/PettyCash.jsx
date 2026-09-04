@@ -8,6 +8,8 @@ import ConfirmationModal from '../../../components/ConfirmationModal';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { usePettyCash } from '../hooks/usePettyCash';
 import CategoryBreakdownChart from '../components/CategoryBreakdownChart';
+import HostelSelect from '../components/HostelSelect';
+import { useSubscription } from '../../../context/SubscriptionContext';
 import { 
   formatINR, 
   monthValueFromDate, 
@@ -29,6 +31,7 @@ import {
 
 export default function PettyCash() {
   const { userName, logout, hostels: contextHostels = [] } = useAdminAuth();
+  const { isHostelManaged } = useSubscription();
   
   // Layout states for Sidebar
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -72,6 +75,7 @@ export default function PettyCash() {
     handleAllocationHistoryScroll, handleReplenishmentScroll,
     refreshAll, reopeningExpenseId
   } = usePettyCash(contextHostels);
+  const managedHostels = hostels.filter(h=>isHostelManaged(h.id));
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex font-body transition-colors duration-300">
@@ -187,7 +191,7 @@ export default function PettyCash() {
                             className="w-full h-12 rounded-2xl bg-slate-50 dark:bg-slate-950 border-2 border-slate-200 dark:border-slate-800 px-4 pr-10 text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:border-orange-500 transition-all appearance-none"
                           >
                             <option value="">Choose Hostel...</option>
-                            {hostels.map(h => (
+                            {managedHostels.map(h => (
                               <option key={h.id} value={h.id}>{h.name}</option>
                             ))}
                           </select>

@@ -8,6 +8,7 @@ import Toast from '../components/Toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { useTenantList } from '../hooks/useTenantList';
+import { useSubscription } from '@/context/SubscriptionContext';
 
 export default function TenantList() {
     const navigate = useNavigate();
@@ -29,6 +30,9 @@ export default function TenantList() {
         totalPages,
         contextHostels
     } = useTenantList();
+
+    const { isHostelManaged } = useSubscription();
+    const managedHostels = contextHostels?.filter(h => isHostelManaged(h.id)) || [];
 
     return (
         <div className="flex h-screen bg-slate-50 font-body selection:bg-orange-100 selection:text-orange-600">
@@ -101,7 +105,7 @@ export default function TenantList() {
                                     />
                                 </div>
 
-                                {(contextHostels?.length || 0) > 1 && (
+                                {(managedHostels.length || 0) > 1 && (
                                     <select
                                         value={selectedHostelId}
                                         onChange={(e) => {
@@ -111,7 +115,7 @@ export default function TenantList() {
                                         className="w-full lg:w-[211px] bg-slate-50 border-2 border-slate-100 rounded-2xl py-3 px-4 text-slate-900 font-semibold focus:border-orange-500 focus:bg-white outline-none transition-colors appearance-none cursor-pointer"
                                     >
                                         <option value="">All Hostels</option>
-                                        {contextHostels?.map(h => (
+                                        {managedHostels.map(h => (
                                             <option key={h.id} value={h.id}>{h.name}</option>
                                         ))}
                                     </select>

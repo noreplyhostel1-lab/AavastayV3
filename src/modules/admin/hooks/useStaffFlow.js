@@ -1,8 +1,10 @@
 import { useState, useCallback, useEffect } from 'react';
 import { applyNodeChanges } from '@xyflow/react';
 import { supabase } from '@/services/supabase';
+import { useSubscription } from '@/context/SubscriptionContext';
 
 export function useStaffFlow() {
+    const { isHostelManaged } = useSubscription();
     const [viewMode, setViewMode] = useState('list'); // 'list' | 'visual'
 
     // Core Data States
@@ -14,11 +16,12 @@ export function useStaffFlow() {
     const fetchData = async () => {
         setLoading(true);
         try {
-            // Fetch Hostels for this Admin
+            // Fetch Hostels for this Admin — defensive filter to paid only
             const { data: hData, error: hError } = await supabase.rpc('rpc_get_flow_hostels');
             if (hError) throw hError;
             if (hData?.success && hData.data) {
-                setHostels(hData.data);
+                const filtered = (hData.data || []).filter((h) => isHostelManaged(h.id));
+                setHostels(filtered);
             }
 
             // Fetch Staff for this Admin
@@ -36,6 +39,7 @@ export function useStaffFlow() {
                 staffMap.forEach(staff => {
                     if (staff.assigned_properties && staff.assigned_properties.length > 0) {
                         staff.assigned_properties.forEach(prop => {
+                            if (!isHostelManaged(prop.hostel_id)) return;
                             dbAssignments.push({
                                 id: `edge-${staff.id}-${prop.hostel_id}`,
                                 source: staff.id,
@@ -105,6 +109,10 @@ export function useStaffFlow() {
     const handleConfirmAssign = async (wardenId) => {
         if (!formHostelId) {
             alert("Please select a property first!");
+            return;
+        }
+        if (!isHostelManaged(formHostelId)) {
+            alert("This property requires an active paid plan.");
             return;
         }
 

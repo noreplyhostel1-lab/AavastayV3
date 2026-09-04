@@ -1,9 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { getWifiSettings, checkWifiTableExists, deleteWifiSettings, upsertWifiSettings } from '@/services/utilitiesService';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
+import { useSubscription } from '@/context/SubscriptionContext';
 
 export function useUtilities() {
-    const { hostels } = useAdminAuth();
+    const { hostels: contextHostels } = useAdminAuth();
+    const { isHostelManaged } = useSubscription();
+    const hostels = useMemo(() => (contextHostels || []).filter((h) => isHostelManaged(h.id)), [contextHostels, isHostelManaged]);
 
     // Global loading state
     const [loading, setLoading] = useState(false);
@@ -21,11 +24,26 @@ export function useUtilities() {
 
     const MAX_WIFI_PER_HOSTEL = 20;
 
+    // Guard: clear selection if it becomes unpaid (e.g. plan expired)
+    useEffect(() => {
+        if (selectedHostel && !isHostelManaged(selectedHostel)) {
+            setSelectedHostel('');
+            setWifiConnections([]);
+            setShowPasswords({});
+        }
+    }, [selectedHostel, isHostelManaged]);
+
     // Fetch Wi-Fi settings when Hostel Changes
     useEffect(() => {
         if (!selectedHostel) {
             setWifiConnections([]);
             setShowPasswords({});
+            return;
+        }
+        if (!isHostelManaged(selectedHostel)) {
+            setWifiConnections([]);
+            setShowPasswords({});
+            showToast('This property requires an active paid plan. Upgrade to manage Wi-Fi.', 'error');
             return;
         }
 
@@ -63,7 +81,7 @@ export function useUtilities() {
         };
 
         fetchWifi();
-    }, [selectedHostel]);
+    }, [selectedHostel, isHostelManaged]);
 
     const showToast = (message, type = 'success') => {
         setToast({ show: true, message, type });
@@ -72,6 +90,10 @@ export function useUtilities() {
     const handleAddWifi = () => {
         if (!selectedHostel) {
             showToast('Please select a hostel first', 'error');
+            return;
+        }
+        if (!isHostelManaged(selectedHostel)) {
+            showToast('This property requires an active paid plan.', 'error');
             return;
         }
 
@@ -120,6 +142,10 @@ export function useUtilities() {
     const handleSaveAll = async () => {
         if (!selectedHostel) {
             showToast('Please select a hostel first', 'error');
+            return;
+        }
+        if (!isHostelManaged(selectedHostel)) {
+            showToast('This property requires an active paid plan. Upgrade required.', 'error');
             return;
         }
 

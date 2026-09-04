@@ -21,8 +21,10 @@ import {
 } from '@/services/settingsService';
 import { supabase } from '@/services/supabase';
 import { convertToWebP, validateLogoImage, validateSignatureImage, convertSignatureToWebP } from '../utils/adminSettingsUtils';
+import { useSubscription } from '@/context/SubscriptionContext';
 
 export function useAdminSettings(adminAuthContext) {
+    const { isHostelManaged } = useSubscription();
     const { 
         hostels, isOnboardingMode, 
         globalLateFeeEnabled, globalLateFeeAmount, globalGracePeriodDays,
@@ -246,13 +248,23 @@ export function useAdminSettings(adminAuthContext) {
     }, []);
 
     const handlePaymentClick = useCallback((hostelId, currentStatus) => {
+        if (!isHostelManaged(hostelId)) {
+            setToastConfig({ message: 'This property requires an active paid plan.', type: 'error' });
+            return;
+        }
         setPendingPaymentAction({ hostelId, currentStatus });
         setIsPaymentModalOpen(true);
-    }, []);
+    }, [isHostelManaged]);
 
     const executePaymentToggle = useCallback(async () => {
         if (!pendingPaymentAction) return;
         const { hostelId, currentStatus } = pendingPaymentAction;
+        if (!isHostelManaged(hostelId)) {
+            setToastConfig({ message: 'This property requires an active paid plan.', type: 'error' });
+            setIsPaymentModalOpen(false);
+            setPendingPaymentAction(null);
+            return;
+        }
 
         setSavingPayment(hostelId);
         try {
@@ -269,7 +281,7 @@ export function useAdminSettings(adminAuthContext) {
             setIsPaymentModalOpen(false);
             setPendingPaymentAction(null);
         }
-    }, [pendingPaymentAction]);
+    }, [pendingPaymentAction, isHostelManaged]);
 
     const handleWardenClick = useCallback((assignmentId, currentStatus) => {
         setPendingWardenAction({ assignmentId, currentStatus });
@@ -392,6 +404,10 @@ export function useAdminSettings(adminAuthContext) {
     const [savingAgreement, setSavingAgreement] = useState(null);
 
     const handleAgreementToggle = useCallback(async (hostelId, currentStatus) => {
+        if (!isHostelManaged(hostelId)) {
+            setToastConfig({ message: 'This property requires an active paid plan.', type: 'error' });
+            return;
+        }
         setSavingAgreement(hostelId);
         try {
             const newStatus = !currentStatus;
@@ -407,7 +423,7 @@ export function useAdminSettings(adminAuthContext) {
         } finally {
             setSavingAgreement(null);
         }
-    }, []);
+    }, [isHostelManaged]);
 
     // -----------------------------------------
     // DIGITAL SIGNATURE UPLOAD SECTION STATES & HANDLERS
@@ -420,8 +436,12 @@ export function useAdminSettings(adminAuthContext) {
     const [isDeletingSignature, setIsDeletingSignature] = useState(false);
     const [isDeleteSignatureModalOpen, setIsDeleteSignatureModalOpen] = useState(false);
 
-    // Fetch existing signature when hostel is selected
+    // Fetch existing signature when hostel is selected (paid only)
     useEffect(() => {
+        if (selectedSignatureHostel && !isHostelManaged(selectedSignatureHostel)) {
+            setSelectedSignatureHostel('');
+            return;
+        }
         setSignaturePreview(null);
         setSignatureUploadFile(null);
         setExistingSignatureUrl('');
@@ -433,7 +453,7 @@ export function useAdminSettings(adminAuthContext) {
                 setSignaturePreview(setting.signature_url);
             }
         }
-    }, [selectedSignatureHostel, paymentSettings]);
+    }, [selectedSignatureHostel, paymentSettings, isHostelManaged]);
 
     const handleSignatureFileChange = useCallback(async (e) => {
         const file = e.target.files[0];
@@ -468,6 +488,10 @@ export function useAdminSettings(adminAuthContext) {
             setToastConfig({ message: "Please select a hostel property first.", type: "warning" });
             return;
         }
+        if (!isHostelManaged(selectedSignatureHostel)) {
+            setToastConfig({ message: "This property requires an active paid plan.", type: "error" });
+            return;
+        }
         if (!signatureUploadFile) {
             setToastConfig({ message: "Please select a signature image to upload.", type: "warning" });
             return;
@@ -492,10 +516,14 @@ export function useAdminSettings(adminAuthContext) {
         } finally {
             setIsSavingSignature(false);
         }
-    }, [selectedSignatureHostel, signatureUploadFile]);
+    }, [selectedSignatureHostel, signatureUploadFile, isHostelManaged]);
 
     const handleDeleteSignature = useCallback(async () => {
         if (!selectedSignatureHostel) return;
+        if (!isHostelManaged(selectedSignatureHostel)) {
+            setToastConfig({ message: "This property requires an active paid plan.", type: "error" });
+            return;
+        }
 
         setIsDeletingSignature(true);
         try {
@@ -518,7 +546,7 @@ export function useAdminSettings(adminAuthContext) {
             setIsDeletingSignature(false);
             setIsDeleteSignatureModalOpen(false);
         }
-    }, [selectedSignatureHostel]);
+    }, [selectedSignatureHostel, isHostelManaged]);
 
     return {
         toastConfig,

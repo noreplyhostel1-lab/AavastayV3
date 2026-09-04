@@ -8,6 +8,7 @@ import PaymentReceipt from '../../../components/PaymentReceipt';
 import ConfirmationModal from '../../../components/ConfirmationModal';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { useCashPayment } from '../hooks/useCashPayment';
+import HostelSelect from '../components/HostelSelect';
 
 export default function CashPayment() {
     const { userName, logout } = useAdminAuth();
@@ -17,6 +18,7 @@ export default function CashPayment() {
         searchTerm, setSearchTerm,
         isSearching,
         studentData,
+        selectedHostel, setSelectedHostel,
         toast, setToast,
         showReceiptId, setShowReceiptId,
         isConfirmModalOpen, setIsConfirmModalOpen,
@@ -51,6 +53,11 @@ export default function CashPayment() {
                         <div>
                             <h1 className="text-3xl font-[1000] text-slate-900 tracking-tight">Cash Payment</h1>
                             <p className="text-slate-600 mt-2 font-medium">Accept and record manual cash or offline payments directly into the tenant's ledger.</p>
+                        </div>
+
+                        {/* Hostel Filter */}
+                        <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
+                            <HostelSelect value={selectedHostel} onChange={setSelectedHostel} allowAll={true} allowAllLabel="All Hostels" label="Filter by Hostel" excludeFree={false} />
                         </div>
 
                         {/* Search Section */}

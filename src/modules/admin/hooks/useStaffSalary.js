@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { staffService } from '@/services/staffService';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
+import { useSubscription } from '@/context/SubscriptionContext';
 
 // Current Month Helper
 export const currentMonthStr = () => {
@@ -41,6 +42,7 @@ const generateMonthOptions = (startDateStr) => {
 
 export function useStaffSalary() {
     const { hostels: contextHostels, user } = useAdminAuth();
+    const { isHostelManaged } = useSubscription();
 
     // UI States
     const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
@@ -54,8 +56,9 @@ export function useStaffSalary() {
     // QR Code State for Admin
     const [qrCodeUrl, setQrCodeUrl] = useState(null);
 
-    // Derived Hostels for Dropdown
-    const filterHostels = useMemo(() => [{ id: 'all', name: 'All Hostels' }, ...(contextHostels || [])], [contextHostels]);
+    // Derived Hostels for Dropdown - only paid hostels + All Hostels sentinel (global view)
+    const managedHostels = useMemo(() => (contextHostels || []).filter(h => isHostelManaged(h.id)), [contextHostels, isHostelManaged]);
+    const filterHostels = useMemo(() => [{ id: 'all', name: 'All Hostels' }, ...managedHostels], [managedHostels]);
 
     // Filters
     const [selectedHostel, setSelectedHostel] = useState('all');

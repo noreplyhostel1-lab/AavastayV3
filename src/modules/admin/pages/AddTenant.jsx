@@ -11,9 +11,12 @@ import ConfirmationModal from '@/components/ConfirmationModal';
 
 import { TENANT_ONBOARDING_STEPS } from '../constants/tenantConstants';
 import { useAddTenantForm } from '../hooks/useAddTenantForm';
-
+import HostelSelect from '../components/HostelSelect';
+import { useSubscription } from '../../../context/SubscriptionContext';
 export default function AddTenant() {
     const { userName, logout, hostels, isOnboardingMode } = useAdminAuth();
+    const { isHostelManaged } = useSubscription();
+    const managedHostels = (hostels || []).filter((h) => isHostelManaged(h.id));
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
     const [showConfirmRegistrationModal, setShowConfirmRegistrationModal] = useState(false);
 
@@ -48,7 +51,7 @@ export default function AddTenant() {
         handleNext,
         handleBack,
         handleFinalSubmit
-    } = useAddTenantForm(hostels);
+    } = useAddTenantForm(managedHostels);
 
     // UI Content Renderer
     const renderStepContent = () => {
@@ -222,24 +225,19 @@ export default function AddTenant() {
                         )}
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 mt-4">
-                            <div className="space-y-1.5">
-                                <label className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">Select Hostel *</label>
-                                <select
-                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 text-xs sm:text-sm outline-none focus:border-orange-500 focus:bg-white transition-all font-medium"
-                                    value={selectedHostelId}
-                                    onChange={(e) => {
-                                        setSelectedHostelId(e.target.value);
-                                        setSelectedFloorId('');
-                                        setSelectedRoomId('');
-                                        setCalculatedRent('');
-                                    }}
-                                >
-                                    <option value="">-- Choose Property --</option>
-                                    {hostels.map(h => (
-                                        <option key={h.id} value={h.id}>{h.name}</option>
-                                    ))}
-                                </select>
-                            </div>
+                            <HostelSelect
+                                value={selectedHostelId}
+                                onChange={(v) => {
+                                    setSelectedHostelId(v);
+                                    setSelectedFloorId('');
+                                    setSelectedRoomId('');
+                                    setCalculatedRent('');
+                                }}
+                                allowAll={false}
+                                label="Select Hostel *"
+                                placeholder="-- Choose Property --"
+                                excludeFree={true}
+                            />
 
                             <div className="space-y-1.5 relative">
                                 <label className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">Select Floor *</label>

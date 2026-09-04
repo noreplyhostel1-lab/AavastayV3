@@ -6,9 +6,13 @@ import AdminNavbar from '../components/AdminNavbar';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { useMessMenu } from '../hooks/useMessMenu';
 import { DAYS, MEALS } from '../utils/messConstants.jsx';
+import HostelSelect from '../components/HostelSelect';
+import { useSubscription } from '../../../context/SubscriptionContext';
 
 export default function MessMenu() {
     const { userName, logout, hostels } = useAdminAuth();
+    const { isHostelManaged } = useSubscription();
+    const managedHostels = (hostels ?? []).filter((h) => isHostelManaged(h.id));
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
     const {
@@ -77,8 +81,8 @@ export default function MessMenu() {
                             <h3 className="text-sm font-bold text-slate-700 uppercase tracking-widest">Select Properties</h3>
                         </div>
                         <div className="flex gap-2 overflow-x-auto pb-2 custom-scrollbar hide-scrollbar">
-                            {hostels && hostels.length > 0 ? (
-                                hostels.map(hostel => {
+                            {managedHostels.length > 0 ? (
+                                managedHostels.map(hostel => {
                                     const isSelected = selectedHostels.includes(hostel.id);
                                     return (
                                         <button

@@ -13,11 +13,13 @@ import { useAdminAuth } from '../../../context/AdminAuthContext';
 import ConfirmationModal from '../../../components/ConfirmationModal';
 import { useStaffFlow } from '../hooks/useStaffFlow';
 import { WardenNode, HostelNode } from '../utils/staffFlowComponents';
+import { useSubscription } from '../../../context/SubscriptionContext';
 
 const nodeTypes = { warden: WardenNode, hostel: HostelNode };
 
 export default function VisualStaffAssignment() {
     const { userName, logout, hostels: contextHostels } = useAdminAuth();
+    const { isHostelManaged } = useSubscription();
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
     const [selectedHostelId, setSelectedHostelId] = useState('');
 
@@ -131,7 +133,7 @@ export default function VisualStaffAssignment() {
                                             onChange={e => setFormHostelId(e.target.value)}
                                         >
                                             <option value="" disabled>-- Select Property --</option>
-                                            {hostels.filter(h => !assignedHostels.map(a => a.target).includes(h.id)).map(h => (
+                                            {hostels.filter(h=> !assignedHostels.map(a => a.target).includes(h.id) && isHostelManaged(h.id)).map(h => (
                                                 <option key={h.id} value={h.id}>{h.name}</option>
                                             ))}
                                         </select>

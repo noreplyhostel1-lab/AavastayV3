@@ -10,15 +10,16 @@ export function useCashPayment() {
     const [showReceiptId, setShowReceiptId] = useState(null);
     const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
+    const [selectedHostel, setSelectedHostel] = useState('all');
 
     const refreshData = useCallback(async (term) => {
         try {
-            const data = await searchTenantForPayment(term.trim().toUpperCase());
+            const data = await searchTenantForPayment(term.trim().toUpperCase(), selectedHostel);
             if (data) setStudentData(data);
         } catch (e) {
             console.error("Realtime refresh error:", e);
         }
-    }, []);
+    }, [selectedHostel]);
 
     useEffect(() => {
         let paymentsSub = null;
@@ -43,8 +44,8 @@ export function useCashPayment() {
         setIsSearching(true);
         setStudentData(null);
         try {
-            const data = await searchTenantForPayment(searchTerm.trim().toUpperCase());
-            if (!data) setToast({ message: 'No active tenant found with this ID.', type: 'error' });
+            const data = await searchTenantForPayment(searchTerm.trim().toUpperCase(), selectedHostel);
+            if (!data) setToast({ message: 'No active tenant found with this ID for selected hostel.', type: 'error' });
             else setStudentData(data);
         } catch (err) {
             console.error('Search error:', err);
@@ -75,6 +76,7 @@ export function useCashPayment() {
         searchTerm, setSearchTerm,
         isSearching,
         studentData,
+        selectedHostel, setSelectedHostel,
         toast, setToast,
         showReceiptId, setShowReceiptId,
         isConfirmModalOpen, setIsConfirmModalOpen,

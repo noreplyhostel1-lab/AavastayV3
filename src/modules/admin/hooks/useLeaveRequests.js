@@ -10,6 +10,7 @@ export function useLeaveRequests(user, hostels, refreshBadges) {
     const [activeTab, setActiveTab] = useState('live'); // 'live' | 'history'
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('All');
+    const [selectedHostel, setSelectedHostel] = useState('all');
 
     // Pagination State (server-side)
     const [currentPage, setCurrentPage] = useState(1);
@@ -27,17 +28,17 @@ export function useLeaveRequests(user, hostels, refreshBadges) {
         setTimeout(() => setToast(prev => ({ ...prev, show: false })), 4000);
     }, []);
 
-    // Fetch badge counts (lightweight, scoped by RLS to the admin's own hostels)
+    // Fetch badge counts (lightweight, scoped by RLS to selected hostel via Redis)
     const fetchCounts = useCallback(async () => {
         try {
-            const counts = await leaveService.fetchAdminLeaveCounts();
+            const counts = await leaveService.fetchAdminLeaveCounts(selectedHostel);
             setActiveLeavesCount(counts.active);
         } catch (error) {
             console.error('Error fetching leave counts:', error);
         }
-    }, []);
+    }, [selectedHostel]);
 
-    // Fetch the current page (server-side LIMIT/OFFSET)
+    // Fetch the current page (server-side LIMIT/OFFSET + hostel filter via Redis)
     const fetchLeaves = useCallback(async (silent = false) => {
         if (!silent) setLoading(true);
         try {
@@ -46,7 +47,8 @@ export function useLeaveRequests(user, hostels, refreshBadges) {
                 page: currentPage,
                 pageSize: itemsPerPage,
                 statusFilter,
-                searchQuery
+                searchQuery,
+                hostelId: selectedHostel
             });
             setLeaves(rows);
             setTotalCount(totalCount);
@@ -56,7 +58,7 @@ export function useLeaveRequests(user, hostels, refreshBadges) {
         } finally {
             if (!silent) setLoading(false);
         }
-    }, [activeTab, currentPage, statusFilter, searchQuery, showToast]);
+    }, [activeTab, currentPage, statusFilter, searchQuery, selectedHostel, showToast]);
 
     // Coalesce realtime bursts (e.g. a mass status update = 100k events) into one refetch.
     const reloadTimerRef = useRef(null);
@@ -83,7 +85,7 @@ export function useLeaveRequests(user, hostels, refreshBadges) {
     // Reset pagination on filter or tab change
     useEffect(() => {
         setCurrentPage(1);
-    }, [activeTab, searchQuery, statusFilter]);
+    }, [activeTab, searchQuery, statusFilter, selectedHostel]);
 
     const totalPages = useMemo(() => Math.max(1, Math.ceil(totalCount / itemsPerPage)), [totalCount, itemsPerPage]);
 
@@ -139,6 +141,7 @@ export function useLeaveRequests(user, hostels, refreshBadges) {
         activeTab, setActiveTab,
         searchQuery, setSearchQuery,
         statusFilter, setStatusFilter,
+        selectedHostel, setSelectedHostel,
         currentPage, setCurrentPage,
         itemsPerPage, totalFilteredItems: totalCount, totalPages,
         paginatedLeaves: leaves,

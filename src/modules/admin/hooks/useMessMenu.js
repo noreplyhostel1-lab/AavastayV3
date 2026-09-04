@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getMessMenuForHostel, saveMessMenuBulk } from '@/services/messMenuService';
 import { DAYS, MEALS, DEFAULT_ITEMS, DEFAULT_TIMINGS } from '../utils/messConstants.jsx';
+import { useSubscription } from '@/context/SubscriptionContext';
 
 export function useMessMenu() {
+    const { isHostelManaged } = useSubscription();
     const [selectedHostels, setSelectedHostels] = useState([]);
     const [activeDay, setActiveDay] = useState('Monday');
     const [mealTimings, setMealTimings] = useState(DEFAULT_TIMINGS);
@@ -22,9 +24,16 @@ export function useMessMenu() {
 
     const [menuData, setMenuData] = useState(getEmptyMenu);
 
+    // Defensive: strip any unpaid hostel ids that slipped in
+    useEffect(() => {
+        const filtered = selectedHostels.filter((id) => isHostelManaged(id));
+        if (filtered.length !== selectedHostels.length) setSelectedHostels(filtered);
+    }, [selectedHostels, isHostelManaged]);
+
     useEffect(() => {
         const fetchMenuData = async () => {
             if (selectedHostels.length === 1) {
+                if (!isHostelManaged(selectedHostels[0])) return;
                 setLoadingData(true);
                 try {
                     const data = await getMessMenuForHostel(selectedHostels[0]);
@@ -44,9 +53,10 @@ export function useMessMenu() {
             }
         };
         fetchMenuData();
-    }, [selectedHostels, getEmptyMenu]);
+    }, [selectedHostels, getEmptyMenu, isHostelManaged]);
 
     const handleHostelToggle = (id) => {
+        if (!isHostelManaged(id)) return;
         if (selectedHostels.includes(id)) {
             setSelectedHostels(selectedHostels.filter(hId => hId !== id));
         } else {
@@ -82,11 +92,12 @@ export function useMessMenu() {
     };
 
     const handleSaveMenu = async () => {
-        if (selectedHostels.length === 0) return;
+        const paidSelection = selectedHostels.filter((id) => isHostelManaged(id));
+        if (paidSelection.length === 0) return;
 
         setSaving(true);
         try {
-            const data = await saveMessMenuBulk(selectedHostels, menuData, mealTimings);
+            const data = await saveMessMenuBulk(paidSelection, menuData, mealTimings);
             alert(data.message || 'Menu applied successfully!');
         } catch (err) {
             console.error(err);

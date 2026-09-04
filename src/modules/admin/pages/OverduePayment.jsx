@@ -5,10 +5,13 @@ import AdminSidebar from '../components/AdminSidebar';
 import AdminNavbar from '../components/AdminNavbar';
 import Toast from '../components/Toast';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
+import { useSubscription } from '../../../context/SubscriptionContext';
 import { useOverduePayment } from '../hooks/useOverduePayment';
 
 export default function OverduePayment() {
     const { userName, logout, user, hostels } = useAdminAuth();
+    const { isHostelManaged } = useSubscription();
+    const managedHostels = (hostels || []).filter(h=>isHostelManaged(h.id));
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
     const {
@@ -95,7 +98,7 @@ export default function OverduePayment() {
                                     className="w-full appearance-none pl-11 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-orange-500 focus:bg-white transition-all font-bold text-slate-700 text-sm"
                                 >
                                     <option value="all">All Hostels</option>
-                                    {hostels && hostels.map(h => (
+                                    {managedHostels && managedHostels.map(h => (
                                         <option key={h.id} value={h.name}>{h.name}</option>
                                     ))}
                                 </select>
@@ -253,12 +256,12 @@ export default function OverduePayment() {
                                         onClick={handleSelectAllHostels}
                                         className="text-xs font-bold text-orange-600 hover:text-orange-700 bg-orange-100 hover:bg-orange-200 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1 w-max"
                                     >
-                                        {reportSelectedHostels.length === hostels?.length ? <CheckSquare size={14} /> : <Square size={14} />}
-                                        {reportSelectedHostels.length === hostels?.length ? 'Deselect All' : 'Select All'}
+                                        {reportSelectedHostels.length === managedHostels.length ? <CheckSquare size={14} /> : <Square size={14} />}
+                                        {reportSelectedHostels.length === managedHostels.length ? 'Deselect All' : 'Select All'}
                                     </button>
                                 </div>
                                 <div className="flex flex-wrap gap-3">
-                                    {hostels && hostels.map(h => {
+                                    {managedHostels && managedHostels.map(h => {
                                         const isSelected = reportSelectedHostels.includes(h.name);
                                         return (
                                             <button

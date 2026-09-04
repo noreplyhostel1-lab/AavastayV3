@@ -1,11 +1,13 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { hostelService } from '@/services/hostelService';
+import { useSubscription } from '@/context/SubscriptionContext';
 
 const INITIAL_FLOOR_COUNT = 2;
 const FLOORS_PER_BATCH = 2;
 
 export function useHostelDetails(id, hostels) {
+    const { isHostelManaged } = useSubscription();
     const navigate = useNavigate();
     const [hostel, setHostel] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -17,6 +19,14 @@ export function useHostelDetails(id, hostels) {
     const observerTargetRef = useRef(null);
 
     useEffect(() => {
+        // Defensive: don't fetch unpaid hostel even if URL is tampered
+        if (id && !isHostelManaged(id)) {
+            setHostel(null);
+            setLoading(false);
+            setIsFetching(false);
+            setVisibleFloorCount(INITIAL_FLOOR_COUNT);
+            return;
+        }
         const fetchHostelData = async () => {
             try {
                 setIsFetching(true);
@@ -51,7 +61,7 @@ export function useHostelDetails(id, hostels) {
             }
         };
         fetchHostelData();
-    }, [id]);
+    }, [id, isHostelManaged]);
 
     const totalFloorsCount = hostel?.floors?.length || 0;
     const hasMoreFloors = visibleFloorCount < totalFloorsCount;

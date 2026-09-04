@@ -10,8 +10,11 @@ import {
   getPettyCashBillSignedUrl
 } from '@/services/financeService';
 import { monthValueFromDate, monthNow } from '../utils/pettyCashConstants.jsx';
+import { useSubscription } from '@/context/SubscriptionContext';
 
 export const usePettyCash = (contextHostels) => {
+  const { isHostelManaged } = useSubscription();
+  const managedContextHostels = useMemo(() => (contextHostels || []).filter((h) => isHostelManaged(h.id)), [contextHostels, isHostelManaged]);
   const [toast, setToast] = useState({ message: '', type: 'success' });
   const showToast = (message, type = 'success') => setToast({ message, type });
 
@@ -100,30 +103,33 @@ export const usePettyCash = (contextHostels) => {
 
   const viewAllocations = useMemo(() => {
     return (allocations || []).filter(a => {
+      if (!isHostelManaged(a.hostel_id)) return false;
       if (selectedHostel && String(a.hostel_id) !== String(selectedHostel)) return false;
       if (normalizedRecordsMonth !== 'all' && String(a.month_year) !== String(normalizedRecordsMonth)) return false;
       return true;
     });
-  }, [allocations, selectedHostel, normalizedRecordsMonth]);
+  }, [allocations, selectedHostel, normalizedRecordsMonth, isHostelManaged]);
 
   const viewExpenses = useMemo(() => {
     return (expenses || []).filter(e => {
+      const alloc = allocationById.get(e.allocation_id);
+      const hostelId = alloc?.hostel_id || e.hostel_id;
+      if (hostelId && !isHostelManaged(hostelId)) return false;
       if (selectedHostel) {
-        const alloc = allocationById.get(e.allocation_id);
         if (alloc && String(alloc.hostel_id) !== String(selectedHostel)) return false;
         if (!alloc && String(e.hostel_id) !== String(selectedHostel)) return false;
       }
       if (normalizedRecordsMonth !== 'all') {
-        const alloc = allocationById.get(e.allocation_id);
         const eMonth = e.month_year || alloc?.month_year || monthValueFromDate(e.expense_date || e.created_at);
         if (String(eMonth) !== String(normalizedRecordsMonth)) return false;
       }
       return true;
     });
-  }, [expenses, selectedHostel, normalizedRecordsMonth, allocationById]);
+  }, [expenses, selectedHostel, normalizedRecordsMonth, allocationById, isHostelManaged]);
 
   const viewReplenishments = useMemo(() => {
     return (replenishments || []).filter(r => {
+      if (r.hostel_id && !isHostelManaged(r.hostel_id)) return false;
       if (selectedHostel && String(r.hostel_id) !== String(selectedHostel)) return false;
       if (normalizedRecordsMonth !== 'all') {
         const rMonth = monthValueFromDate(r.created_at);
@@ -131,7 +137,7 @@ export const usePettyCash = (contextHostels) => {
       }
       return true;
     });
-  }, [replenishments, selectedHostel, normalizedRecordsMonth]);
+  }, [replenishments, selectedHostel, normalizedRecordsMonth, isHostelManaged]);
 
   const summaryStats = useMemo(() => {
     const totalAllocated = viewAllocations.reduce((acc, a) => acc + Number(a.amount || a.allocated_amount || 0), 0);
@@ -255,9 +261,12 @@ export const usePettyCash = (contextHostels) => {
   };
 
   const loadAllocations = async (hostelId = '') => {
+    if (hostelId && !isHostelManaged(hostelId)) { setAllocations([]); return; }
     try {
       const data = await getPettyCashAllocations(hostelId || null);
-      setAllocations(data || []);
+      // Defensive: filter to paid hostels even if backend leaks unpaid rows
+      const filtered = Array.isArray(data) ? data.filter((a) => isHostelManaged(a.hostel_id)) : data;
+      setAllocations(filtered || []);
     } catch (e) {
       console.warn('loadAllocations error:', e);
       setAllocations([]);
@@ -265,8 +274,10 @@ export const usePettyCash = (contextHostels) => {
   };
 
   const loadExpenses = async (hostelId = '') => {
+    if (hostelId && !isHostelManaged(hostelId)) { setExpenses([]); return; }
     try {
       const data = await getPettyCashExpenses(hostelId || null, null);
+      // Defensive: allocations map may contain unpaid hostels; will be filtered in viewExpenses via isHostelManaged
       setExpenses(data || []);
     } catch (e) {
       console.warn('loadExpenses error:', e);
@@ -281,6 +292,7 @@ export const usePettyCash = (contextHostels) => {
   const loadRemainingAtWarden = async (hostelId, monthYear) => {
     const safeHostelId = String(hostelId || '').trim();
     if (!safeHostelId || !monthYear) return;
+    if (!isHostelManaged(safeHostelId)) { setRemainingCard({ loading: false, remaining: null, base: 0, carry: 0, spent: 0, replenished: 0 }); return; }
 
     setRemainingCard(s => ({ ...s, loading: true }));
     try {
@@ -298,11 +310,18 @@ export const usePettyCash = (contextHostels) => {
     }
   };
 
+  // Guard: never show unpaid hostel in internal list
+  useEffect(() => {
+    if (selectedHostel && !isHostelManaged(selectedHostel)) setSelectedHostel('');
+  }, [selectedHostel, isHostelManaged]);
+
   const refreshAll = async (targetHostel = selectedHostel, targetMonth = month) => {
+    // Defensive: block unpaid hostel id from triggering fetches
+    if (targetHostel && !isHostelManaged(targetHostel)) return;
     setLoading(true);
     try {
-      if (contextHostels && contextHostels.length > 0) {
-        setHostels(contextHostels);
+      if (managedContextHostels && managedContextHostels.length > 0) {
+        setHostels(managedContextHostels);
       }
       await loadAllocations(targetHostel);
       await loadExpenses(targetHostel);
@@ -316,10 +335,10 @@ export const usePettyCash = (contextHostels) => {
   };
 
   useEffect(() => {
-    if (contextHostels && contextHostels.length > 0) {
-      setHostels(contextHostels);
+    if (managedContextHostels && managedContextHostels.length > 0) {
+      setHostels(managedContextHostels);
     }
-  }, [contextHostels]);
+  }, [managedContextHostels]);
 
   useEffect(() => {
     refreshAll(selectedHostel, month);
@@ -343,6 +362,10 @@ export const usePettyCash = (contextHostels) => {
     if (e) e.preventDefault();
     if (!selectedHostel) {
       showToast('Please select a target hostel', 'error');
+      return;
+    }
+    if (!isHostelManaged(selectedHostel)) {
+      showToast('This property requires an active paid plan.', 'error');
       return;
     }
     if (!month) {

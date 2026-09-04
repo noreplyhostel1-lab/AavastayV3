@@ -7,6 +7,7 @@ import Toast from '../components/Toast';
 import Pagination from '../../../components/Pagination';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { useAdminComplaints } from '../hooks/useAdminComplaints';
+import { useSubscription } from '@/context/SubscriptionContext';
 import { supabase } from '@/services/supabase';
 import { COMPLAINT_CATEGORIES } from '../utils/complaintConstants.jsx';
 import {
@@ -67,6 +68,8 @@ const StatusBadgeSolid = ({ status, isUrgent = false }) => {
 
 export default function AdminComplaints() {
     const { userName, logout, hostels: contextHostels } = useAdminAuth();
+    const { isHostelManaged } = useSubscription();
+    const managedHostels = (contextHostels || []).filter(h => isHostelManaged(h.id));
 
     // Layout states
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -99,8 +102,8 @@ export default function AdminComplaints() {
                 <AdminNavbar
                     isMobileSidebarOpen={isMobileSidebarOpen}
                     setIsMobileSidebarOpen={setIsMobileSidebarOpen}
-                    hostels={contextHostels || []}
-                    selectedHostel={(contextHostels || []).find(h => h.id === selectedHostelId)}
+                    hostels={managedHostels}
+                    selectedHostel={managedHostels.find(h => h.id === selectedHostelId)}
                     onHostelChange={(h) => setSelectedHostelId(h.id)}
                     userName={userName || 'Admin'}
                     onToggleSidebar={() => setIsMobileSidebarOpen(true)}

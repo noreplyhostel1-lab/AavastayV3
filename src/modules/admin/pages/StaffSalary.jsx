@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
     Search, Filter, Calendar, ChevronDown, CheckCircle2, 
     XCircle, Clock, Banknote, UserSquare2, TrendingDown,
@@ -13,6 +13,7 @@ import AdminNavbar from '../components/AdminNavbar';
 import Toast from '../components/Toast';
 import { useStaffSalary, currentMonthStr } from '../hooks/useStaffSalary';
 import { StatusBadge } from '../utils/staffSalaryComponents';
+import { useSubscription } from '../../../context/SubscriptionContext';
 
 // Helper for formatting currency
 const formatINR = (n) => {
@@ -53,6 +54,10 @@ export default function StaffSalary() {
         staffWithCalculations, metrics,
         handleOpenPaymentModal, handleConfirmPayment
     } = useStaffSalary();
+
+    const { isHostelManaged } = useSubscription();
+    // Paid-hostel filtering: keep All Hostels sentinel for global view but hide unpaid (free/expired) hostels
+    const displayHostels = useMemo(() => filterHostels.filter(h => h.id === 'all' || isHostelManaged(h.id)), [filterHostels, isHostelManaged]);
 
     const handlePrint = async () => {
         const element = document.getElementById('printable-payslip');
@@ -146,7 +151,7 @@ export default function StaffSalary() {
                                     onChange={(e) => setSelectedHostel(e.target.value)}
                                     className="h-11 pl-4 pr-10 bg-white border border-slate-200 rounded-2xl text-sm font-bold text-slate-700 appearance-none focus:outline-none focus:border-orange-500 focus:ring-4 focus:ring-orange-500/10 transition-all shadow-sm"
                                 >
-                                    {filterHostels.map(h => (
+                                    {displayHostels.map(h => (
                                         <option key={h.id} value={h.id}>{h.name}</option>
                                     ))}
                                 </select>

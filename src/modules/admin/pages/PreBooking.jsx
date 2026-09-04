@@ -9,17 +9,13 @@ import Pagination from '../../../components/Pagination';
 import Toast from '../components/Toast';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { usePreBooking } from '../hooks/usePreBooking';
-import { useSubscription } from '@/context/SubscriptionContext';
+import HostelSelect from '../components/HostelSelect';
 
 export default function PreBooking() {
     const navigate = useNavigate();
 
     // Centralized context
-    const { userName, hostels, logout } = useAdminAuth();
-    const { isHostelManaged } = useSubscription();
-
-    // Paid module: only hostels with a paid+active plan are manageable.
-    const managedHostels = hostels?.filter((h) => isHostelManaged(h.id)) || [];
+    const { userName, logout } = useAdminAuth();
 
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
@@ -117,21 +113,7 @@ export default function PreBooking() {
                                             <h3 className="text-sm font-bold text-slate-900 uppercase tracking-widest border-b border-slate-100 pb-2">Property Details</h3>
 
                                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                                                <div className="space-y-1.5">
-                                                    <label className="text-[11px] font-bold text-slate-400 uppercase tracking-widest ml-1">Select Hostel <span className="text-red-500">*</span></label>
-                                                    <div className="relative group">
-                                                        <Building className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={18} />
-                                                        <select
-                                                            value={selectedHostel}
-                                                            onChange={e => setSelectedHostel(e.target.value)}
-                                                            required
-                                                            className="w-full bg-slate-50 border border-slate-200 rounded-2xl py-3.5 pl-12 pr-4 text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 appearance-none transition-all"
-                                                        >
-                                                            <option value="">Choose Hostel...</option>
-                                                            {managedHostels.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
-                                                        </select>
-                                                    </div>
-                                                </div>
+                                                <HostelSelect value={selectedHostel} onChange={setSelectedHostel} allowAll={false} label="Select Hostel *" placeholder="Choose Hostel..." excludeFree={true} required />
 
                                                 <div className="space-y-1.5">
                                                     <label className="text-[11px] font-bold text-slate-400 uppercase tracking-widest ml-1">Select Floor <span className="text-red-500">*</span></label>

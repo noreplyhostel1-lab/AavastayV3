@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
 import { supabase } from '@/services/supabase';
-import { Warning2 } from 'iconsax-react';
-import { Loader2 } from 'lucide-react';
+import { ShieldAlert, Loader2 } from 'lucide-react';
 
 // Global hold modal for Staff & Students when their admin/hostel is blocked.
-// White premium, iconsax, responsive, humanized short message per spec.
+// White premium, Lucide icon, responsive, humanized short message per spec.
 export default function GlobalHoldModal({ isOpen }) {
     const [busy, setBusy] = useState(false);
     if (!isOpen) return null;
@@ -25,9 +23,9 @@ export default function GlobalHoldModal({ isOpen }) {
         <div className="fixed inset-0 z-[110000] min-h-screen w-screen flex items-center justify-center p-4 bg-slate-900/30 backdrop-blur-sm">
             <div className="w-full max-w-[360px] bg-white rounded-3xl shadow-[0_20px_50px_-12px_rgba(0,0,0,0.15)] border border-slate-100 overflow-hidden transition-all">
                 <div className="p-6 text-center">
-                    {/* Brand Icon Badge */}
+                    {/* Brand Lucide Icon Badge */}
                     <div className="w-13 h-13 sm:w-14 sm:h-14 mx-auto rounded-2xl bg-orange-50 text-[#ea580c] border border-orange-100/80 flex items-center justify-center mb-3.5 ring-4 ring-orange-500/10 shadow-sm">
-                        <Warning2 size={26} variant="Bulk" />
+                        <ShieldAlert size={26} strokeWidth={2.2} />
                     </div>
 
                     {/* Heading & Subtext */}

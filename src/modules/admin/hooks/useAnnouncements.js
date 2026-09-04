@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getAnnouncements, getAnnouncementStats, manageAnnouncement, deleteAnnouncement } from '@/services/announcementService';
 import { ANNOUNCEMENT_CONSTANTS } from '../utils/announcementConstants';
+import { useSubscription } from '@/context/SubscriptionContext';
 
 export function useAnnouncements(user) {
+    const { isHostelManaged } = useSubscription();
     // Toast
     const [toastConfig, setToastConfig] = useState(null);
     const showToast = useCallback((message, type = 'success') => setToastConfig({ message, type }), []);
@@ -99,7 +101,14 @@ export function useAnnouncements(user) {
         }
     }, [isFetchingMore, hasMore, loadingAnnouncements, loadAnnouncements]);
 
+    // Defensive: purge unpaid ids if subscription changes mid-session
+    useEffect(() => {
+        const filtered = Array.from(selectedHostels).filter((id) => isHostelManaged(id));
+        if (filtered.length !== selectedHostels.size) setSelectedHostels(new Set(filtered));
+    }, [selectedHostels, isHostelManaged]);
+
     const handleHostelToggle = (hostelId) => {
+        if (!isHostelManaged(hostelId)) return;
         const newSelected = new Set(selectedHostels);
         if (newSelected.has(hostelId)) newSelected.delete(hostelId);
         else newSelected.add(hostelId);
@@ -134,7 +143,7 @@ export function useAnnouncements(user) {
 
         setSubmitting(true);
         try {
-            const targetHostelIds = isAnnounceToAll ? [] : Array.from(selectedHostels);
+            const targetHostelIds = isAnnounceToAll ? [] : Array.from(selectedHostels).filter((id) => isHostelManaged(id));
 
             const data = await manageAnnouncement({
                 title: trimmedTitle,

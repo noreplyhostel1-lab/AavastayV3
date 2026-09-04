@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { useAnnouncements } from '../hooks/useAnnouncements';
+import { useSubscription } from '@/context/SubscriptionContext';
 import AdminSidebar from '../components/AdminSidebar';
 import AdminNavbar from '../components/AdminNavbar';
 import Toast from '../components/Toast';
@@ -13,6 +14,8 @@ import AnnouncementFeedCard from '../components/announcements/AnnouncementFeedCa
 
 export default function Announcement() {
     const { user, hostels, userName } = useAdminAuth();
+    const { isHostelManaged } = useSubscription();
+    const managedHostels = (hostels || []).filter(h => isHostelManaged(h.id));
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
     const {
@@ -76,7 +79,7 @@ export default function Announcement() {
                                 endDate={endDate} setEndDate={setEndDate}
                                 isAnnounceToAll={isAnnounceToAll} toggleAnnounceAll={toggleAnnounceAll}
                                 selectedHostels={selectedHostels} handleHostelToggle={handleHostelToggle}
-                                hostels={hostels}
+                                hostels={managedHostels}
                                 submitting={submitting} handleSubmit={handleSubmit}
                             />
                         </div>

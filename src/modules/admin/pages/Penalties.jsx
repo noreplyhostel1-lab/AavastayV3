@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { usePenalties } from '../hooks/usePenalties';
+import { useSubscription } from '@/context/SubscriptionContext';
 import { getPenaltyStatusStyle } from '../utils/penaltyConstants.jsx';
 import { AlertTriangle, Check, X, ShieldAlert, FileText, IndianRupee, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import AdminSidebar from '../components/AdminSidebar';
@@ -11,6 +12,8 @@ const ITEMS_PER_PAGE = 8;
 
 export default function Penalties() {
     const { user, userName, logout, hostels: contextHostels } = useAdminAuth();
+    const { isHostelManaged } = useSubscription();
+    const managedHostels = (contextHostels || []).filter(h => isHostelManaged(h.id));
     
     // Layout & Filter states
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -61,8 +64,8 @@ export default function Penalties() {
                 <AdminNavbar
                     isMobileSidebarOpen={isMobileSidebarOpen}
                     setIsMobileSidebarOpen={setIsMobileSidebarOpen}
-                    hostels={contextHostels}
-                    selectedHostel={contextHostels?.find(h => h.id === selectedHostelId)}
+                    hostels={managedHostels}
+                    selectedHostel={managedHostels?.find(h => h.id === selectedHostelId)}
                     onHostelChange={(h) => setSelectedHostelId(h?.id || '')}
                     userName={userName || 'Admin'}
                     onToggleSidebar={() => setIsMobileSidebarOpen(true)}

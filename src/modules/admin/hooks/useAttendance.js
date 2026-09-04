@@ -44,6 +44,8 @@ export function useAttendance(user, fallbackHostels = []) {
      * Fetch the authoritative hostel list from the RPC layer.
      * The server returns ONLY hostels the caller owns - the client can never
      * scope itself into another admin's property (multitenancy-proof).
+     * ATTENDANCE IS FREE per subscription architecture: no paidHostelIds filter.
+     * Verified: plan limits features do not include attendance, so all hostels are visible.
      */
     useEffect(() => {
         if (!user) return;

@@ -4,6 +4,7 @@ import { supabase } from '@/services/supabase';
 export function useStaffDirectory() {
     const [activeTab, setActiveTab] = useState('Active'); // 'Active' or 'Left'
     const [staffList, setStaffList] = useState([]);
+    const [selectedHostel, setSelectedHostel] = useState('all');
     
     const [loading, setLoading] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
@@ -22,12 +23,12 @@ export function useStaffDirectory() {
         return () => clearTimeout(timer);
     }, [searchQuery]);
 
-    // Reset list and fetch when tab or debounced query changes
+    // Reset list and fetch when tab or debounced query or hostel changes
     useEffect(() => {
         setPage(0);
         setHasMore(true);
         fetchStaff(false, 0);
-    }, [activeTab, debouncedQuery]);
+    }, [activeTab, debouncedQuery, selectedHostel]);
 
     const fetchStaff = useCallback(async (isLoadMore = false, targetPage = page) => {
         if (isLoadMore) {
@@ -55,6 +56,10 @@ export function useStaffDirectory() {
                 .eq('status', activeTab)
                 .order('created_at', { ascending: false })
                 .range(from, to);
+
+            if (selectedHostel !== 'all') {
+                query = query.eq('hostel_id', selectedHostel);
+            }
 
             if (debouncedQuery) {
                 // Ensure the search query doesn't break SQL parsing if it contains special characters
@@ -87,7 +92,7 @@ export function useStaffDirectory() {
             if (isLoadMore) setLoadingMore(false);
             else setLoading(false);
         }
-    }, [activeTab, debouncedQuery, page]);
+    }, [activeTab, debouncedQuery, page, selectedHostel]);
 
     return {
         activeTab,
@@ -100,6 +105,8 @@ export function useStaffDirectory() {
         
         searchQuery,
         setSearchQuery,
+        
+        selectedHostel, setSelectedHostel,
         
         filteredStaff: staffList, // renaming exported array to minimize refactoring in UI
         fetchStaff,

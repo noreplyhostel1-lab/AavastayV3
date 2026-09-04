@@ -90,9 +90,10 @@ export async function getPettyCashBillSignedUrl(rawUrl, expiresIn = 3600) {
  * CASH PAYMENTS
  * -----------------------------------------
  */
-export async function searchTenantForPayment(localTenantId) {
+export async function searchTenantForPayment(localTenantId, hostelId = 'all') {
   const { data, error } = await supabase.rpc('rpc_search_tenant_for_payment', {
-    p_local_tenant_id: localTenantId
+    p_local_tenant_id: localTenantId,
+    p_hostel_id: hostelId === 'all' ? null : hostelId
   });
   if (error) throw error;
   return data;

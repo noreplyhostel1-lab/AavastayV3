@@ -29,6 +29,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '@/services/supabase';
 import { hostelService } from '@/services/hostelService';
 import { useSubscription } from '@/context/SubscriptionContext';
+import HostelSelect from '../components/HostelSelect';
 import AdminSidebar from '../components/AdminSidebar';
 import AdminNavbar from '../components/AdminNavbar';
 import Toast from '../components/Toast';
@@ -1365,39 +1366,7 @@ export default function AdminRentAgreement() {
                                         Active Property Selection
                                     </label>
                                     <div className="relative w-full">
-                                        <select
-                                            value={selectedHostelId || ''}
-                                            onChange={(e) => {
-                                                const newId = e.target.value;
-                                                setSelectedHostelId(newId);
-                                                setFoundStudent(null);
-                                                setSearchAavaId('');
-                                            }}
-                                            className="w-full bg-white hover:bg-slate-50 border-2 border-[#ea580c] rounded-xl sm:rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 font-extrabold text-slate-900 text-xs sm:text-sm cursor-pointer focus:outline-none ring-2 ring-[#ea580c]/10 transition-all truncate shadow-2xs"
-                                        >
-                                            <option value="" disabled className="font-bold text-slate-500 py-1">
-                                                Select Property (Hostel)...
-                                            </option>
-                                            {settingsLoaded ? (
-                                                enabledHostels.length > 0 ? (
-                                                    enabledHostels.map((hostel) => (
-                                                        <option key={hostel.id} value={hostel.id} className="font-bold text-slate-800 py-1">
-                                                            {hostel.name}
-                                                        </option>
-                                                    ))
-                                                ) : (
-                                                    <option value="" disabled className="font-bold text-slate-500 py-1">
-                                                        No properties enabled in Admin Settings
-                                                    </option>
-                                                )
-                                            ) : (
-                                                managedHostels?.map((hostel) => (
-                                                    <option key={hostel.id} value={hostel.id} className="font-bold text-slate-800 py-1">
-                                                        {hostel.name}
-                                                    </option>
-                                                ))
-                                            )}
-                                        </select>
+                                        <HostelSelect value={selectedHostelId} onChange={(v)=> { setSelectedHostelId(v); setFoundStudent(null); setSearchAavaId(''); }} allowAll={false} label="Select Hostel" placeholder="Choose Property" excludeFree={true} />
                                     </div>
                                 </div>
                             </div>
@@ -2072,18 +2041,7 @@ export default function AdminRentAgreement() {
                                                             <Lock size={10} className="text-amber-600 shrink-0" /> Locked to Selection
                                                         </span>
                                                     </label>
-                                                    <select
-                                                        value={allocHostelId}
-                                                        onChange={(e) => setAllocHostelId(e.target.value)}
-                                                        disabled={true}
-                                                        className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs focus:outline-none focus:border-[#ea580c] bg-white cursor-pointer shadow-2xs disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed transition-all truncate"
-                                                    >
-                                                        {hostels?.filter(h => (hostelSettingsMap[h.id] || h.id === allocHostelId) && isHostelManaged(h.id)).map((h) => (
-                                                            <option key={h.id} value={h.id}>
-                                                                {h.name}
-                                                            </option>
-                                                        ))}
-                                                    </select>
+                                                    <HostelSelect value={allocHostelId} onChange={(v)=> { setAllocHostelId(v); }} allowAll={false} label="Select Hostel" placeholder="Choose Property" excludeFree={true} />
                                                 </div>
 
                                                 <div>

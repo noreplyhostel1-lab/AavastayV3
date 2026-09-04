@@ -6,6 +6,7 @@ import { useAdminAuth } from '../../../context/AdminAuthContext';
 import Toast from '../components/Toast';
 import { useStaffDirectory } from '../hooks/useStaffDirectory';
 import { StaffCard, StaffEmptyState, StaffLoadingState } from '../utils/staffDirectoryComponents';
+import HostelSelect from '../components/HostelSelect';
 
 export default function StaffDirectory() {
     const { userName, logout } = useAdminAuth();
@@ -20,6 +21,7 @@ export default function StaffDirectory() {
         page,
         searchQuery,
         setSearchQuery,
+        selectedHostel, setSelectedHostel,
         filteredStaff,
         fetchStaff,
         toastConfig,
@@ -76,15 +78,20 @@ export default function StaffDirectory() {
 
                     {/* Toolbar */}
                     <div className="bg-white/40 backdrop-blur-xl p-4 sm:p-5 rounded-3xl shadow-[0_8px_32px_0_rgba(31,38,135,0.03)] border border-white/60 flex flex-col lg:flex-row gap-4 justify-between items-center relative z-10">
-                        <div className="relative w-full lg:w-[400px]">
-                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                            <input
-                                type="text"
-                                placeholder="Search by name, ID or mobile..."
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                className="w-full pl-10 pr-4 py-3 bg-white/50 backdrop-blur-sm border border-white/60 rounded-2xl text-sm focus:border-indigo-400 focus:bg-white/80 focus:ring-4 focus:ring-indigo-100/50 outline-none transition-all font-bold text-slate-700 placeholder-slate-400 shadow-inner"
-                            />
+                        <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto flex-1">
+                            <div className="w-full sm:w-64">
+                                <HostelSelect value={selectedHostel} onChange={setSelectedHostel} allowAll={true} allowAllLabel="All Hostels" label="" placeholder="All Hostels" excludeFree={true} />
+                            </div>
+                            <div className="relative w-full lg:w-[400px]">
+                                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                                <input
+                                    type="text"
+                                    placeholder="Search by name, ID or mobile..."
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    className="w-full pl-10 pr-4 py-3 bg-white/50 backdrop-blur-sm border border-white/60 rounded-2xl text-sm focus:border-indigo-400 focus:bg-white/80 focus:ring-4 focus:ring-indigo-100/50 outline-none transition-all font-bold text-slate-700 placeholder-slate-400 shadow-inner"
+                                />
+                            </div>
                         </div>
                         <a href="/admin/add-staff" className="w-full lg:w-auto px-6 py-3 whitespace-nowrap bg-slate-900/90 backdrop-blur-md hover:bg-slate-900 text-white font-bold rounded-2xl text-sm transition-all shadow-lg hover:shadow-xl hover:-translate-y-0.5 text-center flex items-center justify-center gap-2 border border-slate-700">
                             + Onboard New Staff

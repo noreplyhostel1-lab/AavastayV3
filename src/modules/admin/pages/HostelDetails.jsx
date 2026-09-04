@@ -12,6 +12,7 @@ import AdminNavbar from '../components/AdminNavbar';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { useHostelDetails } from '../hooks/useHostelDetails';
 import { hostelService } from '@/services/hostelService';
+import { useSubscription } from '@/context/SubscriptionContext';
 
 // Lazy-loaded modal components (loaded on-demand only when opened)
 const RoomAmenitiesModal = lazy(() => import('../components/RoomAmenitiesModal'));
@@ -21,6 +22,8 @@ export default function HostelDetails() {
     const { id } = useParams();
     const navigate = useNavigate();
     const { userName, hostels, logout } = useAdminAuth();
+    const { isHostelManaged } = useSubscription();
+    const managedHostels = (hostels || []).filter((h) => isHostelManaged(h.id));
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
     const [selectedRoom, setSelectedRoom] = useState(null);
     const [roomDetails, setRoomDetails] = useState(null);
@@ -61,7 +64,7 @@ export default function HostelDetails() {
         totalFloorsCount,
         hasMoreFloors,
         observerTargetRef
-    } = useHostelDetails(id, hostels);
+    } = useHostelDetails(id, managedHostels);
 
     const handleSaveAmenities = async (updatedAmenities) => {
         if (!selectedRoom) return;
@@ -177,7 +180,7 @@ export default function HostelDetails() {
                                         style={{ border: '2px solid #e2e8f0' }}
                                     >
                                         <option value="" disabled>Select a hostel to view...</option>
-                                        {hostels.map(h => (
+                                        {managedHostels.map(h => (
                                             <option key={h.id} value={h.id}>{h.name}</option>
                                         ))}
                                     </select>

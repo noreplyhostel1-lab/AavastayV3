@@ -3,8 +3,17 @@ import { adminRegisterTenant, getHostelDetails } from '@/services/onboardingServ
 import { TENANT_ONBOARDING_STEPS } from '../constants/tenantConstants';
 import { validateTenantStep, sanitizeTenantInput } from '../utils/tenantUtils';
 import { supabase } from '@/services/supabase';
+import { useSubscription } from '@/context/SubscriptionContext';
 
 export function useAddTenantForm(hostels) {
+    const { isHostelManaged } = useSubscription();
+    // Defensive: when caller passes managedHostels, honour it; when caller
+    // passes raw hostels (all), filter to managed so unpaid never leaks.
+    const managedHostels = useMemo(() => {
+        if (!Array.isArray(hostels)) return hostels;
+        return hostels.filter((h) => isHostelManaged(h?.id));
+    }, [hostels, isHostelManaged]);
+    void managedHostels; // defensive filter retained; page now passes managedHostels directly
     const [currentStep, setCurrentStep] = useState(0);
     const [showAavaModal, setShowAavaModal] = useState(true);
     const [enlargedImage, setEnlargedImage] = useState(null);
@@ -28,6 +37,11 @@ export function useAddTenantForm(hostels) {
             setCapacityInfo(null);
             return;
         }
+        // Defensive: block capacity check for unpaid hostels
+        if (!isHostelManaged(selectedHostelId)) {
+            setCapacityInfo(null);
+            return;
+        }
         let cancelled = false;
         (async () => {
             const { data, error } = await supabase.rpc('rpc_get_hostel_usage', { p_hostel_id: selectedHostelId });
@@ -38,7 +52,7 @@ export function useAddTenantForm(hostels) {
             });
         })();
         return () => { cancelled = true; };
-    }, [selectedHostelId]);
+    }, [selectedHostelId, isHostelManaged]);
 
     const capacityReached = !!capacityInfo
         && capacityInfo.limit >= 0
@@ -61,6 +75,13 @@ export function useAddTenantForm(hostels) {
 
     useEffect(() => {
         if (!selectedHostelId) {
+            setHostelDetails(null);
+            setSelectedFloorId('');
+            setSelectedRoomId('');
+            return;
+        }
+        // Defensive: never fetch deep details for unpaid hostel
+        if (!isHostelManaged(selectedHostelId)) {
             setHostelDetails(null);
             setSelectedFloorId('');
             setSelectedRoomId('');
@@ -93,7 +114,7 @@ export function useAddTenantForm(hostels) {
         return () => {
             abortController.abort();
         };
-    }, [selectedHostelId]);
+    }, [selectedHostelId, isHostelManaged]);
 
     useEffect(() => {
         if (selectedRoomId && hostelDetails) {
@@ -146,6 +167,10 @@ export function useAddTenantForm(hostels) {
     }, []);
 
     const handleFinalSubmit = useCallback(async () => {
+        if (selectedHostelId && !isHostelManaged(selectedHostelId)) {
+            setSubmitError('This property requires an active paid plan. Please upgrade to add students to this hostel.');
+            return;
+        }
         if (capacityReached) {
             setSubmitError('Student limit reached: your current plan allows up to ' + (capacityInfo?.limit ?? 5) + ' active students per hostel. Please upgrade to add more.');
             return;
@@ -177,7 +202,7 @@ export function useAddTenantForm(hostels) {
         } finally {
             setIsSubmitting(false);
         }
-    }, [formData, selectedHostelId, selectedRoomId, calculatedRent, shiftingDate, capacityReached, capacityInfo]);
+    }, [formData, selectedHostelId, selectedRoomId, calculatedRent, shiftingDate, capacityReached, capacityInfo, isHostelManaged]);
 
     return {
         currentStep,

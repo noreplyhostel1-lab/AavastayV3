@@ -99,6 +99,7 @@ export function useAddStaffForm() {
     return {
         currentStep,
         formData,
+        setFormData,
         files,
         isSubmitting,
         toastConfig,

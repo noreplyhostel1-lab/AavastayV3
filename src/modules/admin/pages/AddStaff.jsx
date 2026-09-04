@@ -10,13 +10,17 @@ import { useAdminAuth } from '../../../context/AdminAuthContext';
 import Toast from '../components/Toast';
 import { STAFF_ONBOARDING_STEPS } from '../constants/staffConstants';
 import { useAddStaffForm } from '../hooks/useAddStaffForm';
+import HostelSelect from '../components/HostelSelect';
+import { useSubscription } from '../../../context/SubscriptionContext';
 
 export default function AddStaff() {
     const { userName, logout, hostels } = useAdminAuth();
+    const { isHostelManaged } = useSubscription();
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
     const {
         currentStep,
         formData,
+        setFormData,
         files,
         isSubmitting,
         toastConfig,
@@ -150,14 +154,8 @@ export default function AddStaff() {
                                             <h3 className="text-xl font-bold text-slate-800">Employment Details</h3>
                                         </div>
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                            <div className="space-y-2 col-span-1 md:col-span-2">
-                                                <label className="text-xs font-bold text-slate-500 uppercase tracking-widest pl-1">Assigned Hostel</label>
-                                                <select name="assignedHostel" value={formData.assignedHostel} onChange={handleChange} className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-4 text-slate-900 font-bold focus:border-orange-500 outline-none cursor-pointer">
-                                                    <option value="">Select Working Location</option>
-                                                    {hostels?.map(h => (
-                                                        <option key={h.id} value={h.id}>{h.name}</option>
-                                                    ))}
-                                                </select>
+                                            <div className="col-span-1 md:col-span-2">
+                                                <HostelSelect value={formData.assignedHostel} onChange={(v)=> setFormData({...formData, assignedHostel: v})} allowAll={false} label="Assigned Hostel" placeholder="Select Working Location" excludeFree={true} />
                                             </div>
                                             <div className="space-y-2">
                                                 <label className="text-xs font-bold text-slate-500 uppercase tracking-widest pl-1">Staff Role</label>
